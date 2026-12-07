@@ -1,0 +1,1383 @@
+{
+/* =========================================================
+   Hub de Vida + Metas 2027 — todo se guarda en este dispositivo
+   ========================================================= */
+const CLAVE = "hub2";
+const VACIO = () => ({
+  ajustes: {nombre: "", moneda: "COP"},
+  intencion: {}, prioridades: [], eventos: [], metas: [], habitos: [],
+  movs: [], presupuestos: {}, tablero: [], listas: {casa: [], compras: [], escuela: [], deseos: []},
+  menu: {}, ciclo: {inicios: [], duracion: 28, regla: 5}, diario: {}
+});
+let db;
+try { db = Object.assign(VACIO(), JSON.parse(localStorage.getItem(CLAVE) || "null") || {}); } catch { db = VACIO(); }
+const guardar = () => { try { localStorage.setItem(CLAVE, JSON.stringify(db)); } catch { aviso("No hay espacio: quita imágenes del moodboard"); } try { marcarCambio(); } catch {} };
+
+/* --- migrar datos de la primera versión --- */
+try {
+  if (!localStorage.getItem(CLAVE)) {
+    const v = k => JSON.parse(localStorage.getItem("hub:" + k) || "[]");
+    v("agenda").forEach(e => db.eventos.push({id: uid(), t: e.t, d: e.d, h: e.h || "", cat: "Personal"}));
+    v("gastos").forEach(x => db.movs.push({id: uid(), tipo: "gasto", c: x.c, m: x.m, cat: x.cat, d: x.d}));
+    v("metas").forEach(m => db.metas.push({id: uid(), t: m.t, porque: "", area: m.area, p: m.p, f: m.f, hitos: [],
+      acciones: m.acciones.map(a => ({id: uid(), t: a.t, hecha: a.hecha})), hab: m.hab}));
+    const L = (k, dest) => v(k).forEach(x => db.listas[dest].push({id: uid(), t: x.texto, hecha: x.hecha}));
+    L("Casa/Tareas de casa", "casa"); L("Casa/Lista de compras", "compras");
+    v("Inicio/Prioridades de la semana").forEach(x => db.prioridades.push({id: uid(), t: x.texto, hecha: x.hecha}));
+    ["Negocio/Proyectos", "Negocio/Pendientes", "Negocio/Ideas"].forEach((k, i) =>
+      v(k).forEach(x => db.tablero.push({id: uid(), t: x.texto, col: x.hecha ? 2 : [1, 0, 0][i]})));
+    guardar();
+  }
+} catch {}
+
+/* --- utilidades --- */
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const hoy = () => iso(new Date());
+const fecha = s => new Date(s + "T00:00");
+const masDias = (s, n) => { const d = fecha(s); d.setDate(d.getDate() + n); return iso(d); };
+const difDias = (a, b) => Math.round((fecha(b) - fecha(a)) / 864e5);
+const fCorta = s => fecha(s).toLocaleDateString("es", {day: "numeric", month: "short"});
+const fLarga = s => fecha(s).toLocaleDateString("es", {weekday: "long", day: "numeric", month: "long"});
+const dinero = n => { try { return n.toLocaleString("es", {style: "currency", currency: db.ajustes.moneda || "EUR"}); } catch { return n.toFixed(2); } };
+const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
+const porId = (arr, id) => arr.find(x => x.id === id);
+function aviso(t) { const a = document.getElementById("aviso"); a.textContent = t; a.hidden = false; clearTimeout(aviso.t); aviso.t = setTimeout(() => a.hidden = true, 2200); }
+
+const CATS_EV = {Personal: "#FF8FB8", Negocio: "#7B1E3A", Salud: "#FFE98A", Escuela: "#14213D", Casa: "#FFFEF7"};
+const AREAS = ["Personal", "Negocio", "Salud", "Dinero", "Aprendizaje", "Relaciones", "Hogar"];
+const CATS_G = ["Casa", "Comida", "Negocio", "Transporte", "Salud", "Personal", "Ocio", "Ahorro", "Otros"];
+const CATS_I = ["Negocio", "Sueldo", "Ventas", "Otros"];
+const DIAS = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
+const ANIMOS = ["😞", "😕", "😐", "🙂", "😄"];
+const HCOL = ["#7B1E3A", "#FF8FB8", "#14213D", "#FFE98A"];
+
+/* --- estado de la interfaz (no se guarda) --- */
+const ui = {mes: hoy().slice(0, 7), dia: hoy(), area: "Todas", fmes: hoy().slice(0, 7), ddia: hoy()};
+
+/* =========================================================
+   SECCIONES
+   ========================================================= */
+const SECC = [
+  ["inicio", "Inicio", "☀"], ["agenda", "Agenda", "📅"], ["habitos", "Hábitos", "✔"], ["diario", "Diario", "📓"],
+  ["redes", "Redes y marca", "📱"], ["colabs", "UGC y marcas", "🤝"], ["agencia", "Agencia", "🚀"], ["negocio", "Negocio", "💼"],
+  ["metas", "Metas 2027", "🎯"], ["libro", "Mi libro", "✍"], ["cursos", "Cursos", "🎓"], ["lecturas", "Lecturas", "📚"],
+  ["finanzas", "Finanzas", "💶"], ["salud", "Salud", "🩺"], ["ciclo", "Ciclo", "🌸"], ["casa", "Casa", "🏡"], ["viajes", "Viajes", "✈"],
+  ["ajustes", "Ajustes", "⚙"]
+];
+const GRUPOS = [["Mi día", ["inicio", "agenda", "habitos", "diario"]], ["Mi marca", ["redes", "colabs", "agencia", "negocio"]],
+  ["Crecer", ["metas", "libro", "cursos", "lecturas"]], ["Mi vida", ["finanzas", "salud", "ciclo", "casa", "viajes"]]];
+
+/* ---------- piezas comunes ---------- */
+const check = (act, id, on, extra = "") => `<input type="checkbox" class="check" data-act="${act}" data-id="${id}" ${extra} ${on ? "checked" : ""} aria-label="Hecho">`;
+function lista(nombre, items, ph) {
+  return `<ul class="lista" data-sort="${nombre}">${items.length ? items.map(x => `<li data-id="${x.id}" class="${x.hecha ? "hecha" : ""}"><span class="asa" aria-hidden="true">⋮⋮</span>${check("lista-check", x.id, x.hecha, `data-l="${nombre}"`)}<span class="txt">${esc(x.t)}</span><button class="x" data-act="lista-borrar" data-l="${nombre}" data-id="${x.id}" aria-label="Borrar">✕</button></li>`).join("")
+    : `<li class="vacio">Todavía no hay nada aquí</li>`}</ul>
+    <form class="f" data-form="lista" data-l="${nombre}"><input name="t" placeholder="${ph}" required autocomplete="off"><button class="btn">+</button></form>`;
+}
+const getLista = n => n === "prioridades" ? db.prioridades : db.listas[n];
+const progMeta = m => { const t = m.acciones.length + m.hitos.length; return pct(m.acciones.filter(a => a.hecha).length + m.hitos.filter(a => a.hecha).length, t); };
+const racha = hb => { let n = 0, d = hoy(); if (!hb.dias[d]) d = masDias(d, -1); while (hb.dias[d]) { n++; d = masDias(d, -1); } return n; };
+const movsMes = m => db.movs.filter(x => x.d.startsWith(m));
+const sumar = (arr, tipo) => arr.filter(x => x.tipo === tipo).reduce((s, x) => s + x.m, 0);
+
+/* ---------- INICIO ---------- */
+function vInicio() {
+  const d = hoy(), evs = db.eventos.filter(e => e.d === d).sort((a, b) => (a.h || "99").localeCompare(b.h || "99"));
+  const metas = [...db.metas].sort((a, b) => a.p - b.p);
+  const mm = movsMes(d.slice(0, 7)), gasto = sumar(mm, "gasto"), ingreso = sumar(mm, "ingreso");
+  const habHoy = db.habitos.filter(h => h.dias[d]).length;
+  const pasos = metas.flatMap(m => m.acciones.filter(a => !a.hecha).slice(0, 1).map(a => ({a, m}))).slice(0, 4);
+  const hora = new Date().getHours(), saludo = hora < 13 ? "Buenos días" : hora < 20 ? "Buenas tardes" : "Buenas noches";
+  const proximos = db.eventos.filter(e => e.d > d).sort((a, b) => (a.d + a.h).localeCompare(b.d + b.h)).slice(0, 3);
+  return `
+  <section class="hero">
+    <div>
+      <h2>${saludo}${db.ajustes.nombre ? ", " + esc(db.ajustes.nombre) : ""} ✨</h2>
+      <p>${evs.length ? `Hoy tienes ${evs.length} ${evs.length === 1 ? "cosa" : "cosas"} en tu agenda.` : "Tu agenda de hoy está libre."} ${db.metas.length ? `Vas por el ${pct(db.metas.reduce((s, m) => s + progMeta(m), 0), db.metas.length * 100)}% de tus metas 2027.` : ""}</p>
+      <form class="intencion" data-form="intencion"><input name="t" value="${esc(db.intencion[d] || "")}" placeholder="Mi intención para hoy…" aria-label="Intención del día"><button class="btn am">Guardar</button></form>
+    </div>
+    <div class="stats">
+      <div class="stat"><span class="num">${evs.length}</span><small>eventos hoy</small></div>
+      <div class="stat"><span class="num">${habHoy}/${db.habitos.length}</span><small>hábitos hoy</small></div>
+      <div class="stat"><span class="num">${db.metas.length}</span><small>metas 2027</small></div>
+      <div class="stat"><span class="num">${dinero(ingreso - gasto)}</span><small>balance del mes</small></div>
+    </div>
+  </section>
+  <section class="t am"><h2>Hoy <button class="btn cl mini" data-act="ir" data-id="agenda">Agenda</button></h2>
+    <ul class="lista">${evs.length ? evs.map(e => `<li><span class="hora">${e.h || "—"}</span><span class="punto" style="background:${CATS_EV[e.cat] || "#fff"}"></span><span class="txt">${esc(e.t)}</span></li>`).join("") : `<li class="vacio">Nada agendado hoy</li>`}</ul>
+    ${proximos.length ? `<h3>Próximamente</h3><ul class="lista">${proximos.map(e => `<li><span class="chip">${fCorta(e.d)}</span><span class="txt">${esc(e.t)}</span></li>`).join("")}</ul>` : ""}
+  </section>
+  <section class="t vi"><h2>Metas 2027 <button class="btn mini" data-act="ir" data-id="metas">Ver mapa</button></h2>
+    ${metas.length ? metas.slice(0, 4).map(m => `<div class="fila-meta"><div class="top"><span>${esc(m.t)}</span><span>${progMeta(m)}%</span></div><div class="barra-p"><div style="width:${progMeta(m)}%"></div></div></div>`).join("") : `<p class="vacio">Crea tu primera meta en Metas 2027</p>`}
+    ${pasos.length ? `<h3>Próximos pasos</h3><ul class="lista">${pasos.map(({a, m}) => `<li>${check("accion-check", a.id, false, `data-m="${m.id}"`)}<span class="txt">${esc(a.t)}</span></li>`).join("")}</ul>` : ""}
+  </section>
+  <section class="t ro"><h2>Prioridades de la semana</h2>${lista("prioridades", db.prioridades, "Añadir prioridad")}</section>
+  <section class="t s6"><h2>Hábitos de hoy <button class="btn cl mini" data-act="ir" data-id="habitos">Todos</button></h2>
+    ${db.habitos.length ? `<div class="hoy-hab">${db.habitos.map(h => `<button class="${h.dias[d] ? "si" : ""}" data-act="hab-dia" data-id="${h.id}" data-d="${d}">${h.dias[d] ? "✓ " : ""}${esc(h.t)}</button>`).join("")}</div>` : `<p class="vacio">Añade hábitos en la sección Hábitos</p>`}
+  </section>
+  <section class="t s6 cr"><h2>Este mes <button class="btn cl mini" data-act="ir" data-id="finanzas">Finanzas</button></h2>
+    <ul class="lista"><li><span class="txt">Ingresos</span><span class="der">${dinero(ingreso)}</span></li><li><span class="txt">Gastos</span><span class="der">${dinero(gasto)}</span></li><li><span class="txt"><b>Balance</b></span><span class="der">${dinero(ingreso - gasto)}</span></li></ul>
+  </section>`;
+}
+
+/* ---------- AGENDA ---------- */
+function vAgenda() {
+  return `<section class="t s8 cal-t"><div id="ec"></div></section>${ladoAgenda()}`;
+}
+function ladoAgenda() {
+  const evs = db.eventos.filter(e => e.d === ui.dia).sort((a, b) => (a.h || "99").localeCompare(b.h || "99"));
+  return `<section class="t am" id="lado-agenda"><h2 class="cap">${fLarga(ui.dia)}</h2>
+    <ul class="lista">${evs.length ? evs.map(e => `<li><span class="hora">${e.h || "—"}</span><span class="punto" style="background:${CATS_EV[e.cat]}"></span><span class="txt">${esc(e.t)}${e.nota ? `<br><span class="sub">${esc(e.nota)}</span>` : ""}</span><button class="x" data-act="ev-abrir" data-id="${e.id}" aria-label="Editar">✎</button></li>`).join("") : `<li class="vacio">Sin eventos este día. Toca un día del calendario para verlo aquí.</li>`}</ul>
+    <form class="f" data-form="evento">
+      <input name="t" placeholder="¿Qué tienes?" required autocomplete="off">
+      <input name="d" type="date" value="${ui.dia}" required aria-label="Fecha">
+      <input name="h" type="time" class="corto" aria-label="Hora">
+      <select name="cat" aria-label="Categoría">${Object.keys(CATS_EV).map(c => `<option>${c}</option>`).join("")}</select>
+      <input name="nota" placeholder="Nota (opcional)">
+      <button class="btn">Añadir</button>
+    </form>
+    <div class="chips" style="margin-top:12px">${Object.entries(CATS_EV).map(([c, col]) => `<span class="chip"><span class="punto" style="background:${col}"></span>${c}</span>`).join("")}</div>
+  </section>`;
+}
+function modalEvento(e) {
+  return `<h2><span>Editar evento</span><button class="x" data-act="cerrar" aria-label="Cerrar">✕</button></h2>
+  <form class="f" data-form="ev-editar" data-id="${e.id}">
+    <label class="campo" style="flex-basis:100%">Título<input name="t" value="${esc(e.t)}" required></label>
+    <label class="campo">Fecha<input type="date" name="d" value="${e.d}" required></label>
+    <label class="campo">Hora<input type="time" name="h" value="${e.h || ""}"></label>
+    <label class="campo">Categoría<select name="cat">${Object.keys(CATS_EV).map(c => `<option ${c === e.cat ? "selected" : ""}>${c}</option>`).join("")}</select></label>
+    <label class="campo" style="flex-basis:100%">Nota<input name="nota" value="${esc(e.nota || "")}"></label>
+    <div class="fila-btn" style="flex-basis:100%;justify-content:space-between"><button type="button" class="btn peligro mini" data-act="ev-borrar" data-id="${e.id}">Borrar evento</button><button class="btn am">Guardar</button></div>
+  </form>`;
+}
+
+/* ---------- METAS 2027 ---------- */
+function vMetas() {
+  const ms = db.metas.filter(m => ui.area === "Todas" || m.area === ui.area).sort((a, b) => a.p - b.p || a.f.localeCompare(b.f));
+  const trim = f => f < "2027-04-01" ? 0 : f < "2027-07-01" ? 1 : f < "2027-10-01" ? 2 : 3;
+  const T = [["T1", "Enero – Marzo"], ["T2", "Abril – Junio"], ["T3", "Julio – Septiembre"], ["T4", "Octubre – Diciembre"]];
+  const total = db.metas.length ? pct(db.metas.reduce((s, m) => s + progMeta(m), 0), db.metas.length * 100) : 0;
+  return `
+  <section class="t s8 vi"><h2>Mi año 2027</h2>
+    <p>Convierte cada meta en un plan: fecha, prioridad, hitos, acciones concretas y las habilidades que necesitas.</p>
+    <div style="margin-top:14px" class="fila-meta"><div class="top"><span>Progreso total</span><span>${total}%</span></div><div class="barra-p"><div style="width:${total}%"></div></div></div>
+  </section>
+  <section class="t am"><h2>Nueva meta</h2><p class="sub">Escribe tu meta y luego tócala para planificarla.</p>
+    <button class="btn" style="margin-top:12px;width:100%" data-act="meta-nueva">+ Crear meta</button></section>
+  <div class="filtros">${["Todas", ...AREAS].map(a => `<button class="${ui.area === a ? "on" : ""}" data-act="area" data-id="${a}">${a}</button>`).join("")}</div>
+  <div class="mapa">${T.map(([t, r], i) => { const de = ms.filter(m => trim(m.f) === i); return `
+    <div class="trim"><h3>${t} · 2027</h3><p class="sub">${r}</p>
+      ${de.length ? de.map(m => `<button class="meta p${m.p}" data-act="meta-abrir" data-id="${m.id}">
+        <b>${esc(m.t)}</b><div class="chips"><span class="chip">${m.area}</span><span class="chip">📅 ${fCorta(m.f)}</span></div>
+        <div class="barra-p"><div style="width:${progMeta(m)}%"></div></div>
+        <p class="sub" style="margin-top:4px">${progMeta(m)}% · ${m.acciones.filter(a => !a.hecha).length} acciones pendientes</p></button>`).join("") : `<p class="vacio">Sin metas en este trimestre</p>`}
+    </div>`; }).join("")}</div>
+  <section class="t s12 mm-t"><h2>Mapa mental de mi 2027 <span class="sub">Toca una meta para abrirla · arrastra para moverte</span></h2><div id="mapa-mental" class="mm"></div></section>
+  ${db.metas.length ? `<section class="t s12"><h2>Progreso por meta</h2><div class="fig" style="min-height:${Math.max(160, db.metas.length * 44)}px"><canvas id="ch-metas"></canvas></div></section>` : ""}
+  <section class="t s6"><h2>Habilidades que voy a desarrollar</h2>
+    ${(() => { const hs = [...new Set(db.metas.flatMap(m => m.hab))]; return hs.length ? `<div class="chips">${hs.map((h, i) => `<span class="chip ${["am", "ro", "vi", "ma"][i % 4]}">${esc(h)}</span>`).join("")}</div>` : `<p class="vacio">Se llenará con las habilidades de tus metas</p>`; })()}
+  </section>
+  <section class="t s6 ro"><h2>Próximos hitos</h2>
+    ${(() => { const hs = db.metas.flatMap(m => m.hitos.filter(h => !h.hecha).map(h => ({h, m}))).sort((a, b) => a.h.f.localeCompare(b.h.f)).slice(0, 6);
+      return hs.length ? `<ul class="lista">${hs.map(({h, m}) => `<li><span class="chip">${fCorta(h.f)}</span><span class="txt">${esc(h.t)}<br><span class="sub">${esc(m.t)}</span></span></li>`).join("")}</ul>` : `<p class="vacio">Añade hitos con fecha dentro de cada meta</p>`; })()}
+  </section>`;
+}
+function modalMeta(m) {
+  const p = progMeta(m);
+  return `<h2><span>${esc(m.t)}</span><button class="x" data-act="cerrar" aria-label="Cerrar">✕</button></h2>
+  <div class="ciclo-dia" style="margin-bottom:14px"><div class="anillo" style="--p:${p}"><span>${p}%</span></div>
+    <div class="chips"><span class="chip">${m.area}</span><span class="chip ${["", "vi", "ro", "am"][m.p]}">Prioridad ${["", "alta", "media", "baja"][m.p]}</span><span class="chip">📅 ${fecha(m.f).toLocaleDateString("es", {day: "numeric", month: "long", year: "numeric"})}</span></div></div>
+  <form class="f" data-form="meta-editar" data-id="${m.id}">
+    <label class="campo" style="flex-basis:100%">Meta<input name="t" value="${esc(m.t)}" required></label>
+    <label class="campo" style="flex-basis:100%">¿Por qué es importante para mí?<textarea name="porque" style="min-height:70px">${esc(m.porque)}</textarea></label>
+    <label class="campo">Área<select name="area">${AREAS.map(a => `<option ${a === m.area ? "selected" : ""}>${a}</option>`).join("")}</select></label>
+    <label class="campo">Prioridad<select name="p">${["alta", "media", "baja"].map((x, i) => `<option value="${i + 1}" ${m.p === i + 1 ? "selected" : ""}>${x}</option>`).join("")}</select></label>
+    <label class="campo">Fecha límite<input type="date" name="f" value="${m.f}"></label>
+    <button class="btn" style="align-self:end">Guardar cambios</button>
+  </form>
+  <h3 style="margin-top:20px">Hitos (con fecha)</h3>
+  <ul class="lista">${m.hitos.map(h => `<li class="${h.hecha ? "hecha" : ""}">${check("hito-check", h.id, h.hecha, `data-m="${m.id}"`)}<span class="chip">${fCorta(h.f)}</span><span class="txt">${esc(h.t)}</span><button class="x" data-act="hito-borrar" data-m="${m.id}" data-id="${h.id}">✕</button></li>`).join("") || `<li class="vacio">Divide la meta en etapas</li>`}</ul>
+  <form class="f" data-form="hito" data-id="${m.id}"><input name="t" placeholder="Hito" required><input type="date" name="f" value="${m.f}" class="corto" style="flex-basis:150px"><button class="btn">+</button></form>
+  <h3 style="margin-top:20px">Acciones concretas</h3>
+  <ul class="lista">${m.acciones.map(a => `<li class="${a.hecha ? "hecha" : ""}">${check("accion-check", a.id, a.hecha, `data-m="${m.id}"`)}<span class="txt">${esc(a.t)}</span><button class="x" data-act="accion-borrar" data-m="${m.id}" data-id="${a.id}">✕</button></li>`).join("") || `<li class="vacio">¿Cuál es el primer paso?</li>`}</ul>
+  <form class="f" data-form="accion" data-id="${m.id}"><input name="t" placeholder="Acción" required><button class="btn">+</button></form>
+  <h3 style="margin-top:20px">Habilidades por desarrollar</h3>
+  <div class="chips">${m.hab.map((h, i) => `<button class="chip ro" data-act="hab-quitar" data-m="${m.id}" data-id="${i}">${esc(h)} ✕</button>`).join("") || `<span class="vacio">Ninguna todavía</span>`}</div>
+  <form class="f" data-form="habilidad" data-id="${m.id}"><input name="t" placeholder="Habilidad" required><button class="btn">+</button></form>
+  <div class="fila-btn" style="margin-top:22px;justify-content:space-between"><button class="btn peligro mini" data-act="meta-borrar" data-id="${m.id}">Borrar meta</button><button class="btn am" data-act="cerrar">Listo</button></div>`;
+}
+
+/* ---------- HÁBITOS ---------- */
+function vHabitos() {
+  const dias = []; for (let i = 6; i >= 0; i--) dias.push(masDias(hoy(), -i));
+  return `
+  <section class="t s8"><h2>Esta semana</h2>
+    ${db.habitos.length ? `<table class="hab-tabla"><thead><tr><th>Hábito</th>${dias.map(d => `<th>${fecha(d).toLocaleDateString("es", {weekday: "short"}).slice(0, 3)}<br>${fecha(d).getDate()}</th>`).join("")}<th>Racha</th><th></th></tr></thead>
+    <tbody>${db.habitos.map(h => `<tr><td>${esc(h.t)}</td>${dias.map(d => `<td><button class="dia ${h.dias[d] ? "si" : ""}" style="--hc:${h.color}" data-act="hab-dia" data-id="${h.id}" data-d="${d}" aria-label="${esc(h.t)} ${d}">${h.dias[d] ? "✓" : ""}</button></td>`).join("")}<td class="racha">🔥 ${racha(h)}</td><td><button class="x" data-act="hab-borrar" data-id="${h.id}" aria-label="Borrar">✕</button></td></tr>`).join("")}</tbody></table>`
+    : `<p class="vacio">Añade tu primer hábito: agua, leer, moverte, meditar…</p>`}
+    <form class="f" data-form="habito"><input name="t" placeholder="Nuevo hábito" required><button class="btn">Añadir</button></form>
+  </section>
+  <section class="t ro"><h2>Resumen del mes</h2>
+    ${db.habitos.length ? db.habitos.map(h => { const m = hoy().slice(0, 7), n = Object.keys(h.dias).filter(d => d.startsWith(m) && h.dias[d]).length, tot = fecha(hoy()).getDate();
+      return `<div class="fila-meta"><div class="top"><span>${esc(h.t)}</span><span>${n}/${tot}</span></div><div class="barra-p"><div style="width:${pct(n, tot)}%"></div></div></div>`; }).join("") : `<p class="vacio">Aquí verás tu constancia</p>`}
+  </section>`;
+}
+
+/* ---------- FINANZAS ---------- */
+function vFinanzas() {
+  const mm = movsMes(ui.fmes), ing = sumar(mm, "ingreso"), gas = sumar(mm, "gasto");
+  const por = {}; mm.filter(x => x.tipo === "gasto").forEach(x => por[x.cat] = (por[x.cat] || 0) + x.m);
+  const cats = [...new Set([...Object.keys(db.presupuestos).filter(c => db.presupuestos[c] > 0), ...Object.keys(por)])];
+  const nombreMes = fecha(ui.fmes + "-01").toLocaleDateString("es", {month: "long", year: "numeric"});
+  return `
+  <div class="filtros"><button data-act="fmes" data-id="-1" aria-label="Mes anterior">‹</button><b class="cap" style="font-family:Fredoka;font-size:1.2rem">${nombreMes}</b><button data-act="fmes" data-id="1" aria-label="Mes siguiente">›</button></div>
+  <div class="cifras">
+    <div class="cifra"><small><b>Ingresos</b></small><span class="num">${dinero(ing)}</span></div>
+    <div class="cifra"><small><b>Gastos</b></small><span class="num">${dinero(gas)}</span></div>
+    <div class="cifra"><small><b>Balance</b></small><span class="num">${dinero(ing - gas)}</span></div>
+  </div>
+  <section class="t s6"><h2>Nuevo movimiento</h2>
+    <form class="f" data-form="mov">
+      <select name="tipo" aria-label="Tipo"><option value="gasto">Gasto</option><option value="ingreso">Ingreso</option></select>
+      <input name="c" placeholder="Concepto" required>
+      <input name="m" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Importe" required>
+      <select name="cat" aria-label="Categoría">${[...CATS_G, ...CATS_I.filter(c => !CATS_G.includes(c))].map(c => `<option>${c}</option>`).join("")}</select>
+      <input name="d" type="date" value="${ui.fmes === hoy().slice(0, 7) ? hoy() : ui.fmes + "-01"}">
+      <button class="btn">Añadir</button>
+    </form>
+  </section>
+  <section class="t s6 am"><h2>Gasto por categoría</h2>
+    ${Object.keys(por).length ? `<div class="fig" style="min-height:230px"><canvas id="ch-cat"></canvas></div>` : ""}
+    ${cats.length ? cats.map(c => { const g = por[c] || 0, b = db.presupuestos[c] || 0; return `<div class="cat-fila"><div class="top"><span>${c}</span><span>${dinero(g)}${b ? " / " + dinero(b) : ""}</span></div><div class="barra-p ${b && g > b ? "pasado" : ""}"><div style="width:${b ? Math.min(100, pct(g, b)) : pct(g, gas)}%"></div></div></div>`; }).join("") : `<p class="vacio">Sin gastos este mes</p>`}
+    <details style="margin-top:12px"><summary><b>Presupuestos mensuales</b></summary>
+      <form class="f" data-form="presupuesto"><select name="cat">${CATS_G.map(c => `<option>${c}</option>`).join("")}</select><input name="m" type="number" min="0" step="1" placeholder="Límite" required><button class="btn">Guardar</button></form></details>
+  </section>
+  <section class="t s12"><h2>Últimos 6 meses</h2><div class="fig" style="min-height:260px"><canvas id="ch-meses"></canvas></div></section>
+  <section class="t s12"><h2>Movimientos</h2>
+    <ul class="lista mov">${mm.length ? [...mm].sort((a, b) => b.d.localeCompare(a.d)).map(x => `<li><span class="chip ${x.tipo === "ingreso" ? "am" : ""}">${fCorta(x.d)}</span><span class="txt">${esc(x.c)} <span class="sub">· ${x.cat}</span></span><span class="der ${x.tipo === "gasto" ? "neg" : ""}">${x.tipo === "gasto" ? "−" : "+"}${dinero(x.m)}</span><button class="x" data-act="mov-borrar" data-id="${x.id}" aria-label="Borrar">✕</button></li>`).join("") : `<li class="vacio">Sin movimientos</li>`}</ul>
+  </section>`;
+}
+
+/* ---------- NEGOCIO ---------- */
+function vNegocio() {
+  const C = ["Ideas", "En curso", "Hecho"];
+  return `<p class="sub" style="grid-column:1/-1">Arrastra las tarjetas entre columnas o usa las flechas.</p><div class="tablero">${C.map((c, i) => { const ts = db.tablero.filter(t => t.col === i); return `
+    <div class="col"><h3><span>${c}</span><span class="chip">${ts.length}</span></h3>
+      <div class="zona" data-col="${i}">${ts.map(t => `<div class="tarea" data-id="${t.id}"><span class="txt">${esc(t.t)}</span>${t.f ? `<span class="chip">📅 ${fCorta(t.f)}</span>` : ""}
+        <div class="fila-btn">${i > 0 ? `<button data-act="mover" data-id="${t.id}" data-d="-1" aria-label="Mover atrás">←</button>` : ""}${i < 2 ? `<button data-act="mover" data-id="${t.id}" data-d="1" aria-label="Mover adelante">→</button>` : ""}<button data-act="tarea-borrar" data-id="${t.id}" aria-label="Borrar">✕</button></div></div>`).join("")}</div>
+      ${i === 0 ? `<form class="f" data-form="tarea"><input name="t" placeholder="Nueva idea o tarea" required><input name="f" type="date" aria-label="Fecha"><button class="btn">+</button></form>` : ""}
+    </div>`; }).join("")}</div>
+  <section class="t s6 vi"><h2>Ingresos del negocio este mes</h2>
+    <p class="num" style="font-size:2rem">${dinero(movsMes(hoy().slice(0, 7)).filter(x => x.tipo === "ingreso" && ["Negocio", "Ventas"].includes(x.cat)).reduce((s, x) => s + x.m, 0))}</p>
+    <p class="sub">Se calcula con los ingresos de Finanzas en las categorías Negocio y Ventas.</p></section>
+  <section class="t s6 am"><h2>Metas de negocio</h2>
+    ${db.metas.filter(m => m.area === "Negocio").map(m => `<div class="fila-meta"><div class="top"><span>${esc(m.t)}</span><span>${progMeta(m)}%</span></div><div class="barra-p"><div style="width:${progMeta(m)}%"></div></div></div>`).join("") || `<p class="vacio">Crea metas con el área Negocio</p>`}</section>`;
+}
+
+/* ---------- CASA ---------- */
+function vCasa() {
+  const D = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+  return `
+  <section class="t am"><h2>Tareas de casa</h2>${lista("casa", db.listas.casa, "Nueva tarea")}</section>
+  <section class="t ro"><h2>Lista de compras</h2>${lista("compras", db.listas.compras, "Añadir producto")}
+    ${db.listas.compras.some(x => x.hecha) ? `<button class="btn cl mini" style="margin-top:10px" data-act="limpiar" data-id="compras">Quitar lo comprado</button>` : ""}</section>
+  <section class="t"><h2>Escuela / estudios</h2>${lista("escuela", db.listas.escuela, "Tarea o entrega")}</section>
+  <section class="t s8 cr"><h2>Menú semanal</h2>
+    <div class="f" style="margin-top:0">${D.map(d => `<label class="campo" style="flex-basis:200px">${d}<input data-menu="${d}" value="${esc(db.menu[d] || "")}" placeholder="¿Qué comemos?"></label>`).join("")}</div></section>
+  <section class="t vi"><h2>Lista de deseos</h2>${lista("deseos", db.listas.deseos, "Algo que quiero")}</section>`;
+}
+
+/* ---------- CICLO ---------- */
+function vCiclo() {
+  const c = db.ciclo, ins = [...c.inicios].sort();
+  const difs = ins.slice(1).map((d, i) => difDias(ins[i], d)).filter(n => n > 15 && n < 60);
+  const media = difs.length ? Math.round(difs.reduce((a, b) => a + b, 0) / difs.length) : c.duracion;
+  const ult = ins[ins.length - 1], dia = ult ? difDias(ult, hoy()) + 1 : 0, prox = ult ? masDias(ult, media) : null;
+  const fase = !ult ? "" : dia <= c.regla ? "Menstruación" : dia < media / 2 - 2 ? "Fase folicular" : dia <= media / 2 + 1 ? "Ovulación (aprox.)" : "Fase lútea";
+  return `
+  <section class="t s6 ro"><h2>Mi ciclo</h2>
+    ${ult ? `<div class="ciclo-dia"><div class="anillo" style="--p:${Math.min(100, pct(dia, media))}"><span>${dia}<small>de ${media}</small></span></div>
+      <div><p><b>${fase}</b></p><p>Próximo periodo estimado: <b>${fCorta(prox)}</b> (${difDias(hoy(), prox) >= 0 ? "en " + difDias(hoy(), prox) + " días" : "retraso de " + -difDias(hoy(), prox) + " días"})</p></div></div>`
+      : `<p class="vacio">Registra el primer día de tu último periodo.</p>`}
+    <form class="f" data-form="ciclo"><input type="date" name="d" value="${hoy()}" aria-label="Inicio del periodo"><button class="btn">Empezó mi periodo</button></form>
+    <p class="sub" style="margin-top:10px">Es una estimación orientativa basada en tus registros, no un método médico.</p>
+  </section>
+  <section class="t s6"><h2>Historial</h2>
+    <ul class="lista">${ins.length ? [...ins].reverse().map((d, i, a) => `<li><span class="chip ro">${fecha(d).toLocaleDateString("es", {day: "numeric", month: "short", year: "numeric"})}</span><span class="txt">${a[i + 1] ? difDias(a[i + 1], d) + " días de ciclo" : ""}</span><button class="x" data-act="ciclo-borrar" data-id="${d}" aria-label="Borrar">✕</button></li>`).join("") : `<li class="vacio">Sin registros</li>`}</ul>
+    <form class="f" data-form="ciclo-ajustes"><label class="campo">Duración habitual<input type="number" name="dur" min="20" max="45" value="${c.duracion}"></label><label class="campo">Días de regla<input type="number" name="reg" min="2" max="10" value="${c.regla}"></label><button class="btn" style="align-self:end">Guardar</button></form>
+  </section>`;
+}
+
+/* ---------- DIARIO ---------- */
+function vDiario() {
+  const e = db.diario[ui.ddia] || {};
+  const ents = Object.entries(db.diario).filter(([, v]) => v.texto || v.gratitud).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 10);
+  return `
+  <section class="t s8 am"><h2 style="text-transform:capitalize">${fLarga(ui.ddia)} <input type="date" data-act="ddia" value="${ui.ddia}" style="width:auto" aria-label="Elegir día"></h2>
+    <h3>¿Cómo me siento?</h3>
+    <div class="animos">${ANIMOS.map((a, i) => `<button class="${e.animo === i ? "on" : ""}" data-act="animo" data-id="${i}" aria-label="Ánimo ${i + 1}">${a}</button>`).join("")}</div>
+    <h3>Hoy…</h3><textarea data-diario="texto" placeholder="Escribe lo que quieras recordar de hoy">${esc(e.texto || "")}</textarea>
+    <h3>Agradezco…</h3><textarea data-diario="gratitud" style="min-height:70px" placeholder="Tres cosas buenas de hoy">${esc(e.gratitud || "")}</textarea>
+    <p class="sub" style="margin-top:6px">Se guarda automáticamente.</p>
+  </section>
+  <section class="t"><h2>Entradas recientes</h2>
+    ${ents.length ? ents.map(([d, v]) => `<div class="entrada"><b>${v.animo != null ? ANIMOS[v.animo] + " " : ""}${fCorta(d)}</b><p>${esc((v.texto || v.gratitud).slice(0, 160))}${(v.texto || v.gratitud).length > 160 ? "…" : ""}</p></div>`).join("") : `<p class="vacio">Tu diario empieza hoy</p>`}
+  </section>`;
+}
+
+/* ---------- AJUSTES ---------- */
+function vAjustes() {
+  return `
+  <section class="t s6"><h2>Mis datos</h2>
+    <form class="f" data-form="ajustes">
+      <label class="campo">Mi nombre<input name="nombre" value="${esc(db.ajustes.nombre)}" placeholder="¿Cómo te llamo?"></label>
+      <label class="campo">Moneda<select name="moneda">${["COP", "USD", "MXN", "EUR", "ARS", "CLP", "PEN", "GTQ", "DOP"].map(m => `<option ${m === db.ajustes.moneda ? "selected" : ""}>${m}</option>`).join("")}</select></label>
+      <button class="btn" style="align-self:end">Guardar</button>
+    </form></section>
+  <section class="t s6 am"><h2>Copia de seguridad</h2>
+    <p>Tus datos viven en este dispositivo. Exporta una copia para pasarla a tu iPad o iPhone, o para no perderla.</p>
+    <div class="fila-btn" style="margin-top:12px"><button class="btn" data-act="exportar">Descargar copia</button><button class="btn cl" data-act="copiar">Copiar copia</button>
+      <label class="btn ro" style="display:inline-flex;align-items:center">Importar copia<input type="file" accept="application/json,.json" data-act="importar" hidden></label></div></section>
+  <section class="t s6 cr"><h2>Instalar la app</h2>
+    <p><b>iPhone / iPad (Safari):</b> botón Compartir → “Añadir a pantalla de inicio”.</p>
+    <p><b>PC (Chrome o Edge):</b> icono de instalar en la barra de direcciones.</p></section>
+  <section class="t s6 vi"><h2>Empezar de cero</h2><p>Borra todos los datos de este dispositivo.</p>
+    <button class="btn" style="margin-top:12px" data-act="borrar-todo">Borrar todo</button></section>`;
+}
+
+const VISTAS = {inicio: vInicio, agenda: vAgenda, metas: vMetas, habitos: vHabitos, finanzas: vFinanzas, negocio: vNegocio, casa: vCasa, ciclo: vCiclo, diario: vDiario, ajustes: vAjustes};
+
+/* =========================================================
+   RENDER Y NAVEGACIÓN
+   ========================================================= */
+const $v = document.getElementById("vista"), $modal = document.getElementById("modal"), $mc = document.getElementById("modal-c");
+let actual = (location.hash.slice(1) in VISTAS) ? location.hash.slice(1) : (localStorage.getItem("hub:vista") || "inicio");
+if (!(actual in VISTAS)) actual = "inicio";
+let metaAbierta = null, evAbierto = null;
+let ec = null, charts = [], mind = null;
+
+function pintar() {
+  document.getElementById("fecha").textContent = fLarga(hoy());
+  document.getElementById("titulo").textContent = SECC.find(s => s[0] === actual)[1];
+  const b = id => { const [, n, ic] = SECC.find(s => s[0] === id); return `<button class="${id === actual ? "on" : ""}" data-act="ir" data-id="${id}"><span class="ic">${ic}</span><span>${n}</span></button>`; };
+  document.getElementById("menu").innerHTML = GRUPOS.map(([g, ids]) => `<p class="grupo">${g}</p>${ids.map(b).join("")}`).join("");
+  const enBarra = ["inicio", "agenda", "redes", "metas"];
+  document.getElementById("barra").innerHTML = enBarra.map(b).join("") + `<button class="${enBarra.includes(actual) ? "" : "on"}" data-act="mas"><span class="ic">☰</span><span>${enBarra.includes(actual) ? "Más" : SECC.find(s => s[0] === actual)[1]}</span></button>`;
+  desmontar();
+  const y = scrollY; $v.innerHTML = VISTAS[actual](); scrollTo(0, y);
+  $v.classList.toggle("animar", animar);
+  try { MONTAR[actual]?.(); } catch (err) { console.warn(err); }
+  try { postRender(); } catch (err) { console.warn(err); }
+  animar = false;
+  const abierto = !$modal.hidden;
+  if (masAbierto) { $mc.innerHTML = modalMas(); $modal.hidden = false; }
+  else if (regAbierto) { const hm = modalReg(regAbierto); if (hm) { $mc.innerHTML = hm; $modal.hidden = false; } else { regAbierto = null; $modal.hidden = true; } }
+  else if (evAbierto) { const e = porId(db.eventos, evAbierto); if (e) { $mc.innerHTML = modalEvento(e); $modal.hidden = false; } else { evAbierto = null; $modal.hidden = true; } }
+  else if (metaAbierta) { const m = porId(db.metas, metaAbierta); if (m) { $mc.innerHTML = modalMeta(m); $modal.hidden = false; } else cerrar(); }
+  if (!abierto && !$modal.hidden) $modal.querySelector(".hoja").scrollTop = 0;
+}
+function ir(id) { actual = id; metaAbierta = null; evAbierto = null; regAbierto = null; masAbierto = false; animar = true; $modal.hidden = true; try { localStorage.setItem("hub:vista", id); history.replaceState(null, "", "#" + id); } catch {} scrollTo(0, 0); pintar(); }
+function cerrar() { metaAbierta = null; evAbierto = null; regAbierto = null; masAbierto = false; $modal.hidden = true; pintar(); }
+addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h in VISTAS && h !== actual) ir(h); });
+
+/* ---------- acciones (clics) ---------- */
+const doble = (el, txt, fn) => { if (el.dataset.ok) return fn(); el.dataset.ok = 1; const o = el.textContent; el.textContent = txt; setTimeout(() => { delete el.dataset.ok; el.textContent = o; }, 3000); };
+const meta = el => porId(db.metas, el.dataset.m);
+const ACT = {
+  ir: el => ir(el.dataset.id),
+  cerrar: () => cerrar(),
+  "lista-check": el => { const x = porId(getLista(el.dataset.l), el.dataset.id); x.hecha = !x.hecha; },
+  "lista-borrar": el => { const l = getLista(el.dataset.l); l.splice(l.indexOf(porId(l, el.dataset.id)), 1); },
+  limpiar: el => { db.listas[el.dataset.id] = db.listas[el.dataset.id].filter(x => !x.hecha); },
+  mes: el => { const [y, m] = ui.mes.split("-").map(Number); ui.mes = iso(new Date(y, m - 1 + +el.dataset.id, 1)).slice(0, 7); },
+  dia: el => { ui.dia = el.dataset.id; ui.mes = ui.dia.slice(0, 7); },
+  "ev-borrar": el => doble(el, "¿Seguro? Toca otra vez", () => { db.eventos = db.eventos.filter(e => e.id !== el.dataset.id); evAbierto = null; $modal.hidden = true; guardar(); pintar(); }),
+  "ev-abrir": el => { evAbierto = el.dataset.id; },
+  area: el => { ui.area = el.dataset.id; },
+  "meta-nueva": () => { const m = {id: uid(), t: "Nueva meta", porque: "", area: "Personal", p: 2, f: "2027-12-31", hitos: [], acciones: [], hab: []}; db.metas.push(m); metaAbierta = m.id; },
+  "meta-abrir": el => { metaAbierta = el.dataset.id; },
+  "meta-borrar": el => doble(el, "¿Seguro? Toca otra vez", () => { db.metas = db.metas.filter(m => m.id !== el.dataset.id); metaAbierta = null; $modal.hidden = true; guardar(); pintar(); }),
+  "hito-check": el => { const h = porId(meta(el).hitos, el.dataset.id); h.hecha = !h.hecha; },
+  "hito-borrar": el => { const m = meta(el); m.hitos = m.hitos.filter(h => h.id !== el.dataset.id); },
+  "accion-check": el => { const a = porId(meta(el).acciones, el.dataset.id); a.hecha = !a.hecha; },
+  "accion-borrar": el => { const m = meta(el); m.acciones = m.acciones.filter(a => a.id !== el.dataset.id); },
+  "hab-quitar": el => { meta(el).hab.splice(+el.dataset.id, 1); },
+  "hab-dia": el => { const h = porId(db.habitos, el.dataset.id); h.dias[el.dataset.d] = !h.dias[el.dataset.d]; if (!h.dias[el.dataset.d]) delete h.dias[el.dataset.d]; },
+  "hab-borrar": el => doble(el, "¿Borrar?", () => { db.habitos = db.habitos.filter(h => h.id !== el.dataset.id); guardar(); pintar(); }),
+  fmes: el => { const [y, m] = ui.fmes.split("-").map(Number); ui.fmes = iso(new Date(y, m - 1 + +el.dataset.id, 1)).slice(0, 7); },
+  "mov-borrar": el => { db.movs = db.movs.filter(x => x.id !== el.dataset.id); },
+  mover: el => { const t = porId(db.tablero, el.dataset.id); t.col = Math.max(0, Math.min(2, t.col + +el.dataset.d)); },
+  "tarea-borrar": el => { db.tablero = db.tablero.filter(t => t.id !== el.dataset.id); },
+  "ciclo-borrar": el => { db.ciclo.inicios = db.ciclo.inicios.filter(d => d !== el.dataset.id); },
+  animo: el => { (db.diario[ui.ddia] ||= {}).animo = +el.dataset.id; },
+  exportar: () => {
+    const txt = JSON.stringify(db, null, 1), a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([txt], {type: "application/json"})); a.download = `hub-de-vida-${hoy()}.json`; a.click();
+    aviso("Copia descargada"); return false;
+  },
+  copiar: () => { navigator.clipboard?.writeText(JSON.stringify(db)).then(() => aviso("Copia copiada"), () => aviso("No se pudo copiar")); return false; },
+  "borrar-todo": el => doble(el, "¿Segura? Toca otra vez para borrar todo", () => { db = VACIO(); guardar(); aviso("Datos borrados"); ir("inicio"); })
+};
+document.addEventListener("click", e => {
+  const el = e.target.closest("[data-act]");
+  if (e.target === $modal) return cerrar();
+  if (!el || el.tagName === "INPUT" && el.type !== "checkbox") return;
+  const fn = ACT[el.dataset.act]; if (!fn) return;
+  if (el.type === "checkbox") e.preventDefault();
+  if (fn(el) === false || el.dataset.ok) return;
+  guardar(); pintar();
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$modal.hidden) cerrar(); });
+
+/* ---------- formularios ---------- */
+const FORM = {
+  lista: (d, f) => getLista(f.dataset.l).push({id: uid(), t: d.t.trim(), hecha: false}),
+  intencion: d => { db.intencion[hoy()] = d.t.trim(); aviso("Intención guardada"); },
+  "ev-editar": (d, f) => { const e = porId(db.eventos, f.dataset.id); Object.assign(e, {t: d.t.trim(), d: d.d, h: d.h, cat: d.cat, nota: d.nota.trim()}); ui.dia = d.d; evAbierto = null; $modal.hidden = true; aviso("Evento guardado"); },
+  evento: d => { db.eventos.push({id: uid(), t: d.t.trim(), d: d.d, h: d.h, cat: d.cat, nota: d.nota.trim()}); ui.dia = d.d; ui.mes = d.d.slice(0, 7); },
+  "meta-editar": (d, f) => { Object.assign(porId(db.metas, f.dataset.id), {t: d.t.trim(), porque: d.porque, area: d.area, p: +d.p, f: d.f || "2027-12-31"}); aviso("Meta guardada"); },
+  hito: (d, f) => porId(db.metas, f.dataset.id).hitos.push({id: uid(), t: d.t.trim(), f: d.f, hecha: false}),
+  accion: (d, f) => porId(db.metas, f.dataset.id).acciones.push({id: uid(), t: d.t.trim(), hecha: false}),
+  habilidad: (d, f) => porId(db.metas, f.dataset.id).hab.push(d.t.trim()),
+  habito: d => db.habitos.push({id: uid(), t: d.t.trim(), color: HCOL[db.habitos.length % HCOL.length], dias: {}}),
+  mov: d => { const m = parseFloat(String(d.m).replace(",", ".")); if (!(m > 0)) return; db.movs.push({id: uid(), tipo: d.tipo, c: d.c.trim(), m, cat: d.cat, d: d.d || hoy()}); ui.fmes = (d.d || hoy()).slice(0, 7); },
+  presupuesto: d => { db.presupuestos[d.cat] = +d.m; },
+  tarea: d => db.tablero.push({id: uid(), t: d.t.trim(), col: 0, f: d.f}),
+  ciclo: d => { if (d.d && !db.ciclo.inicios.includes(d.d)) db.ciclo.inicios.push(d.d); },
+  "ciclo-ajustes": d => { db.ciclo.duracion = +d.dur || 28; db.ciclo.regla = +d.reg || 5; },
+  ajustes: d => { db.ajustes.nombre = d.nombre.trim(); db.ajustes.moneda = d.moneda; aviso("Guardado"); }
+};
+document.addEventListener("submit", e => {
+  const f = e.target.closest("[data-form]"); if (!f) return;
+  e.preventDefault();
+  const d = Object.fromEntries(new FormData(f));
+  FORM[f.dataset.form]?.(d, f);
+  guardar(); pintar();
+  const nf = document.querySelector(`[data-form="${f.dataset.form}"] input[name=t]`); if (nf && f.dataset.form !== "intencion" && f.dataset.form !== "meta-editar") nf.focus();
+});
+
+/* ---------- campos que se guardan solos ---------- */
+document.addEventListener("input", e => {
+  const t = e.target;
+  if (t.dataset.menu) { db.menu[t.dataset.menu] = t.value; guardar(); }
+  if (t.dataset.diario) { (db.diario[ui.ddia] ||= {})[t.dataset.diario] = t.value; guardar(); }
+});
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.dataset.act === "ddia" && t.value) { ui.ddia = t.value; pintar(); }
+  if (t.dataset.act === "importar" && t.files[0]) {
+    t.files[0].text().then(txt => { const n = JSON.parse(txt); if (!n || typeof n !== "object" || !("metas" in n)) throw 0; db = Object.assign(VACIO(), n); guardar(); aviso("Copia importada"); ir("inicio"); })
+      .catch(() => aviso("Ese archivo no es una copia válida"));
+  }
+});
+
+/* =========================================================
+   HERRAMIENTAS: EventCalendar, Mind Elixir, Chart.js, SortableJS
+   ========================================================= */
+const PAL = {am: "#FFE98A", ro: "#FF8FB8", ma: "#14213D", vi: "#7B1E3A", cr: "#FFFEF7"};
+const COLS_G = [PAL.vi, PAL.ro, PAL.ma, PAL.am, "#B8476A", "#FFC2D8", "#3A4A6E", "#FFF3BF", "#9AA3B5"];
+if (window.Chart) {
+  Chart.defaults.font.family = "Nunito, system-ui, sans-serif"; Chart.defaults.font.size = 13;
+  Chart.defaults.color = PAL.ma; Chart.defaults.borderColor = "rgba(20,33,61,.12)";
+  Chart.defaults.plugins.legend.labels.usePointStyle = true;
+}
+function desmontar() {
+  if (ec) { try { ui.ecVista = ec.getOption("view"); ui.ecFecha = ec.getOption("date"); EventCalendar.destroy(ec); } catch {} ec = null; }
+  charts.forEach(c => c.destroy()); charts = [];
+  if (mind) { try { mind.destroy?.(); } catch {} mind = null; }
+}
+const hora = d => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+const aEc = e => {
+  const ini = e.h ? new Date(`${e.d}T${e.h}`) : fecha(e.d), fin = new Date(ini); if (e.h) fin.setHours(fin.getHours() + 1); else fin.setDate(fin.getDate() + 1);
+  const bg = CATS_EV[e.cat] || PAL.ro;
+  return {id: e.id, title: e.t, start: ini, end: fin, allDay: !e.h, backgroundColor: bg, textColor: [PAL.am, PAL.ro, PAL.cr].includes(bg) ? PAL.ma : PAL.cr};
+};
+function ordenarSortable(el, lista) {
+  const ids = [...el.querySelectorAll(":scope > [data-id]")].map(x => x.dataset.id);
+  lista.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+}
+function montarListas() {
+  if (!window.Sortable) return;
+  document.querySelectorAll("ul.lista[data-sort]").forEach(ul => Sortable.create(ul, {
+    animation: 160, handle: ".asa", ghostClass: "fantasma",
+    onEnd: () => { ordenarSortable(ul, getLista(ul.dataset.sort)); guardar(); }
+  }));
+}
+const MONTAR = {
+  inicio: montarListas,
+  casa: montarListas,
+  agenda: () => {
+    const el = document.getElementById("ec"); if (!el || !window.EventCalendar) return;
+    const movil = innerWidth < 600;
+    ec = EventCalendar.create(el, {
+      view: ui.ecVista || (movil ? "listWeek" : "dayGridMonth"), date: ui.ecFecha || fecha(ui.dia),
+      locale: "es", firstDay: 1, dayMaxEvents: true, nowIndicator: true, height: movil ? "auto" : "640px",
+      scrollTime: "08:00:00", slotMinTime: "06:00:00", eventStartEditable: true, eventDurationEditable: false,
+      headerToolbar: {start: "prev,next today", center: "title", end: "dayGridMonth,timeGridWeek,listWeek"},
+      buttonText: t => ({...t, today: "Hoy", dayGridMonth: "Mes", timeGridWeek: "Semana", listWeek: "Lista"}),
+      allDayContent: "Todo el día", noEventsContent: "Sin eventos",
+      events: [...db.eventos.map(aEc), ...eventosExtra()],
+      dateClick: info => { ui.dia = iso(info.date); document.getElementById("lado-agenda").outerHTML = ladoAgenda(); },
+      eventClick: info => {
+        if (info.event.id.startsWith("x|")) { const [, c, id] = info.event.id.split("|"); regAbierto = {c, id}; $mc.innerHTML = modalReg(regAbierto); $modal.hidden = false; return; }
+        evAbierto = info.event.id; $mc.innerHTML = modalEvento(porId(db.eventos, evAbierto)); $modal.hidden = false; },
+      eventDrop: info => {
+        if (info.event.id.startsWith("x|")) {
+          const [, c, id, campo] = info.event.id.split("|"), r = porId(col(c), id); if (!r) return;
+          const nd = iso(info.event.start); if (c === "viajes" && r.fin) r.fin = masDias(r.fin, difDias(r.inicio, nd));
+          r[campo] = nd; if ("hora" in r && !info.event.allDay) r.hora = hora(info.event.start); guardar(); aviso("Fecha cambiada"); return;
+        }
+        const e = porId(db.eventos, info.event.id); if (!e) return;
+        e.d = iso(info.event.start); if (!info.event.allDay) e.h = hora(info.event.start);
+        guardar(); ui.dia = e.d; document.getElementById("lado-agenda").outerHTML = ladoAgenda(); aviso("Evento movido");
+      }
+    });
+  },
+  metas: async () => {
+    const ch = document.getElementById("ch-metas");
+    if (ch && window.Chart) {
+      const ms = [...db.metas].sort((a, b) => a.p - b.p);
+      charts.push(new Chart(ch, {type: "bar", data: {labels: ms.map(m => m.t.length > 34 ? m.t.slice(0, 32) + "…" : m.t),
+        datasets: [{label: "Progreso", data: ms.map(progMeta), backgroundColor: ms.map(m => [, PAL.vi, PAL.ro, PAL.am][m.p]), borderColor: PAL.ma, borderWidth: 2, borderRadius: 8, borderSkipped: false}]},
+        options: {indexAxis: "y", maintainAspectRatio: false, scales: {x: {min: 0, max: 100, ticks: {callback: v => v + "%"}}}, plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => c.raw + "% completado"}}}}}));
+    }
+    const el = document.getElementById("mapa-mental"); if (!el) return;
+    try {
+      const {default: ME} = await import("./lib/MindElixir.js");
+      if (!document.body.contains(el)) return;
+      const areas = [...new Set(db.metas.map(m => m.area))];
+      const nodo = m => ({id: "m-" + m.id, topic: `${m.t} · ${progMeta(m)}%`, tags: ["📅 " + fCorta(m.f)],
+        style: {background: [, PAL.vi, PAL.ro, PAL.am][m.p], color: m.p === 1 ? PAL.cr : PAL.ma},
+        children: [...m.hitos.map(h => ({id: "h-" + h.id, topic: (h.hecha ? "✅ " : "🏁 ") + h.t + " · " + fCorta(h.f)})),
+          ...m.acciones.map(a => ({id: "x-" + a.id, topic: (a.hecha ? "✅ " : "◻ ") + a.t})),
+          ...(m.hab.length ? [{id: "s-" + m.id, topic: "Habilidades", children: m.hab.map((h, i) => ({id: `s-${m.id}-${i}`, topic: "⭐ " + h}))}] : [])]});
+      const nodeData = {id: "raiz", topic: "Mi 2027 ✨", children: db.metas.length
+        ? areas.map(a => ({id: "a-" + a, topic: a, children: db.metas.filter(m => m.area === a).map(nodo)}))
+        : [{id: "vacio", topic: "Crea tu primera meta ↑"}]};
+      mind = new ME({el, direction: ME.SIDE ?? 2, editable: false, contextMenu: false, toolBar: true, keypress: false,
+        overflowHidden: false,
+        theme: {name: "Hub", type: "light", palette: [PAL.vi, PAL.ro, PAL.ma, "#B8476A", "#3A4A6E", "#E26C99"],
+          cssVar: {"--main-color": PAL.ma, "--main-bgcolor": "#FFFFFF", "--color": PAL.ma, "--bgcolor": PAL.cr,
+            "--root-color": PAL.cr, "--root-bgcolor": PAL.ma, "--root-border-color": PAL.am, "--selected": PAL.ro,
+            "--panel-color": "20, 33, 61", "--panel-bgcolor": "255, 254, 247", "--panel-border-color": PAL.ma}}});
+      mind.init({nodeData});
+      setTimeout(() => { try { mind.scaleFit?.(); mind.toCenter?.(); } catch {} }, 60);
+      mind.bus.addListener("selectNodes", ns => {
+        const id = ns?.[0]?.id; if (!id || !id.startsWith("m-")) return;
+        const m = porId(db.metas, id.slice(2)); if (!m) return;
+        metaAbierta = m.id; $mc.innerHTML = modalMeta(m); $modal.hidden = false;
+      });
+    } catch (err) { console.warn(err); el.innerHTML = `<p class="vacio">No se pudo cargar el mapa mental.</p>`; }
+  },
+  finanzas: () => {
+    if (!window.Chart) return;
+    const c1 = document.getElementById("ch-cat");
+    if (c1) {
+      const por = {}; movsMes(ui.fmes).filter(x => x.tipo === "gasto").forEach(x => por[x.cat] = (por[x.cat] || 0) + x.m);
+      charts.push(new Chart(c1, {type: "doughnut", data: {labels: Object.keys(por), datasets: [{data: Object.values(por), backgroundColor: COLS_G, borderColor: PAL.ma, borderWidth: 2}]},
+        options: {maintainAspectRatio: false, cutout: "58%", plugins: {legend: {position: "right"}, tooltip: {callbacks: {label: c => `${c.label}: ${dinero(c.raw)}`}}}}}));
+    }
+    const c2 = document.getElementById("ch-meses");
+    if (c2) {
+      const [y, m] = ui.fmes.split("-").map(Number), meses = [];
+      for (let i = 5; i >= 0; i--) meses.push(iso(new Date(y, m - 1 - i, 1)).slice(0, 7));
+      const et = meses.map(k => fecha(k + "-01").toLocaleDateString("es", {month: "short"}));
+      charts.push(new Chart(c2, {type: "bar", data: {labels: et, datasets: [
+        {label: "Ingresos", data: meses.map(k => sumar(movsMes(k), "ingreso")), backgroundColor: PAL.am, borderColor: PAL.ma, borderWidth: 2, borderRadius: 6},
+        {label: "Gastos", data: meses.map(k => sumar(movsMes(k), "gasto")), backgroundColor: PAL.ro, borderColor: PAL.ma, borderWidth: 2, borderRadius: 6}]},
+        options: {maintainAspectRatio: false, scales: {y: {beginAtZero: true, ticks: {callback: v => dinero(v)}}}, plugins: {tooltip: {callbacks: {label: c => `${c.dataset.label}: ${dinero(c.raw)}`}}}}}));
+    }
+  },
+  negocio: () => {
+    if (!window.Sortable) return;
+    document.querySelectorAll(".zona").forEach(z => Sortable.create(z, {
+      group: "tablero", animation: 160, ghostClass: "fantasma", delay: 120, delayOnTouchOnly: true, filter: "button", preventOnFilter: false,
+      onEnd: () => {
+        const orden = [];
+        document.querySelectorAll(".zona").forEach(zz => zz.querySelectorAll(".tarea").forEach(t => { const x = porId(db.tablero, t.dataset.id); if (x) { x.col = +zz.dataset.col; orden.push(x); } }));
+        db.tablero = orden; guardar(); pintar();
+      }
+    }));
+  }
+};
+
+/* =========================================================
+   V3: marca personal, colaboraciones, agencia, libro, lecturas,
+   salud, cursos y viajes + motor genérico de colecciones
+   ========================================================= */
+const col = c => (db.c ||= {}, db.c[c] ||= []);
+let regAbierto = null, masAbierto = false, animar = false;
+ui.sub = ui.sub || {}; ui.filtro = ui.filtro || {}; ui.banco = {tipo: "Ganchos", pilar: "Todos", q: "", fav: false, n: 60};
+const REDES = ["Instagram", "TikTok", "YouTube", "LinkedIn"];
+const RED_COL = {Instagram: "#FF8FB8", TikTok: "#14213D", YouTube: "#7B1E3A", LinkedIn: "#FFE98A"};
+const PILARES = ["Marketing digital", "IA", "Tecnología", "Marca personal y UGC"];
+const num = n => (+n || 0).toLocaleString("es");
+const corto = n => { n = +n || 0; return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(".", ",") + " M" : n >= 1e4 ? Math.round(n / 1e3) + " k" : num(n); };
+const chip = (t, c = "") => t ? `<span class="chip ${c}">${esc(t)}</span>` : "";
+const estrellas = n => `<span class="estrellas" aria-label="${n || 0} de 5">${"★".repeat(n || 0)}<i>${"★".repeat(5 - (n || 0))}</i></span>`;
+const lineas = s => String(s || "").split("\n").map(x => x.trim()).filter(Boolean);
+const cuenta = (n, f = "num") => `<span class="num" data-cuenta="${+n || 0}" data-f="${f}">${f === "dinero" ? dinero(+n || 0) : f === "corto" ? corto(n) : f === "pct" ? (+n || 0) + "%" : num(n)}</span>`;
+const subtabs = (s, ls) => { const a = ui.sub[s] || ls[0]; return `<nav class="subtabs" aria-label="Apartados">${ls.map(x => `<button class="${x === a ? "on" : ""}" data-act="sub" data-s="${s}" data-id="${x}">${x}</button>`).join("")}</nav>`; };
+const subDe = (s, ls) => ui.sub[s] && ls.includes(ui.sub[s]) ? ui.sub[s] : ls[0];
+
+/* ---------- definiciones de colecciones ---------- */
+const F = (n, l, t = "text", o = {}) => ({n, l, t, ...o});
+const DEF = {
+  contenido: {uno: "contenido", tit: "titulo", estado: "estado", fin: "Publicado", campos: [
+    F("titulo", "Título o tema", "text", {req: 1, full: 1}), F("estado", "Etapa", "sel", {o: ["Idea", "Guion", "Grabación", "Edición", "Programado", "Publicado"]}),
+    F("red", "Red", "sel", {o: REDES}), F("formato", "Formato", "sel", {o: ["Reel", "Carrusel", "TikTok", "Short", "Video largo", "Post", "Historia", "Live", "Artículo"]}),
+    F("pilar", "Pilar", "sel", {o: PILARES}), F("fecha", "Fecha de publicación", "date"), F("hora", "Hora", "time"),
+    F("gancho", "Gancho", "text", {full: 1}), F("guion", "Guion", "area", {rows: 6}), F("cta", "Llamado a la acción", "text", {full: 1}),
+    F("hashtags", "Hashtags", "area", {rows: 2}), F("link", "Enlace publicado", "url", {full: 1}),
+    F("vistas", "Visualizaciones", "num"), F("interacciones", "Interacciones", "num"), F("nota", "Notas", "area", {rows: 2})],
+    ficha: r => `<div class="chips">${chip(r.red, r.red === "TikTok" ? "ma" : r.red === "YouTube" ? "vi" : r.red === "LinkedIn" ? "am" : "ro")}${chip(r.formato)}${r.fecha ? chip("📅 " + fCorta(r.fecha)) : ""}</div>${r.vistas ? `<small>👁 ${corto(r.vistas)} · 💬 ${corto(r.interacciones)}</small>` : ""}`},
+  metricas: {uno: "registro de métricas", tit: "red", campos: [
+    F("fecha", "Fecha", "date", {def: hoy}), F("red", "Red", "sel", {o: REDES}), F("seguidores", "Seguidores", "num", {req: 1}),
+    F("visualizaciones", "Visualizaciones del periodo", "num"), F("alcance", "Cuentas alcanzadas", "num"),
+    F("interacciones", "Interacciones (me gusta + comentarios + guardados + compartidos)", "num", {full: 1}), F("nota", "Nota", "text", {full: 1})]},
+  productos: {uno: "infoproducto", tit: "nombre", estado: "estado", fin: "Lanzado", campos: [
+    F("nombre", "Nombre", "text", {req: 1, full: 1}), F("estado", "Estado", "sel", {o: ["Idea", "Creando", "Lanzado", "Pausado"]}),
+    F("tipo", "Tipo", "sel", {o: ["Ebook", "Curso", "Plantillas", "Taller", "Mentoría", "Guía", "Membresía", "Otro"]}),
+    F("precio", "Precio", "num"), F("plataforma", "Plataforma (Hotmart, Gumroad…)"), F("link", "Enlace de venta", "url", {full: 1}), F("nota", "Notas", "area", {rows: 3})],
+    ficha: r => `<div class="chips">${chip(r.tipo)}${r.precio ? chip(dinero(+r.precio), "am") : ""}</div>`},
+  ventas: {uno: "venta", tit: "producto", campos: [
+    F("producto", "Producto", "sel", {o: () => [...col("productos").map(p => p.nombre), "Otro"]}), F("fecha", "Fecha", "date", {def: hoy}),
+    F("unidades", "Unidades", "num", {def: 1}), F("importe", "Importe total", "num", {req: 1}), F("canal", "¿De dónde vino?", "sel", {o: [...REDES, "Web", "Email", "Directo", "Otro"]}), F("nota", "Nota", "text", {full: 1})]},
+  colabs: {uno: "colaboración", tit: "marca", estado: "estado", fin: "Pagada", campos: [
+    F("marca", "Marca", "text", {req: 1}), F("tipo", "Tipo", "sel", {o: ["UGC", "Colaboración", "Embajadora", "Evento", "Canje"]}),
+    F("estado", "Etapa", "sel", {o: ["Prospecto", "Propuesta enviada", "Negociando", "Aceptada", "En producción", "Entregada", "Pagada"]}),
+    F("nicho", "Nicho", "sel", {o: ["Tecnología y apps", "Moda", "Belleza", "Viajes y experiencias", "Comida y restaurantes", "Mascotas", "Educación", "Otro"]}),
+    F("contacto", "Persona de contacto"), F("email", "Email o WhatsApp"), F("tarifa", "Tarifa", "num"), F("red", "Dónde se publica", "sel", {o: ["Solo entrega (UGC)", ...REDES]}),
+    F("entregables", "Entregables", "area", {rows: 3, ph: "2 videos de 30 s, 5 fotos, 1 Reel…"}), F("entrega", "Fecha de entrega", "date"),
+    F("pago", "Pago", "sel", {o: ["Pendiente", "Facturado", "Pagado"]}), F("fechaPago", "Fecha de pago", "date"),
+    F("derechos", "Derechos de uso", "text", {ph: "3 meses en anuncios"}), F("revisiones", "Revisiones incluidas", "num"), F("nota", "Notas", "area", {rows: 3})],
+    ficha: r => `<div class="chips">${chip(r.tipo, r.tipo === "UGC" ? "ro" : "am")}${r.tarifa ? chip(dinero(+r.tarifa)) : ""}${r.entrega ? chip("📦 " + fCorta(r.entrega), r.entrega < hoy() && !["Entregada", "Pagada"].includes(r.estado) ? "vi" : "") : ""}${chip(r.pago === "Pagado" ? "✓ Pagado" : r.pago, r.pago === "Pagado" ? "ma" : "")}</div>`},
+  tarifas: {uno: "tarifa", tit: "servicio", campos: [F("servicio", "Servicio", "text", {req: 1, full: 1}), F("precio", "Precio", "num"), F("incluye", "Qué incluye", "area", {rows: 3})],
+    ficha: r => `<div class="chips">${r.precio ? chip(dinero(+r.precio), "am") : ""}</div>${r.incluye ? `<small>${esc(r.incluye.slice(0, 90))}</small>` : ""}`},
+  agencia: {uno: "proyecto de agencia", tit: "cliente", estado: "estado", fin: "Terminado", campos: [
+    F("cliente", "Cliente o proyecto", "text", {req: 1, full: 1}), F("estado", "Etapa", "sel", {o: ["Prospecto", "Propuesta", "Activo", "En pausa", "Terminado"]}),
+    F("servicio", "Servicio", "sel", {o: ["Gestión de redes", "Publicidad (Ads)", "Branding", "Página web", "Contenido UGC", "Estrategia", "Consultoría", "Automatización con IA"]}),
+    F("fee", "Fee mensual", "num"), F("unico", "Pago único", "num"), F("inicio", "Inicio", "date"), F("fin", "Fin", "date"),
+    F("contacto", "Contacto"), F("entregables", "Entregables", "area", {rows: 3}), F("tareas", "Pendientes (uno por línea)", "area", {rows: 4}), F("nota", "Notas", "area", {rows: 3})],
+    ficha: r => `<div class="chips">${chip(r.servicio)}${r.fee ? chip(dinero(+r.fee) + "/mes", "am") : ""}${r.unico ? chip(dinero(+r.unico)) : ""}</div>${lineas(r.tareas).length ? `<small>☐ ${lineas(r.tareas).length} pendientes</small>` : ""}`},
+  servicios: {uno: "servicio de la agencia", tit: "nombre", campos: [F("nombre", "Servicio", "text", {req: 1, full: 1}), F("precio", "Precio desde", "num"), F("descripcion", "Descripción", "area", {rows: 3})],
+    ficha: r => `${r.precio ? chip("desde " + dinero(+r.precio), "am") : ""}${r.descripcion ? `<small>${esc(r.descripcion.slice(0, 90))}</small>` : ""}`},
+  capitulos: {uno: "capítulo", tit: "titulo", estado: "estado", fin: "Final", campos: [
+    F("titulo", "Título", "text", {req: 1}), F("orden", "Número", "num"), F("estado", "Estado", "sel", {o: ["Idea", "Esquema", "Borrador", "Revisión", "Final"]}),
+    F("pov", "Punto de vista"), F("resumen", "Resumen", "area", {rows: 4}), F("nota", "Notas", "area", {rows: 3})],
+    ficha: r => `<div class="chips">${r.orden ? chip("Cap. " + r.orden) : ""}${chip(num(palabras(r.texto)) + " palabras", "am")}</div>${r.resumen ? `<small>${esc(r.resumen.slice(0, 90))}</small>` : ""}`},
+  personajes: {uno: "personaje", tit: "nombre", campos: [
+    F("nombre", "Nombre", "text", {req: 1}), F("rol", "Rol", "sel", {o: ["Protagonista", "Antagonista", "Secundario", "Mentor", "Interés amoroso", "Otro"]}), F("edad", "Edad"),
+    F("apariencia", "Apariencia", "area", {rows: 2}), F("personalidad", "Personalidad", "area", {rows: 2}), F("motivacion", "Qué quiere y qué teme", "area", {rows: 2}),
+    F("arco", "Arco del personaje", "area", {rows: 2}), F("relaciones", "Relaciones", "area", {rows: 2}), F("nota", "Notas", "area", {rows: 2})],
+    ficha: r => `<div class="chips">${chip(r.rol, r.rol === "Protagonista" ? "vi" : r.rol === "Antagonista" ? "ma" : "ro")}${r.edad ? chip(r.edad + " años") : ""}</div>${r.motivacion ? `<small>${esc(r.motivacion.slice(0, 90))}</small>` : ""}`},
+  linea: {uno: "evento de la historia", tit: "evento", campos: [F("evento", "Qué pasa", "text", {req: 1, full: 1}), F("momento", "Cuándo (en la historia)"), F("capitulo", "Capítulo"), F("descripcion", "Descripción", "area", {rows: 3})]},
+  mundo: {uno: "elemento del mundo", tit: "nombre", campos: [F("nombre", "Nombre", "text", {req: 1}), F("tipo", "Tipo", "sel", {o: ["Lugar", "Objeto", "Cultura", "Regla", "Investigación", "Idea suelta"]}), F("descripcion", "Descripción", "area", {rows: 5})],
+    ficha: r => `${chip(r.tipo, "am")}${r.descripcion ? `<small>${esc(r.descripcion.slice(0, 110))}</small>` : ""}`},
+  libros: {uno: "libro", tit: "titulo", estado: "estado", fin: "Leído", campos: [
+    F("titulo", "Título", "text", {req: 1}), F("autor", "Autor"), F("estado", "Estado", "sel", {o: ["Quiero leer", "Leyendo", "Leído", "Abandonado"]}),
+    F("estrellas", "Mi puntuación", "stars"), F("genero", "Género"), F("paginas", "Páginas", "num"), F("pagina", "Voy en la página", "num"),
+    F("inicio", "Empecé", "date"), F("fin", "Terminé", "date"), F("resena", "Mi reseña", "area", {rows: 4}), F("notas", "Notas y aprendizajes", "area", {rows: 4}), F("citas", "Citas favoritas", "area", {rows: 3})],
+    ficha: r => `${r.autor ? `<small>${esc(r.autor)}</small>` : ""}${r.estrellas ? estrellas(r.estrellas) : ""}${r.estado === "Leyendo" && r.paginas ? `<div class="barra-p" style="margin-top:6px"><div style="width:${pct(+r.pagina || 0, +r.paginas)}%"></div></div><small>${pct(+r.pagina || 0, +r.paginas)}% leído</small>` : ""}`},
+  citas: {uno: "cita médica", tit: "especialidad", campos: [
+    F("especialidad", "Especialidad o motivo", "text", {req: 1}), F("doctor", "Doctor/a"), F("fecha", "Fecha", "date", {def: hoy}), F("hora", "Hora", "time"),
+    F("lugar", "Lugar"), F("motivo", "Qué quiero preguntar", "area", {rows: 3}), F("resultado", "Resultado e indicaciones", "area", {rows: 3}), F("proxima", "Próxima cita", "date")],
+    ficha: r => `<div class="chips">${r.fecha ? chip("📅 " + fCorta(r.fecha) + (r.hora ? " · " + r.hora : ""), r.fecha >= hoy() ? "ro" : "") : ""}${r.doctor ? chip(r.doctor) : ""}</div>`},
+  medicamentos: {uno: "medicamento", tit: "nombre", campos: [
+    F("nombre", "Medicamento o suplemento", "text", {req: 1}), F("dosis", "Dosis"), F("frecuencia", "Frecuencia", "sel", {o: ["Una vez al día", "Dos veces al día", "Tres veces al día", "Cada 8 horas", "Semanal", "Según necesidad"]}),
+    F("horarios", "Horarios (separados por comas)", "text", {ph: "08:00, 20:00"}), F("desde", "Desde", "date"), F("hasta", "Hasta", "date"),
+    F("para", "Para qué es"), F("receta", "Recetado por"), F("activo", "Lo estoy tomando", "check", {def: true}), F("nota", "Notas", "area", {rows: 2})],
+    ficha: r => `<div class="chips">${chip(r.dosis)}${chip(r.frecuencia)}${r.activo ? chip("Activo", "ro") : chip("Terminado")}</div>`},
+  registros: {uno: "registro de salud", tit: "tipo", campos: [
+    F("fecha", "Fecha", "date", {def: hoy}), F("tipo", "Tipo", "sel", {o: ["Síntoma", "Peso", "Presión arterial", "Glucosa", "Sueño (horas)", "Energía (1-10)", "Ejercicio", "Agua (vasos)", "Otro"]}),
+    F("valor", "Valor"), F("nota", "Notas", "area", {rows: 2})]},
+  contactos: {uno: "contacto médico", tit: "nombre", campos: [F("nombre", "Nombre", "text", {req: 1}), F("especialidad", "Especialidad"), F("telefono", "Teléfono"), F("email", "Email"), F("direccion", "Dirección", "text", {full: 1}), F("nota", "Notas", "area", {rows: 2})],
+    ficha: r => `${chip(r.especialidad, "ro")}${r.telefono ? `<small>📞 ${esc(r.telefono)}</small>` : ""}`},
+  cursos: {uno: "curso", tit: "nombre", estado: "estado", fin: "Terminado", campos: [
+    F("nombre", "Curso", "text", {req: 1, full: 1}), F("estado", "Estado", "sel", {o: ["Quiero hacer", "En curso", "Terminado"]}),
+    F("area", "Área", "sel", {o: ["Marketing", "IA", "Tecnología", "Escritura", "Negocios", "UGC y contenido", "Idiomas", "Bienestar", "Otro"]}),
+    F("donde", "Dónde está (plataforma o escuela)"), F("link", "Enlace", "url"), F("precio", "Precio", "num"), F("progreso", "Progreso (%)", "num"),
+    F("inicio", "Inicio", "date"), F("fin", "Fin", "date"), F("como", "Cómo lo hice / cómo lo haré", "area", {rows: 3}),
+    F("claves", "Lo más importante (para tenerlo a mano)", "area", {rows: 6}), F("certificado", "Enlace del certificado", "url", {full: 1})],
+    ficha: r => `<div class="chips">${chip(r.area, "am")}${r.donde ? chip(r.donde) : ""}</div>${r.estado === "En curso" ? `<div class="barra-p" style="margin-top:6px"><div style="width:${Math.min(100, +r.progreso || 0)}%"></div></div>` : ""}${r.claves ? `<small>💡 ${esc(lineas(r.claves)[0] || "").slice(0, 80)}</small>` : ""}`},
+  viajes: {uno: "viaje", tit: "destino", estado: "estado", fin: "Hecho", campos: [
+    F("destino", "Destino", "text", {req: 1}), F("pais", "País"), F("estado", "Estado", "sel", {o: ["Soñando", "Planeando", "Reservado", "Hecho"]}),
+    F("inicio", "Salida", "date"), F("fin", "Regreso", "date"), F("presupuesto", "Presupuesto", "num"), F("gastado", "Gastado", "num"),
+    F("ruta", "Ruta (una parada por línea)", "area", {rows: 5, ph: "Bucaramanga\nBogotá — vuelo 7:00\nCiudad de México\nPuebla — 5 meses"}),
+    F("alojamiento", "Alojamiento", "area", {rows: 2}), F("transporte", "Transporte y reservas", "area", {rows: 2}),
+    F("maleta", "Maleta (una cosa por línea)", "area", {rows: 4}), F("nota", "Notas e ideas", "area", {rows: 3})],
+    ficha: r => `<div class="chips">${r.pais ? chip(r.pais) : ""}${r.inicio ? chip("✈ " + fCorta(r.inicio) + (r.fin ? " – " + fCorta(r.fin) : ""), "ro") : ""}</div>${lineas(r.ruta).length ? `<ol class="ruta mini">${lineas(r.ruta).slice(0, 4).map(p => `<li>${esc(p)}</li>`).join("")}${lineas(r.ruta).length > 4 ? `<li>…</li>` : ""}</ol>` : ""}`},
+  banco: {uno: "idea propia", tit: "texto", campos: [F("texto", "Texto", "area", {req: 1, rows: 3}), F("tipo", "Tipo", "sel", {o: ["Ganchos", "Ideas", "CTA", "Hashtags"]}), F("pilar", "Pilar", "sel", {o: PILARES})]}
+};
+const palabras = s => (String(s || "").trim().match(/\S+/g) || []).length;
+
+/* ---------- motor genérico ---------- */
+function campoHTML(k, v) {
+  const full = k.full || k.t === "area" ? " full" : "", req = k.req ? "required" : "", ph = k.ph ? `placeholder="${esc(k.ph)}"` : "";
+  if (k.t === "stars") return `<div class="campo${full}">${k.l}<span class="estrellas-in">${[5, 4, 3, 2, 1].map(n => `<input type="radio" name="${k.n}" value="${n}" id="st-${k.n}-${n}" ${+v === n ? "checked" : ""}><label for="st-${k.n}-${n}" title="${n} estrellas">★</label>`).join("")}</span></div>`;
+  if (k.t === "check") return `<label class="campo campo-check${full}"><input type="checkbox" class="check" name="${k.n}" ${v ? "checked" : ""}> ${k.l}</label>`;
+  const lab = `<label class="campo${full}">${k.l}`;
+  if (k.t === "area") return `${lab}<textarea name="${k.n}" rows="${k.rows || 4}" ${req} ${ph}>${esc(v)}</textarea></label>`;
+  if (k.t === "sel") { const o = typeof k.o === "function" ? k.o() : k.o; return `${lab}<select name="${k.n}">${o.map(x => `<option ${x === v ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label>`; }
+  const tipo = {num: "number", date: "date", time: "time", url: "url"}[k.t] || "text";
+  return `${lab}<input type="${tipo}" name="${k.n}" value="${esc(v)}" ${tipo === "number" ? 'step="any" inputmode="decimal"' : ""} ${req} ${ph}></label>`;
+}
+function modalReg({c, id, preset}) {
+  const def = DEF[c], r = id ? porId(col(c), id) : {...preset};
+  if (id && !r) return "";
+  const val = k => r[k.n] ?? (id ? "" : (typeof k.def === "function" ? k.def() : k.def ?? ""));
+  return `<h2><span>${id ? esc(r[def.tit] || def.uno) : "Nuevo " + def.uno}</span><button class="x" data-act="cerrar" aria-label="Cerrar">✕</button></h2>
+  ${id && def.detalle ? def.detalle(r) : ""}
+  <form class="f fg" data-form="reg" data-c="${c}" data-id="${id || ""}">${def.campos.map(k => campoHTML(k, val(k))).join("")}
+    <div class="fila-btn full" style="justify-content:space-between;margin-top:8px">${id ? `<button type="button" class="btn peligro mini" data-act="reg-borrar" data-c="${c}" data-id="${id}">Borrar</button>` : "<span></span>"}<button class="btn am">Guardar</button></div></form>`;
+}
+const ficha = (c, r) => `<button class="ficha" data-act="reg-abrir" data-c="${c}" data-id="${r.id}"><b>${esc(r[DEF[c].tit] || "Sin título")}</b>${DEF[c].ficha ? DEF[c].ficha(r) : ""}</button>`;
+function tablero(c, items = col(c)) {
+  const def = DEF[c], est = def.campos.find(k => k.n === def.estado).o;
+  return `<div class="tablero-x">${est.map((e, i) => { const de = items.filter(r => (r[def.estado] || est[0]) === e); return `
+    <div class="colx c${i % 4}"><h3><span>${e}</span><span class="chip">${de.length}</span></h3>
+      <div class="zona-x" data-c="${c}" data-v="${esc(e)}">${de.map(r => ficha(c, r)).join("")}</div>
+      <button class="mas-x" data-act="reg-nuevo" data-c="${c}" data-k="${def.estado}" data-v="${esc(e)}">+ Añadir</button></div>`; }).join("")}</div>`;
+}
+const rejilla = (c, items = col(c), vacio = "Todavía no hay nada aquí") => items.length ? `<div class="rejilla">${items.map(r => ficha(c, r)).join("")}</div>` : `<p class="vacio">${vacio}</p>`;
+const btnNuevo = (c, txt, cls = "") => `<button class="btn ${cls}" data-act="reg-nuevo" data-c="${c}">${txt}</button>`;
+
+/* ---------- celebraciones y animación ---------- */
+const sinMov = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+function fiesta(n = 90) {
+  if (sinMov()) return aviso("🎉 ¡Bien hecho!");
+  const cols = ["#FFE98A", "#FF8FB8", "#14213D", "#7B1E3A", "#FFFEF7"], cont = document.createElement("div");
+  cont.className = "confeti";
+  for (let i = 0; i < n; i++) {
+    const p = document.createElement("i");
+    p.style.cssText = `left:${Math.random() * 100}%;background:${cols[i % 5]};--x:${(Math.random() - .5) * 240}px;--r:${Math.random() * 720}deg;animation-delay:${Math.random() * .3}s;animation-duration:${1.6 + Math.random() * 1.2}s;${i % 3 ? "" : "border-radius:50%;"}`;
+    cont.append(p);
+  }
+  document.body.append(cont); setTimeout(() => cont.remove(), 3400);
+}
+function contar(anim) {
+  document.querySelectorAll("#vista .num[data-cuenta]").forEach(el => {
+    const fin = +el.dataset.cuenta, f = el.dataset.f, fmt = v => f === "dinero" ? dinero(v) : f === "corto" ? corto(Math.round(v)) : f === "pct" ? Math.round(v) + "%" : num(Math.round(v));
+    if (!anim || sinMov() || !fin) { el.textContent = fmt(fin); return; }
+    const t0 = performance.now(), d = 900;
+    const paso = t => { const k = Math.min(1, (t - t0) / d), e = 1 - Math.pow(1 - k, 3); el.textContent = fmt(fin * e); if (k < 1) requestAnimationFrame(paso); };
+    requestAnimationFrame(paso);
+  });
+}
+
+/* =========================================================
+   REDES Y MARCA PERSONAL
+   ========================================================= */
+const ultimas = () => { const u = {}; [...col("metricas")].sort((a, b) => a.fecha.localeCompare(b.fecha)).forEach(m => u[m.red] = m); return u; };
+const previas = red => [...col("metricas")].filter(m => m.red === red).sort((a, b) => b.fecha.localeCompare(a.fecha));
+const engagement = m => m ? Math.round(1000 * (+m.interacciones || 0) / ((+m.alcance || +m.visualizaciones) || 1)) / 10 : 0;
+function vRedes() {
+  const S = ["Resumen", "Contenido", "Banco de ideas", "Métricas", "Ventas"], s = subDe("redes", S);
+  return subtabs("redes", S) + ({"Resumen": redesResumen, "Contenido": redesContenido, "Banco de ideas": redesBanco, "Métricas": redesMetricas, "Ventas": redesVentas})[s]();
+}
+function redesResumen() {
+  const u = ultimas(), seg = REDES.reduce((s, r) => s + (+u[r]?.seguidores || 0), 0);
+  const vistas = col("metricas").reduce((s, m) => s + (+m.visualizaciones || 0), 0) + col("contenido").reduce((s, c) => s + (+c.vistas || 0), 0);
+  const metaS = db.redesMeta?.seguidores || 100000, metaV = db.redesMeta?.vistas || 1000000;
+  const semana = []; for (let i = 0; i < 7; i++) semana.push(masDias(hoy(), i));
+  const etapas = DEF.contenido.campos[1].o, cont = col("contenido");
+  const ventasMes = col("ventas").filter(v => v.fecha?.startsWith(hoy().slice(0, 7))).reduce((s, v) => s + (+v.importe || 0), 0);
+  return `
+  <section class="hero hero-redes">
+    <div><h2>Rumbo a ${corto(metaS)} seguidores y ${corto(metaV)} de vistas</h2>
+      <p>Tu marca personal en Instagram, TikTok, YouTube y LinkedIn: marketing digital, IA y tecnología.</p>
+      <div class="meta-grande"><div class="top"><span>Seguidores</span><span>${cuenta(seg)} / ${corto(metaS)}</span></div><div class="barra-p"><div style="width:${Math.min(100, pct(seg, metaS))}%"></div></div></div>
+      <div class="meta-grande"><div class="top"><span>Visualizaciones</span><span>${cuenta(vistas, "corto")} / ${corto(metaV)}</span></div><div class="barra-p"><div style="width:${Math.min(100, pct(vistas, metaV))}%"></div></div></div>
+    </div>
+    <div class="stats">${REDES.map(r => { const m = u[r], p = previas(r)[1], dif = m && p ? (+m.seguidores) - (+p.seguidores) : 0;
+      return `<div class="stat red-${r}"><small>${r}</small><span class="num">${m ? corto(m.seguidores) : "—"}</span><small>${m ? `${dif >= 0 ? "▲" : "▼"} ${corto(Math.abs(dif))} · ${engagement(m)}% eng.` : "Sin datos"}</small></div>`; }).join("")}</div>
+  </section>
+  <section class="t s12"><h2>Próximos 7 días de contenido <button class="btn cl mini" data-act="sub" data-s="redes" data-id="Contenido">Calendario</button></h2>
+    <div class="semana">${semana.map(d => { const cs = cont.filter(c => c.fecha === d); return `<div class="dia-s ${d === hoy() ? "hoy" : ""}"><b>${fecha(d).toLocaleDateString("es", {weekday: "short"})} ${fecha(d).getDate()}</b>${cs.map(c => `<button class="mini-post red-${c.red}" data-act="reg-abrir" data-c="contenido" data-id="${c.id}">${esc(c.titulo)}<small>${c.estado}</small></button>`).join("") || `<span class="sub">—</span>`}</div>`; }).join("")}</div>
+  </section>
+  <section class="t s8"><h2>Seguidores por red</h2><div class="fig"><canvas id="ch-seg"></canvas></div>${col("metricas").length ? "" : `<p class="vacio">Registra tus métricas en la pestaña Métricas para ver tu crecimiento.</p>`}</section>
+  <section class="t ro"><h2>Embudo de contenido</h2>
+    ${etapas.map(e => { const n = cont.filter(c => c.estado === e).length; return `<div class="cat-fila"><div class="top"><span>${e}</span><span>${n}</span></div><div class="barra-p"><div style="width:${pct(n, Math.max(1, cont.length))}%"></div></div></div>`; }).join("")}
+    <button class="btn" style="margin-top:12px" data-act="reg-nuevo" data-c="contenido">+ Nueva idea</button></section>
+  <section class="t s12 am"><h2>Este mes</h2>
+    <div class="cifras-mini"><div><small>Publicados</small>${cuenta(cont.filter(c => c.estado === "Publicado" && c.fecha?.startsWith(hoy().slice(0, 7))).length)}</div>
+    <div><small>Ventas infoproductos</small>${cuenta(ventasMes, "dinero")}</div>
+    <div><small>Colaboraciones activas</small>${cuenta(col("colabs").filter(c => ["Aceptada", "En producción"].includes(c.estado)).length)}</div>
+    <div><small>Por cobrar</small>${cuenta(col("colabs").filter(c => c.pago !== "Pagado" && ["Entregada", "Aceptada", "En producción"].includes(c.estado)).reduce((s, c) => s + (+c.tarifa || 0), 0), "dinero")}</div></div>
+    <form class="f" data-form="redes-meta"><label class="campo">Meta de seguidores<input type="number" name="s" value="${metaS}"></label><label class="campo">Meta de visualizaciones<input type="number" name="v" value="${metaV}"></label><button class="btn" style="align-self:end">Guardar metas</button></form>
+  </section>`;
+}
+function redesContenido() {
+  const f = ui.filtro.red || "Todas", items = col("contenido").filter(c => f === "Todas" || c.red === f)
+    .sort((a, b) => (a.fecha || "9").localeCompare(b.fecha || "9"));
+  return `<div class="filtros">${["Todas", ...REDES].map(r => `<button class="${f === r ? "on" : ""}" data-act="filtro" data-k="red" data-id="${r}">${r}</button>`).join("")}<span class="sub">Arrastra las tarjetas entre etapas. Las que tienen fecha aparecen también en tu Agenda.</span></div>
+  <div class="s12x">${tablero("contenido", items)}</div>`;
+}
+
+/* --- banco de ideas: más de 1.000 entradas generadas + las tuyas --- */
+const TEMAS = {
+  "Marketing digital": ["el embudo de ventas", "los anuncios de Meta", "el email marketing", "el copywriting", "el SEO", "las métricas de Instagram", "los lanzamientos de infoproductos", "el marketing de contenidos"],
+  "IA": ["ChatGPT", "Claude", "Gemini", "la IA para crear contenido", "los prompts", "la IA para editar videos", "los agentes de IA", "la IA para emprendedoras"],
+  "Tecnología": ["Notion", "Canva", "CapCut", "las automatizaciones", "las apps de productividad", "el celular para grabar", "las herramientas gratuitas", "Google Calendar"],
+  "Marca personal y UGC": ["la marca personal", "el contenido UGC", "un portafolio UGC", "las colaboraciones con marcas", "la bio de Instagram", "los Reels", "TikTok", "LinkedIn"]
+};
+const GANCHOS = ["Nadie te dice esto sobre {t}…", "Si usas {t}, deja de cometer este error", "3 trucos de {t} que ojalá hubiera sabido antes", "Así uso {t} para ahorrar 5 horas a la semana",
+  "Lo que aprendí después de 30 días usando {t}", "El error número 1 con {t} (y cómo evitarlo)", "¿{T} vale la pena en 2027? Mi opinión honesta", "Guarda este video si quieres dominar {t}",
+  "Te explico {t} en menos de 60 segundos", "Esto cambió por completo mi forma de ver {t}", "Haz esto antes de volver a usar {t}", "Probé {t} para que tú no tengas que hacerlo",
+  "La forma más fácil de empezar con {t} desde cero", "Mito o realidad: lo que todos creen sobre {t}", "Si yo empezara hoy con {t}, haría esto", "5 señales de que estás usando mal {t}",
+  "No publiques nada más hasta saber esto de {t}", "{T}: lo que nadie te cuenta", "Cómo aprovecho {t} sin ser experta en tecnología", "Paso a paso: {t} para principiantes",
+  "Lo que casi nadie entiende de {t} (explicado fácil)", "Comenta «GUÍA» y te paso mi método con {t}", "Antes vs. después de aprender {t}", "Por qué tu contenido no crece (y qué tiene que ver {t})",
+  "Lo que haría distinto con {t} si empezara otra vez"];
+const FORMATOS = ["Carrusel: 7 errores comunes con {t}", "Reel: tutorial de {t} en 3 pasos", "YouTube: guía completa de {t} para 2027", "LinkedIn: lo que {t} me enseñó sobre los negocios",
+  "TikTok: reacciono a mitos sobre {t}", "Historias: encuesta «¿usas {t}?» + respuesta en video", "Live: preguntas y respuestas sobre {t}", "Carrusel: checklist para empezar con {t}",
+  "Reel: un día de trabajo usando {t}", "Short: un dato rápido sobre {t} que sorprende", "Carrusel: mis herramientas favoritas para {t}", "Reel: tendencia de audio aplicada a {t}",
+  "YouTube: caso real, resultados de aplicar {t} durante un mes", "LinkedIn: mi opinión sobre el futuro de {t}", "TikTok: storytime de cómo descubrí {t}"];
+const CTAS = ["Guarda este post para cuando lo necesites", "Compártelo con alguien que lo necesita", "Comenta «QUIERO» y te mando la guía", "Sígueme para más tips de IA y marketing",
+  "¿Cuál probarías primero? Te leo en comentarios", "Escríbeme «INFO» por DM", "Link en mi bio para descargar la plantilla", "Activa la campanita para la segunda parte",
+  "Etiqueta a tu socia de negocios", "Dale like si te sirvió y comenta tu duda", "Únete a mi lista de correo (link en la bio)", "Mira el video completo en mi YouTube",
+  "Reserva tu llamada gratuita en el link de la bio", "¿Te hago la parte 2? Comenta «SÍ»", "Guárdalo y aplícalo hoy mismo", "Cuéntame en comentarios tu mayor reto con esto",
+  "Comparte en tus historias y te reposteo", "Descarga gratis mis prompts en la bio", "Escribe «LISTA» y te paso las herramientas", "Sígueme si quieres crecer con IA en 2027",
+  "Comenta tu nicho y te doy una idea de contenido", "Pruébalo y cuéntame cómo te fue", "Te espero en el live del jueves", "Pídeme la plantilla por DM", "Suscríbete a mi canal para el tutorial completo"];
+const HASH = {
+  "Marketing digital": ["#marketingdigital", "#marketing", "#estrategiadigital", "#emprendedoras", "#ventasonline", "#copywriting", "#embudodeventas", "#emailmarketing", "#marketingdecontenidos", "#negociodigital", "#infoproductos", "#publicidaddigital", "#metaads", "#socialmediamarketing", "#communitymanager"],
+  "IA": ["#inteligenciaartificial", "#ia", "#chatgpt", "#claudeai", "#iaparanegocios", "#prompts", "#herramientasia", "#aitools", "#iaenespañol", "#automatizacion", "#futurodigital", "#iagenerativa", "#productividadconia", "#techlatam", "#aiespañol"],
+  "Tecnología": ["#tecnologia", "#tech", "#apps", "#productividad", "#notion", "#canva", "#capcut", "#herramientasdigitales", "#techtips", "#appsutiles", "#trucostech", "#mujeresentech", "#innovacion", "#digital", "#gadgets"],
+  "Marca personal y UGC": ["#marcapersonal", "#personalbranding", "#ugc", "#ugccreator", "#creadoradecontenido", "#contentcreator", "#ugclatam", "#creadoraugc", "#colaboraciones", "#influencermarketing", "#creadoresdecontenido", "#tipsdeinstagram", "#crecerenredes", "#ugccolombia", "#ugcmexico"]
+};
+const RED_HASH = {Instagram: ["#reels", "#instagramtips", "#reelsinstagram"], TikTok: ["#tiktoklatam", "#aprendeentiktok", "#fyp"], YouTube: ["#youtube", "#tutorial", "#youtubeespañol"], LinkedIn: ["#linkedin", "#liderazgo", "#carreraprofesional"]};
+let BANCO = null;
+function banco() {
+  if (BANCO) return BANCO;
+  const out = [], cap = s => s[0].toUpperCase() + s.slice(1);
+  PILARES.forEach(p => TEMAS[p].forEach(t => {
+    GANCHOS.forEach(g => out.push({tipo: "Ganchos", pilar: p, texto: g.replace("{T}", cap(t)).replace("{t}", t)}));
+    FORMATOS.forEach(g => out.push({tipo: "Ideas", pilar: p, texto: g.replace("{t}", t)}));
+  }));
+  PILARES.forEach(p => { HASH[p].forEach(h => out.push({tipo: "Hashtags", pilar: p, texto: h}));
+    REDES.forEach(r => out.push({tipo: "Hashtags", pilar: p, texto: `Set ${r}: ${[...HASH[p].slice(0, 6), ...RED_HASH[r]].join(" ")}`})); });
+  CTAS.forEach((c, i) => out.push({tipo: "CTA", pilar: PILARES[i % 4], texto: c}));
+  return BANCO = out.map((x, i) => ({...x, id: "b" + i}));
+}
+function redesBanco() {
+  const b = ui.banco, todos = [...col("banco").map(x => ({...x, propio: 1})), ...banco()];
+  const q = b.q.toLowerCase(), favs = db.favBanco || {};
+  const res = todos.filter(x => x.tipo === b.tipo && (b.pilar === "Todos" || x.pilar === b.pilar) && (!q || x.texto.toLowerCase().includes(q)) && (!b.fav || favs[x.id]));
+  const conteo = t => todos.filter(x => x.tipo === t).length;
+  return `<section class="t s12 cr"><h2>Banco de ideas <span class="sub">${num(todos.length)} ganchos, ideas, CTA y hashtags</span></h2>
+    <div class="filtros" style="margin-bottom:10px">${["Ganchos", "Ideas", "CTA", "Hashtags"].map(t => `<button class="${b.tipo === t ? "on" : ""}" data-act="banco" data-k="tipo" data-id="${t}">${t} · ${conteo(t)}</button>`).join("")}</div>
+    <div class="filtros" style="margin-bottom:10px">${["Todos", ...PILARES].map(t => `<button class="${b.pilar === t ? "on" : ""}" data-act="banco" data-k="pilar" data-id="${t}">${t}</button>`).join("")}<button class="${b.fav ? "on" : ""}" data-act="banco" data-k="fav" data-id="1">★ Favoritos</button></div>
+    <input type="search" id="banco-q" value="${esc(b.q)}" placeholder="Buscar en ${b.tipo.toLowerCase()}… (ej. ChatGPT, Canva, ventas)" aria-label="Buscar">
+    <p class="sub" style="margin:10px 0">${num(res.length)} resultados</p>
+    <div class="banco">${res.slice(0, b.n).map(x => `<div class="idea"><p>${esc(x.texto)}</p><div class="fila-btn">${chip(x.pilar)}${x.propio ? chip("Mía", "am") : ""}
+      <button class="ib ${favs[x.id] ? "on" : ""}" data-act="fav" data-id="${x.id}" aria-label="Favorito">★</button><button class="ib" data-act="copiar-txt" data-t="${esc(x.texto)}" aria-label="Copiar">⧉</button>${x.tipo !== "Hashtags" && x.tipo !== "CTA" ? `<button class="ib usar" data-act="usar-idea" data-t="${esc(x.texto)}" data-p="${esc(x.pilar)}" data-tipo="${x.tipo}">+ Usar</button>` : ""}</div></div>`).join("")}</div>
+    ${res.length > b.n ? `<button class="btn cl" style="margin-top:14px" data-act="banco-mas">Ver más (${num(res.length - b.n)} restantes)</button>` : ""}
+    <div class="fila-btn" style="margin-top:14px">${btnNuevo("banco", "+ Añadir una idea mía", "ro")}</div>
+  </section>`;
+}
+function redesMetricas() {
+  const ms = [...col("metricas")].sort((a, b) => b.fecha.localeCompare(a.fecha)), u = ultimas();
+  return `<section class="t s12 cr"><h2>Mis métricas ${btnNuevo("metricas", "+ Registrar métricas")}</h2>
+    <p class="sub">Registra cada semana o cada mes los datos de cada red (los ves en las estadísticas de la app). El engagement se calcula con interacciones ÷ alcance.</p></section>
+  ${REDES.map(r => { const m = u[r]; return `<section class="t s3 red-card red-${r}"><h2>${r}</h2>${m ? `<p class="num grande">${corto(m.seguidores)}</p><p>seguidores · ${engagement(m)}% engagement</p><p class="sub">${corto(m.visualizaciones)} vistas · actualizado ${fCorta(m.fecha)}</p>` : `<p class="vacio">Sin registros</p>`}</section>`; }).join("")}
+  <section class="t s6"><h2>Crecimiento de seguidores</h2><div class="fig"><canvas id="ch-seg"></canvas></div></section>
+  <section class="t s6"><h2>Engagement por red</h2><div class="fig"><canvas id="ch-eng"></canvas></div></section>
+  <section class="t s12"><h2>Historial</h2><div class="scroll"><table class="tabla"><thead><tr><th>Fecha</th><th>Red</th><th>Seguidores</th><th>Vistas</th><th>Alcance</th><th>Interacciones</th><th>Engagement</th><th></th></tr></thead>
+    <tbody>${ms.map(m => `<tr><td>${fCorta(m.fecha)}</td><td>${m.red}</td><td class="n">${num(m.seguidores)}</td><td class="n">${num(m.visualizaciones)}</td><td class="n">${num(m.alcance)}</td><td class="n">${num(m.interacciones)}</td><td class="n">${engagement(m)}%</td><td><button class="x" data-act="reg-abrir" data-c="metricas" data-id="${m.id}" aria-label="Editar">✎</button></td></tr>`).join("") || `<tr><td colspan="8" class="vacio">Sin registros todavía</td></tr>`}</tbody></table></div></section>`;
+}
+function redesVentas() {
+  const vs = [...col("ventas")].sort((a, b) => b.fecha.localeCompare(a.fecha)), mes = hoy().slice(0, 7);
+  const tot = vs.reduce((s, v) => s + (+v.importe || 0), 0), totMes = vs.filter(v => v.fecha.startsWith(mes)).reduce((s, v) => s + (+v.importe || 0), 0);
+  const uds = vs.reduce((s, v) => s + (+v.unidades || 0), 0);
+  return `<div class="cifras">
+    <div class="cifra"><small><b>Ventas este mes</b></small>${cuenta(totMes, "dinero")}</div>
+    <div class="cifra"><small><b>Ventas totales</b></small>${cuenta(tot, "dinero")}</div>
+    <div class="cifra"><small><b>Unidades vendidas</b></small>${cuenta(uds)}</div></div>
+  <section class="t s12"><h2>Mis infoproductos ${btnNuevo("productos", "+ Producto")}</h2>${tablero("productos")}</section>
+  <section class="t s6"><h2>Ventas por mes</h2><div class="fig"><canvas id="ch-ventas"></canvas></div></section>
+  <section class="t s6 am"><h2>¿De dónde vienen las ventas?</h2><div class="fig"><canvas id="ch-canal"></canvas></div></section>
+  <section class="t s12"><h2>Ventas ${btnNuevo("ventas", "+ Registrar venta")}</h2>
+    <ul class="lista">${vs.map(v => `<li><span class="chip">${fCorta(v.fecha)}</span><span class="txt">${esc(v.producto)} <span class="sub">· ${v.unidades || 1} ud. · ${esc(v.canal)}</span></span><span class="der">${dinero(+v.importe || 0)}</span><button class="x" data-act="reg-abrir" data-c="ventas" data-id="${v.id}" aria-label="Editar">✎</button></li>`).join("") || `<li class="vacio">Aún no hay ventas registradas</li>`}</ul></section>`;
+}
+
+/* =========================================================
+   UGC Y MARCAS
+   ========================================================= */
+const PORTAFOLIO = "https://sarayortegaugc.my.canva.site/";
+function vColabs() {
+  const S = ["Pipeline", "Entregas y pagos", "Propuestas", "Mis tarifas"], s = subDe("colabs", S);
+  const cs = col("colabs"), cobrado = cs.filter(c => c.pago === "Pagado").reduce((a, c) => a + (+c.tarifa || 0), 0);
+  const pend = cs.filter(c => c.pago !== "Pagado" && ["Aceptada", "En producción", "Entregada"].includes(c.estado)).reduce((a, c) => a + (+c.tarifa || 0), 0);
+  const cab = `<div class="cifras">
+    <div class="cifra"><small><b>Cobrado</b></small>${cuenta(cobrado, "dinero")}</div>
+    <div class="cifra"><small><b>Por cobrar</b></small>${cuenta(pend, "dinero")}</div>
+    <div class="cifra"><small><b>Marcas en conversación</b></small>${cuenta(cs.filter(c => ["Prospecto", "Propuesta enviada", "Negociando"].includes(c.estado)).length)}</div></div>`;
+  if (s === "Pipeline") return subtabs("colabs", S) + cab + `<div class="filtros"><span class="sub">Arrastra cada marca a su etapa. Al pasar a «Pagada» lo celebramos 🎉</span></div><div class="s12x">${tablero("colabs")}</div>`;
+  if (s === "Entregas y pagos") {
+    const ent = cs.filter(c => c.entrega && !["Entregada", "Pagada"].includes(c.estado)).sort((a, b) => a.entrega.localeCompare(b.entrega));
+    const pag = cs.filter(c => c.tarifa && c.pago !== "Pagado" && ["Aceptada", "En producción", "Entregada"].includes(c.estado));
+    return subtabs("colabs", S) + cab + `
+    <section class="t s6 am"><h2>Próximas entregas</h2><ul class="lista">${ent.map(c => `<li><span class="chip ${c.entrega < hoy() ? "vi" : ""}">${c.entrega < hoy() ? "Atrasada · " : ""}${fCorta(c.entrega)}</span><span class="txt"><b>${esc(c.marca)}</b><br><span class="sub">${esc(lineas(c.entregables)[0] || c.tipo)}</span></span><button class="x" data-act="reg-abrir" data-c="colabs" data-id="${c.id}">✎</button></li>`).join("") || `<li class="vacio">Nada pendiente de entregar</li>`}</ul></section>
+    <section class="t s6 ro"><h2>Pagos pendientes</h2><ul class="lista">${pag.map(c => `<li><span class="txt"><b>${esc(c.marca)}</b> <span class="sub">· ${c.pago || "Pendiente"}</span></span><span class="der">${dinero(+c.tarifa)}</span><button class="btn mini" data-act="pagado" data-id="${c.id}">Marcar pagado</button></li>`).join("") || `<li class="vacio">Todo cobrado ✨</li>`}</ul></section>
+    <section class="t s12"><h2>Ingresos por colaboraciones</h2><div class="fig"><canvas id="ch-colabs"></canvas></div></section>`;
+  }
+  if (s === "Propuestas") {
+    const p = db.propuesta || (db.propuesta = {tipo: "UGC", marca: "", producto: "", entregables: "2 videos verticales de 30–45 s con guion, gancho y CTA", tarifa: "", plazo: "7 días hábiles", derechos: "uso orgánico y en anuncios por 3 meses"});
+    return subtabs("colabs", S) + `
+    <section class="t s6"><h2>Datos de la propuesta</h2>
+      <form class="f fg" data-form="propuesta">
+        <label class="campo">Tipo<select name="tipo">${["UGC", "Colaboración"].map(t => `<option ${p.tipo === t ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+        <label class="campo">Marca<input name="marca" value="${esc(p.marca)}" placeholder="Nombre de la marca"></label>
+        <label class="campo full">Producto o servicio<input name="producto" value="${esc(p.producto)}"></label>
+        <label class="campo full">Entregables<textarea name="entregables" rows="3">${esc(p.entregables)}</textarea></label>
+        <label class="campo">Tarifa<input name="tarifa" value="${esc(p.tarifa)}" placeholder="Precio"></label>
+        <label class="campo">Plazo<input name="plazo" value="${esc(p.plazo)}"></label>
+        <label class="campo full">Derechos de uso<input name="derechos" value="${esc(p.derechos)}"></label>
+        <div class="fila-btn full"><button class="btn am">Actualizar texto</button></div>
+      </form></section>
+    <section class="t s6 cr"><h2>Tu propuesta <button class="btn mini" data-act="copiar-txt" data-t="${esc(textoPropuesta(p))}">Copiar</button></h2><pre class="propuesta">${esc(textoPropuesta(p))}</pre></section>`;
+  }
+  return subtabs("colabs", S) + `<section class="t s12"><h2>Mis tarifas ${btnNuevo("tarifas", "+ Tarifa")}</h2><p class="sub" style="margin-bottom:12px">Tu lista de precios para responder rápido a las marcas.</p>${rejilla("tarifas", col("tarifas"), "Añade tus paquetes: video UGC, pack de 3, fotos, derechos de uso…")}</section>`;
+}
+function textoPropuesta(p) {
+  const marca = p.marca || "[marca]", prod = p.producto || "[producto]";
+  if (p.tipo === "UGC") return `Hola, equipo de ${marca} 👋
+
+Soy Saray Ortega, creadora de contenido UGC. Me encantaría crear videos para ${prod} que conecten con tu audiencia y conviertan, con un estilo auténtico y cercano.
+
+Lo que te propongo:
+${lineas(p.entregables).map(x => "• " + x).join("\n")}
+
+✔ Guion con gancho de alta retención y llamado a la acción
+✔ Grabación y edición en formato vertical listo para anuncios
+✔ Plazo de entrega: ${p.plazo}
+✔ Derechos: ${p.derechos}
+
+Inversión: ${p.tarifa || "[tarifa]"}
+
+Puedes ver mi trabajo con marcas de tecnología, moda, belleza, viajes y comida aquí:
+${PORTAFOLIO}
+
+¿Te parece si agendamos una llamada corta esta semana para conocer tu objetivo?
+
+¡Gracias!
+Saray`;
+  return `Hola, equipo de ${marca} ✨
+
+Soy Saray Ortega, creadora de contenido sobre marketing digital, IA y tecnología en Instagram, TikTok, YouTube y LinkedIn. Mi comunidad busca herramientas que le ahorren tiempo y le ayuden a crecer, y creo que ${prod} encaja perfecto con lo que comparto.
+
+Propuesta de colaboración:
+${lineas(p.entregables).map(x => "• " + x).join("\n")}
+
+✔ Contenido nativo, con mi voz y enfocado en resultados
+✔ Informe de métricas al terminar la campaña
+✔ Publicación en: ${p.plazo}
+✔ Derechos: ${p.derechos}
+
+Inversión: ${p.tarifa || "[tarifa]"}
+
+Mi portafolio: ${PORTAFOLIO}
+
+Me encantaría crear algo juntos. ¿Hablamos?
+
+Saray`;
+}
+
+/* =========================================================
+   AGENCIA DE MARKETING
+   ========================================================= */
+function vAgencia() {
+  const S = ["Proyectos", "Servicios", "Plan de la agencia"], s = subDe("agencia", S), a = col("agencia");
+  const mrr = a.filter(p => p.estado === "Activo").reduce((x, p) => x + (+p.fee || 0), 0);
+  const cab = `<div class="cifras">
+    <div class="cifra"><small><b>Ingreso mensual recurrente</b></small>${cuenta(mrr, "dinero")}</div>
+    <div class="cifra"><small><b>Clientes activos</b></small>${cuenta(a.filter(p => p.estado === "Activo").length)}</div>
+    <div class="cifra"><small><b>Propuestas abiertas</b></small>${cuenta(a.filter(p => ["Prospecto", "Propuesta"].includes(p.estado)).length)}</div></div>`;
+  if (s === "Proyectos") return subtabs("agencia", S) + cab + `<div class="s12x">${tablero("agencia")}</div>
+    <section class="t s12 am"><h2>Pendientes de la agencia</h2>${lista("agencia", (db.listas.agencia ||= []), "Nueva tarea")}</section>`;
+  if (s === "Servicios") return subtabs("agencia", S) + `<section class="t s12"><h2>Servicios que ofrezco ${btnNuevo("servicios", "+ Servicio")}</h2>${rejilla("servicios", col("servicios"), "Define tus paquetes: gestión de redes, ads, branding, contenido UGC…")}</section>`;
+  const i = db.agenciaInfo ||= {};
+  return subtabs("agencia", S) + `<section class="t s12 cr"><h2>Plan de mi agencia</h2>
+    <form class="f fg" data-form="agencia-info">
+      <label class="campo">Nombre de la agencia<input name="nombre" value="${esc(i.nombre || "")}"></label>
+      <label class="campo">Nicho o cliente ideal<input name="nicho" value="${esc(i.nicho || "")}"></label>
+      <label class="campo full">Propuesta de valor<textarea name="valor" rows="3">${esc(i.valor || "")}</textarea></label>
+      <label class="campo full">Metas del primer año<textarea name="metas" rows="3">${esc(i.metas || "")}</textarea></label>
+      <label class="campo full">Pasos para lanzarla<textarea name="pasos" rows="5" placeholder="Registrar marca&#10;Crear portafolio&#10;Primeros 3 clientes">${esc(i.pasos || "")}</textarea></label>
+      <div class="fila-btn full"><button class="btn am">Guardar plan</button></div></form></section>`;
+}
+
+/* =========================================================
+   MI LIBRO
+   ========================================================= */
+function vLibro() {
+  const S = ["Resumen", "Escribir", "Capítulos", "Personajes", "Línea de tiempo", "Mundo", "Moodboard"], s = subDe("libro", S);
+  const L = db.libro ||= {titulo: "", genero: "", sinopsis: "", meta: 50000, sesiones: {}};
+  const caps = [...col("capitulos")].sort((a, b) => (+a.orden || 99) - (+b.orden || 99)), total = caps.reduce((x, c) => x + palabras(c.texto), 0);
+  let racha = 0, d = hoy(); if (!L.sesiones[d]) d = masDias(d, -1); while (L.sesiones[d] > 0) { racha++; d = masDias(d, -1); }
+  if (s === "Resumen") return subtabs("libro", S) + `
+  <section class="hero hero-libro"><div><h2>${esc(L.titulo || "Mi primer libro")}</h2><p>${esc(L.genero || "Define el género y la sinopsis abajo")}</p>
+    <div class="meta-grande"><div class="top"><span>Palabras</span><span>${cuenta(total)} / ${num(L.meta)}</span></div><div class="barra-p"><div style="width:${Math.min(100, pct(total, L.meta))}%"></div></div></div>
+    <button class="btn am" style="margin-top:14px" data-act="sub" data-s="libro" data-id="Escribir">✍ Escribir ahora</button></div>
+    <div class="stats"><div class="stat"><span class="num">${caps.length}</span><small>capítulos</small></div><div class="stat"><span class="num">${col("personajes").length}</span><small>personajes</small></div>
+      <div class="stat"><span class="num">${num(L.sesiones[hoy()] || 0)}</span><small>palabras hoy</small></div><div class="stat"><span class="num">🔥 ${racha}</span><small>días seguidos</small></div></div></section>
+  <section class="t s8"><h2>Palabras escritas (últimos 30 días)</h2><div class="fig"><canvas id="ch-libro"></canvas></div></section>
+  <section class="t ro"><h2>Capítulos por estado</h2>${DEF.capitulos.campos[2].o.map(e => { const n = caps.filter(c => (c.estado || "Idea") === e).length; return `<div class="cat-fila"><div class="top"><span>${e}</span><span>${n}</span></div><div class="barra-p"><div style="width:${pct(n, Math.max(1, caps.length))}%"></div></div></div>`; }).join("")}</section>
+  <section class="t s12 cr"><h2>Ficha del libro</h2><form class="f fg" data-form="libro-info">
+    <label class="campo">Título<input name="titulo" value="${esc(L.titulo)}"></label><label class="campo">Género<input name="genero" value="${esc(L.genero)}"></label>
+    <label class="campo">Meta de palabras<input type="number" name="meta" value="${L.meta}"></label><label class="campo">Público lector<input name="publico" value="${esc(L.publico || "")}"></label>
+    <label class="campo full">Sinopsis<textarea name="sinopsis" rows="4">${esc(L.sinopsis)}</textarea></label>
+    <label class="campo full">Tema y mensaje<textarea name="tema" rows="2">${esc(L.tema || "")}</textarea></label>
+    <div class="fila-btn full"><button class="btn am">Guardar</button></div></form></section>`;
+  if (s === "Escribir") {
+    if (!caps.length) return subtabs("libro", S) + `<section class="t s12 am"><h2>Empieza tu primer capítulo</h2><p>Crea un capítulo y aquí tendrás tu espacio de escritura, con contador de palabras y guardado automático.</p>${btnNuevo("capitulos", "+ Crear capítulo")}</section>`;
+    const c = porId(caps, ui.cap) || caps[0]; ui.cap = c.id;
+    return subtabs("libro", S) + `<section class="t s12 atelier">
+      <div class="atelier-cab"><select data-act="cap-sel" aria-label="Capítulo">${caps.map(x => `<option value="${x.id}" ${x.id === c.id ? "selected" : ""}>${x.orden ? x.orden + ". " : ""}${esc(x.titulo)}</option>`).join("")}</select>
+        <span class="chip am" id="cont-pal">${num(palabras(c.texto))} palabras</span><span class="chip">Hoy: <b id="pal-hoy">${num(L.sesiones[hoy()] || 0)}</b></span>
+        <button class="btn cl mini" data-act="foco">⤢ Modo enfoque</button><button class="btn cl mini" data-act="reg-abrir" data-c="capitulos" data-id="${c.id}">Ficha</button></div>
+      ${c.resumen ? `<p class="sub" style="margin:8px 0">${esc(c.resumen)}</p>` : ""}
+      <textarea class="hoja-escritura" data-libro="${c.id}" placeholder="Érase una vez…">${esc(c.texto || "")}</textarea>
+      <p class="sub">Se guarda solo mientras escribes.</p></section>`;
+  }
+  if (s === "Capítulos") return subtabs("libro", S) + `<div class="s12x">${tablero("capitulos", caps)}</div>`;
+  if (s === "Personajes") return subtabs("libro", S) + `<section class="t s12"><h2>Fichas de personaje ${btnNuevo("personajes", "+ Personaje")}</h2>${rejilla("personajes", col("personajes"), "Crea la ficha de tu protagonista")}</section>`;
+  if (s === "Línea de tiempo") return subtabs("libro", S) + `<section class="t s12"><h2>Línea de tiempo de la historia ${btnNuevo("linea", "+ Evento")}</h2><p class="sub">Arrastra los eventos para ordenarlos.</p>
+    <ol class="timeline" data-sortc="linea">${col("linea").map(e => `<li data-id="${e.id}"><span class="asa">⋮⋮</span><button class="ficha" data-act="reg-abrir" data-c="linea" data-id="${e.id}"><b>${esc(e.evento)}</b><div class="chips">${chip(e.momento, "am")}${e.capitulo ? chip("Cap. " + e.capitulo) : ""}</div>${e.descripcion ? `<small>${esc(e.descripcion.slice(0, 140))}</small>` : ""}</button></li>`).join("") || `<li class="vacio">Añade el primer evento de tu historia</li>`}</ol></section>`;
+  if (s === "Mundo") return subtabs("libro", S) + `<section class="t s12"><h2>Mundo, lugares e investigación ${btnNuevo("mundo", "+ Elemento")}</h2>${rejilla("mundo", col("mundo"), "Lugares, objetos, reglas, notas de investigación…")}</section>`;
+  const mb = db.moodboard ||= [];
+  return subtabs("libro", S) + `<section class="t s12"><h2>Moodboard <label class="btn ro mini">+ Subir imágenes<input type="file" accept="image/*" multiple data-act="mood-subir" hidden></label></h2>
+    <p class="sub">Imágenes que inspiran tu historia. Se reducen para ocupar poco espacio.</p>
+    <div class="mood">${mb.map(m => `<figure><img src="${m.src}" alt=""><figcaption><input data-mood="${m.id}" value="${esc(m.nota || "")}" placeholder="Nota…" aria-label="Nota"><button class="x" data-act="mood-borrar" data-id="${m.id}" aria-label="Quitar">✕</button></figcaption></figure>`).join("") || `<p class="vacio">Sube tu primera imagen de inspiración</p>`}</div></section>`;
+}
+
+/* =========================================================
+   LECTURAS, CURSOS, SALUD, VIAJES
+   ========================================================= */
+function vLecturas() {
+  const ls = col("libros"), año = hoy().slice(0, 4), leidos = ls.filter(l => l.estado === "Leído" && (l.fin || "").startsWith(año));
+  const meta = db.metaLectura || 12, pags = ls.filter(l => l.estado === "Leído").reduce((s, l) => s + (+l.paginas || 0), 0);
+  const media = ls.filter(l => l.estrellas).length ? (ls.reduce((s, l) => s + (+l.estrellas || 0), 0) / ls.filter(l => l.estrellas).length).toFixed(1) : "—";
+  return `<div class="cifras">
+    <div class="cifra"><small><b>Leídos en ${año}</b></small><span class="num">${leidos.length} / ${meta}</span><div class="barra-p" style="margin-top:6px"><div style="width:${Math.min(100, pct(leidos.length, meta))}%"></div></div></div>
+    <div class="cifra"><small><b>Páginas leídas</b></small>${cuenta(pags)}</div>
+    <div class="cifra"><small><b>Puntuación media</b></small><span class="num">${media} ★</span></div></div>
+  <div class="filtros"><form data-form="meta-lectura" class="fila-btn"><label class="sub">Meta de libros este año <input type="number" name="m" value="${meta}" style="width:90px;display:inline-block"></label><button class="btn mini">Guardar</button></form></div>
+  <div class="s12x">${tablero("libros")}</div>`;
+}
+function vCursos() {
+  const cs = col("cursos"), q = (ui.filtro.cursoQ || "").toLowerCase();
+  const hechos = cs.filter(c => c.estado === "Terminado" && (!q || (c.nombre + c.claves + c.donde).toLowerCase().includes(q)));
+  return `<div class="cifras">
+    <div class="cifra"><small><b>Terminados</b></small>${cuenta(cs.filter(c => c.estado === "Terminado").length)}</div>
+    <div class="cifra"><small><b>En curso</b></small>${cuenta(cs.filter(c => c.estado === "En curso").length)}</div>
+    <div class="cifra"><small><b>Quiero hacer</b></small>${cuenta(cs.filter(c => c.estado === "Quiero hacer").length)}</div></div>
+  <div class="s12x">${tablero("cursos")}</div>
+  <section class="t s12 cr"><h2>Mis notas clave <span class="sub">lo más importante de cada curso, siempre a mano</span></h2>
+    <input type="search" id="curso-q" value="${esc(ui.filtro.cursoQ || "")}" placeholder="Buscar en mis cursos y notas…" aria-label="Buscar">
+    ${hechos.map(c => `<details class="nota-curso"><summary><b>${esc(c.nombre)}</b> ${chip(c.area, "am")} ${c.donde ? chip(c.donde) : ""}</summary>
+      ${c.claves ? `<ul>${lineas(c.claves).map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p class="vacio">Sin notas todavía</p>`}
+      ${c.como ? `<p><b>Cómo lo hice:</b> ${esc(c.como)}</p>` : ""}
+      <div class="fila-btn">${c.link ? `<a class="btn cl mini" href="${esc(c.link)}" target="_blank" rel="noopener">Ir al curso</a>` : ""}${c.certificado ? `<a class="btn cl mini" href="${esc(c.certificado)}" target="_blank" rel="noopener">Certificado</a>` : ""}<button class="btn mini" data-act="reg-abrir" data-c="cursos" data-id="${c.id}">Editar</button></div></details>`).join("") || `<p class="vacio" style="margin-top:10px">Cuando termines un curso, sus notas clave aparecerán aquí.</p>`}
+  </section>`;
+}
+function vSalud() {
+  const S = ["Hoy", "Citas", "Medicamentos", "Registros", "Contactos", "Mis datos"], s = subDe("salud", S);
+  const meds = col("medicamentos").filter(m => m.activo), t = (db.tomas ||= {})[hoy()] || {};
+  const tomas = meds.flatMap(m => (lineas((m.horarios || "").replace(/,/g, "\n")).length ? lineas(m.horarios.replace(/,/g, "\n")) : [""]).map(h => ({m, h, k: m.id + "@" + h}))).sort((a, b) => a.h.localeCompare(b.h));
+  const prox = col("citas").filter(c => c.fecha >= hoy()).sort((a, b) => (a.fecha + (a.hora || "")).localeCompare(b.fecha + (b.hora || "")));
+  if (s === "Hoy") return subtabs("salud", S) + `
+  <section class="t s6 ro"><h2>Medicamentos de hoy <span class="chip">${tomas.filter(x => t[x.k]).length}/${tomas.length}</span></h2>
+    <ul class="lista">${tomas.map(x => `<li class="${t[x.k] ? "hecha" : ""}"><input type="checkbox" class="check" data-act="toma" data-id="${esc(x.k)}" ${t[x.k] ? "checked" : ""} aria-label="Tomado"><span class="hora">${x.h || "—"}</span><span class="txt">${esc(x.m.nombre)} <span class="sub">${esc(x.m.dosis || "")}</span></span></li>`).join("") || `<li class="vacio">No tienes medicamentos activos</li>`}</ul></section>
+  <section class="t s6 am"><h2>Próximas citas</h2><ul class="lista">${prox.slice(0, 5).map(c => `<li><span class="chip">${fCorta(c.fecha)}${c.hora ? " · " + c.hora : ""}</span><span class="txt">${esc(c.especialidad)} <span class="sub">${esc(c.doctor || "")}</span></span><button class="x" data-act="reg-abrir" data-c="citas" data-id="${c.id}">✎</button></li>`).join("") || `<li class="vacio">Sin citas próximas</li>`}</ul>
+    <div class="fila-btn" style="margin-top:10px">${btnNuevo("citas", "+ Cita")}${btnNuevo("registros", "+ Registro", "cl")}</div></section>
+  <section class="t s12"><h2>Últimos registros</h2><div class="fig" style="min-height:220px"><canvas id="ch-salud"></canvas></div>
+    <ul class="lista">${[...col("registros")].sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 6).map(r => `<li><span class="chip">${fCorta(r.fecha)}</span><span class="txt"><b>${r.tipo}</b> ${esc(r.valor || "")} <span class="sub">${esc(r.nota || "")}</span></span></li>`).join("") || `<li class="vacio">Registra síntomas, peso, sueño, energía…</li>`}</ul></section>`;
+  if (s === "Citas") return subtabs("salud", S) + `<section class="t s12"><h2>Citas médicas ${btnNuevo("citas", "+ Cita")}</h2>${rejilla("citas", [...col("citas")].sort((a, b) => b.fecha.localeCompare(a.fecha)), "Registra tus citas y lo que te indicaron")}</section>`;
+  if (s === "Medicamentos") return subtabs("salud", S) + `<section class="t s12"><h2>Medicamentos y suplementos ${btnNuevo("medicamentos", "+ Medicamento")}</h2>${rejilla("medicamentos", col("medicamentos"), "Añade lo que tomas, con dosis y horarios")}</section>`;
+  if (s === "Registros") return subtabs("salud", S) + `<section class="t s12"><h2>Registros ${btnNuevo("registros", "+ Registro")}</h2>
+    <div class="scroll"><table class="tabla"><thead><tr><th>Fecha</th><th>Tipo</th><th>Valor</th><th>Notas</th><th></th></tr></thead><tbody>${[...col("registros")].sort((a, b) => b.fecha.localeCompare(a.fecha)).map(r => `<tr><td>${fCorta(r.fecha)}</td><td>${r.tipo}</td><td>${esc(r.valor || "")}</td><td>${esc(r.nota || "")}</td><td><button class="x" data-act="reg-abrir" data-c="registros" data-id="${r.id}">✎</button></td></tr>`).join("") || `<tr><td colspan="5" class="vacio">Sin registros</td></tr>`}</tbody></table></div></section>`;
+  if (s === "Contactos") return subtabs("salud", S) + `<section class="t s12"><h2>Contactos médicos ${btnNuevo("contactos", "+ Contacto")}</h2>${rejilla("contactos", col("contactos"), "Tus doctores, clínicas y farmacias")}</section>`;
+  const i = db.saludInfo ||= {};
+  return subtabs("salud", S) + `<section class="t s12 cr"><h2>Mis datos de salud</h2><form class="f fg" data-form="salud-info">
+    <label class="campo">Tipo de sangre<input name="sangre" value="${esc(i.sangre || "")}"></label><label class="campo">Seguro médico / EPS<input name="seguro" value="${esc(i.seguro || "")}"></label>
+    <label class="campo full">Alergias<textarea name="alergias" rows="2">${esc(i.alergias || "")}</textarea></label>
+    <label class="campo full">Condiciones y antecedentes<textarea name="condiciones" rows="3">${esc(i.condiciones || "")}</textarea></label>
+    <label class="campo full">Contacto de emergencia<input name="emergencia" value="${esc(i.emergencia || "")}"></label>
+    <div class="fila-btn full"><button class="btn am">Guardar</button></div></form></section>`;
+}
+function vViajes() {
+  const vs = col("viajes"), prox = vs.filter(v => v.inicio >= hoy() && v.estado !== "Hecho").sort((a, b) => a.inicio.localeCompare(b.inicio))[0];
+  return `${prox ? `<section class="hero hero-viaje"><div><h2>Próximo viaje: ${esc(prox.destino)}</h2><p>${fLarga(prox.inicio)}${prox.fin ? " → " + fLarga(prox.fin) : ""}</p>
+      <p class="cuenta-atras">${cuenta(Math.max(0, difDias(hoy(), prox.inicio)))} días</p></div>
+      <div>${lineas(prox.ruta).length ? `<ol class="ruta">${lineas(prox.ruta).map(p => `<li>${esc(p)}</li>`).join("")}</ol>` : `<p>Añade la ruta para verla aquí</p>`}
+      ${prox.presupuesto ? `<div class="meta-grande"><div class="top"><span>Presupuesto</span><span>${dinero(+prox.gastado || 0)} / ${dinero(+prox.presupuesto)}</span></div><div class="barra-p"><div style="width:${Math.min(100, pct(+prox.gastado || 0, +prox.presupuesto))}%"></div></div></div>` : ""}
+      <button class="btn am" style="margin-top:12px" data-act="reg-abrir" data-c="viajes" data-id="${prox.id}">Abrir viaje</button></div></section>` : ""}
+  <div class="s12x">${tablero("viajes")}</div>
+  ${(() => { const v = prox || vs.find(x => lineas(x.maleta).length); if (!v || !lineas(v.maleta).length) return ""; const m = (db.maleta ||= {})[v.id] || {};
+    return `<section class="t s12 ro"><h2>Maleta para ${esc(v.destino)}</h2><ul class="lista maleta">${lineas(v.maleta).map((x, i) => `<li class="${m[i] ? "hecha" : ""}"><input type="checkbox" class="check" data-act="maleta" data-v="${v.id}" data-id="${i}" ${m[i] ? "checked" : ""} aria-label="Listo"><span class="txt">${esc(x)}</span></li>`).join("")}</ul></section>`; })()}`;
+}
+
+/* ---------- inicio ampliado ---------- */
+function inicioExtra() {
+  const cont = col("contenido").filter(c => c.fecha >= hoy() && c.estado !== "Publicado").sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(0, 3);
+  const ent = col("colabs").filter(c => c.entrega && !["Entregada", "Pagada"].includes(c.estado)).sort((a, b) => a.entrega.localeCompare(b.entrega)).slice(0, 3);
+  const u = ultimas(), seg = REDES.reduce((s, r) => s + (+u[r]?.seguidores || 0), 0), metaS = db.redesMeta?.seguidores || 100000;
+  const meds = col("medicamentos").filter(m => m.activo).length, L = db.libro || {sesiones: {}};
+  return `
+  <section class="t s6 ma"><h2>Mi marca <button class="btn mini" data-act="ir" data-id="redes">Abrir</button></h2>
+    <div class="meta-grande"><div class="top"><span>Seguidores</span><span>${corto(seg)} / ${corto(metaS)}</span></div><div class="barra-p"><div style="width:${Math.min(100, pct(seg, metaS))}%"></div></div></div>
+    <h3>Próximas publicaciones</h3><ul class="lista">${cont.map(c => `<li><span class="chip am">${fCorta(c.fecha)}</span><span class="txt">${esc(c.titulo)} <span class="sub">· ${c.red} · ${c.estado}</span></span></li>`).join("") || `<li class="vacio">Programa contenido en Redes</li>`}</ul></section>
+  <section class="t s6"><h2>Entregas a marcas <button class="btn cl mini" data-act="ir" data-id="colabs">UGC y marcas</button></h2>
+    <ul class="lista">${ent.map(c => `<li><span class="chip ${c.entrega < hoy() ? "vi" : "ro"}">${fCorta(c.entrega)}</span><span class="txt">${esc(c.marca)} <span class="sub">· ${c.tipo}</span></span></li>`).join("") || `<li class="vacio">Sin entregas pendientes</li>`}</ul>
+    <div class="fila-btn" style="margin-top:12px"><button class="btn cl mini" data-act="ir" data-id="libro">✍ Libro: ${num(L.sesiones?.[hoy()] || 0)} palabras hoy</button>${meds ? `<button class="btn cl mini" data-act="ir" data-id="salud">🩺 ${meds} medicamentos</button>` : ""}</div></section>`;
+}
+
+/* =========================================================
+   CONEXIÓN CON LA APP: vistas, acciones, formularios, montajes
+   ========================================================= */
+Object.assign(VISTAS, {redes: vRedes, colabs: vColabs, agencia: vAgencia, libro: vLibro, lecturas: vLecturas, cursos: vCursos, salud: vSalud, viajes: vViajes});
+const _vInicio = VISTAS.inicio; VISTAS.inicio = () => _vInicio() + inicioExtra();
+
+function modalMas() {
+  return `<h2><span>Todas las secciones</span><button class="x" data-act="cerrar" aria-label="Cerrar">✕</button></h2>
+  ${GRUPOS.map(([g, ids]) => `<p class="grupo-t">${g}</p><div class="mas-grid">${ids.map(id => { const s = SECC.find(x => x[0] === id); return `<button class="${id === actual ? "on" : ""}" data-act="ir" data-id="${id}"><span class="ic">${s[2]}</span>${s[1]}</button>`; }).join("")}</div>`).join("")}`;
+}
+function eventosExtra() {
+  const ev = [], claro = bg => [PAL.am, PAL.ro, PAL.cr].includes(bg) ? PAL.ma : PAL.cr;
+  const add = (c, r, campo, title, bg, h) => { if (!r[campo]) return; const ini = h ? new Date(`${r[campo]}T${h}`) : fecha(r[campo]), fin = new Date(ini);
+    if (h) fin.setHours(fin.getHours() + 1); else fin.setDate(fin.getDate() + 1);
+    ev.push({id: `x|${c}|${r.id}|${campo}`, title, start: ini, end: fin, allDay: !h, backgroundColor: bg, textColor: claro(bg)}); };
+  col("contenido").forEach(r => add("contenido", r, "fecha", `📱 ${r.titulo}`, RED_COL[r.red] || PAL.ro, r.hora));
+  col("colabs").forEach(r => add("colabs", r, "entrega", `📦 Entrega ${r.marca}`, PAL.vi));
+  col("citas").forEach(r => add("citas", r, "fecha", `🩺 ${r.especialidad}`, PAL.am, r.hora));
+  col("viajes").forEach(r => { if (!r.inicio) return; const fin = fecha(r.fin || r.inicio); fin.setDate(fin.getDate() + 1);
+    ev.push({id: `x|viajes|${r.id}|inicio`, title: `✈ ${r.destino}`, start: fecha(r.inicio), end: fin, allDay: true, backgroundColor: PAL.ma, textColor: PAL.cr}); });
+  return ev;
+}
+
+Object.assign(ACT, {
+  "reg-abrir": el => { regAbierto = {c: el.dataset.c, id: el.dataset.id}; },
+  "reg-nuevo": el => { regAbierto = {c: el.dataset.c, id: null, preset: el.dataset.k ? {[el.dataset.k]: el.dataset.v} : {}}; },
+  "reg-borrar": el => doble(el, "¿Seguro? Toca otra vez", () => { const l = col(el.dataset.c), i = l.findIndex(r => r.id === el.dataset.id); if (i >= 0) l.splice(i, 1); regAbierto = null; $modal.hidden = true; guardar(); pintar(); }),
+  sub: el => { ui.sub[el.dataset.s] = el.dataset.id; animar = true; if (actual !== el.dataset.s) { ir(el.dataset.s); return false; } },
+  filtro: el => { ui.filtro[el.dataset.k] = el.dataset.id; },
+  banco: el => { if (el.dataset.k === "fav") ui.banco.fav = !ui.banco.fav; else ui.banco[el.dataset.k] = el.dataset.id; ui.banco.n = 60; },
+  "banco-mas": () => { ui.banco.n += 60; },
+  fav: el => { const f = db.favBanco ||= {}; if (f[el.dataset.id]) delete f[el.dataset.id]; else f[el.dataset.id] = 1; },
+  "copiar-txt": el => { (navigator.clipboard ? navigator.clipboard.writeText(el.dataset.t) : Promise.reject()).then(() => aviso("Copiado ✓"), () => aviso("No se pudo copiar")); return false; },
+  "usar-idea": el => { const t = el.dataset.t, idea = el.dataset.tipo === "Ideas"; regAbierto = {c: "contenido", id: null, preset: {estado: "Idea", pilar: el.dataset.p, titulo: t, gancho: idea ? "" : t}}; },
+  pagado: el => { const c = porId(col("colabs"), el.dataset.id); c.pago = "Pagado"; c.estado = "Pagada"; c.fechaPago ||= hoy(); fiesta(); },
+  toma: el => { const d = (db.tomas ||= {})[hoy()] ||= {}; d[el.dataset.id] = !d[el.dataset.id]; if (d[el.dataset.id]) fiesta(25); },
+  maleta: el => { const m = (db.maleta ||= {})[el.dataset.v] ||= {}; m[el.dataset.id] = !m[el.dataset.id]; },
+  foco: () => { document.body.classList.toggle("foco"); return false; },
+  "mood-borrar": el => { db.moodboard = (db.moodboard || []).filter(m => m.id !== el.dataset.id); },
+  mas: () => { masAbierto = true; }
+});
+for (const k of ["accion-check", "hito-check", "lista-check"]) { const f0 = ACT[k]; ACT[k] = el => { const r = f0(el); if (el.checked) fiesta(30); return r; }; }
+{ const f0 = ACT["hab-dia"]; ACT["hab-dia"] = el => { const r = f0(el); if (porId(db.habitos, el.dataset.id)?.dias[el.dataset.d]) fiesta(30); return r; }; }
+
+Object.assign(FORM, {
+  reg: (d, f) => {
+    const c = f.dataset.c, def = DEF[c], l = col(c); let r = f.dataset.id ? porId(l, f.dataset.id) : null;
+    const antes = r && def.estado ? r[def.estado] : null, nuevo = {};
+    def.campos.forEach(k => { let v = d[k.n]; if (k.t === "num") v = v === "" || v == null ? "" : +v; else if (k.t === "check") v = !!v; else if (k.t === "stars") v = +v || 0; else v = String(v ?? "").trim(); nuevo[k.n] = v; });
+    if (r) Object.assign(r, nuevo); else { r = {id: uid(), creado: hoy(), ...nuevo}; l.push(r); }
+    regAbierto = null; $modal.hidden = true; aviso("Guardado ✓");
+    if (def.fin && r[def.estado] === def.fin && antes !== def.fin) fiesta();
+  },
+  "redes-meta": d => { db.redesMeta = {seguidores: +d.s || 100000, vistas: +d.v || 1000000}; aviso("Metas guardadas"); },
+  propuesta: d => { db.propuesta = {...d}; aviso("Propuesta actualizada"); },
+  "agencia-info": d => { db.agenciaInfo = {...d}; aviso("Plan guardado"); },
+  "libro-info": d => { Object.assign(db.libro, d, {meta: +d.meta || 50000}); aviso("Guardado"); },
+  "salud-info": d => { db.saludInfo = {...d}; aviso("Guardado"); },
+  "meta-lectura": d => { db.metaLectura = +d.m || 12; aviso("Meta guardada"); }
+});
+
+/* --- escritura del libro, búsquedas, notas del moodboard --- */
+let tGuardar, tBuscar;
+const guardarLuego = () => { clearTimeout(tGuardar); tGuardar = setTimeout(guardar, 400); };
+function buscar(id, fn) { clearTimeout(tBuscar); tBuscar = setTimeout(() => { fn(); pintar(); const i = document.getElementById(id); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 250); }
+document.addEventListener("input", e => {
+  const t = e.target;
+  if (t.dataset.libro) {
+    const c = porId(col("capitulos"), t.dataset.libro); if (!c) return;
+    const antes = palabras(c.texto), ahora = palabras(t.value); c.texto = t.value;
+    const L = db.libro ||= {sesiones: {}}; L.sesiones ||= {}; if (ahora > antes) L.sesiones[hoy()] = (L.sesiones[hoy()] || 0) + (ahora - antes);
+    const a = document.getElementById("cont-pal"), b = document.getElementById("pal-hoy");
+    if (a) a.textContent = num(ahora) + " palabras"; if (b) b.textContent = num(L.sesiones[hoy()] || 0);
+    guardarLuego();
+  }
+  if (t.dataset.mood) { const m = porId(db.moodboard || [], t.dataset.mood); if (m) { m.nota = t.value; guardarLuego(); } }
+  if (t.id === "banco-q") buscar("banco-q", () => { ui.banco.q = t.value; ui.banco.n = 60; });
+  if (t.id === "curso-q") buscar("curso-q", () => { ui.filtro.cursoQ = t.value; });
+});
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.dataset.act === "cap-sel") { ui.cap = t.value; pintar(); }
+  if (t.dataset.act === "mood-subir" && t.files.length) {
+    Promise.all([...t.files].map(f => new Promise(ok => {
+      const img = new Image(), url = URL.createObjectURL(f);
+      img.onload = () => { const k = Math.min(1, 520 / Math.max(img.width, img.height)), cv = document.createElement("canvas");
+        cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k); cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+        URL.revokeObjectURL(url); ok(cv.toDataURL("image/jpeg", .72)); };
+      img.onerror = () => ok(null); img.src = url;
+    }))).then(srcs => { (db.moodboard ||= []).push(...srcs.filter(Boolean).map(src => ({id: uid(), src, nota: ""}))); guardar(); pintar(); });
+  }
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") document.body.classList.remove("foco"); });
+
+/* --- montajes después de pintar: gráficos, arrastrar, contadores --- */
+function graf(id, cfg) { const c = document.getElementById(id); if (c && window.Chart) charts.push(new Chart(c, cfg)); }
+const ultMeses = n => { const d = new Date(), r = []; for (let i = n - 1; i >= 0; i--) r.push(iso(new Date(d.getFullYear(), d.getMonth() - i, 1)).slice(0, 7)); return r; };
+const etMes = k => fecha(k + "-01").toLocaleDateString("es", {month: "short"});
+function postRender() {
+  if (window.Chart) {
+    const ms = [...col("metricas")].sort((a, b) => a.fecha.localeCompare(b.fecha)), fechas = [...new Set(ms.map(m => m.fecha))];
+    graf("ch-seg", {type: "line", data: {labels: fechas.map(fCorta), datasets: REDES.filter(r => ms.some(m => m.red === r)).map(r => ({label: r, data: fechas.map(f => +ms.find(m => m.red === r && m.fecha === f)?.seguidores || null), borderColor: r === "LinkedIn" ? "#C9A800" : RED_COL[r], backgroundColor: RED_COL[r], borderWidth: 3, tension: .35, spanGaps: true, pointRadius: 4}))},
+      options: {maintainAspectRatio: false, scales: {y: {ticks: {callback: v => corto(v)}}}}});
+    const u = ultimas();
+    graf("ch-eng", {type: "bar", data: {labels: REDES, datasets: [{label: "Engagement", data: REDES.map(r => engagement(u[r])), backgroundColor: REDES.map(r => RED_COL[r]), borderColor: PAL.ma, borderWidth: 2, borderRadius: 8}]},
+      options: {maintainAspectRatio: false, plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => c.raw + "%"}}}, scales: {y: {beginAtZero: true, ticks: {callback: v => v + "%"}}}}});
+    const meses = ultMeses(6), vs = col("ventas");
+    graf("ch-ventas", {type: "bar", data: {labels: meses.map(etMes), datasets: [{label: "Ventas", data: meses.map(k => vs.filter(v => v.fecha?.startsWith(k)).reduce((s, v) => s + (+v.importe || 0), 0)), backgroundColor: PAL.vi, borderColor: PAL.ma, borderWidth: 2, borderRadius: 8}]},
+      options: {maintainAspectRatio: false, plugins: {legend: {display: false}}, scales: {y: {beginAtZero: true, ticks: {callback: v => dinero(v)}}}}});
+    const can = {}; vs.forEach(v => can[v.canal] = (can[v.canal] || 0) + (+v.importe || 0));
+    graf("ch-canal", {type: "doughnut", data: {labels: Object.keys(can), datasets: [{data: Object.values(can), backgroundColor: COLS_G, borderColor: PAL.ma, borderWidth: 2}]}, options: {maintainAspectRatio: false, cutout: "58%", plugins: {legend: {position: "right"}}}});
+    const cs = col("colabs");
+    graf("ch-colabs", {type: "bar", data: {labels: meses.map(etMes), datasets: [{label: "Cobrado", data: meses.map(k => cs.filter(c => c.pago === "Pagado" && (c.fechaPago || c.entrega || "").startsWith(k)).reduce((s, c) => s + (+c.tarifa || 0), 0)), backgroundColor: PAL.ro, borderColor: PAL.ma, borderWidth: 2, borderRadius: 8}]},
+      options: {maintainAspectRatio: false, plugins: {legend: {display: false}}, scales: {y: {beginAtZero: true, ticks: {callback: v => dinero(v)}}}}});
+    const dias = []; for (let i = 29; i >= 0; i--) dias.push(masDias(hoy(), -i)); const ses = db.libro?.sesiones || {};
+    graf("ch-libro", {type: "bar", data: {labels: dias.map(d => fecha(d).getDate()), datasets: [{label: "Palabras", data: dias.map(d => ses[d] || 0), backgroundColor: PAL.am, borderColor: PAL.ma, borderWidth: 1.5, borderRadius: 5}]},
+      options: {maintainAspectRatio: false, plugins: {legend: {display: false}}, scales: {y: {beginAtZero: true}}}});
+    const rs = col("registros"), tipo = ["Peso", "Sueño (horas)", "Energía (1-10)", "Glucosa", "Agua (vasos)"].find(t => rs.filter(r => r.tipo === t && !isNaN(parseFloat(r.valor))).length >= 2);
+    const cSal = document.getElementById("ch-salud");
+    if (cSal && !tipo) cSal.parentElement.remove();
+    else if (tipo) { const d = rs.filter(r => r.tipo === tipo && !isNaN(parseFloat(r.valor))).sort((a, b) => a.fecha.localeCompare(b.fecha));
+      graf("ch-salud", {type: "line", data: {labels: d.map(r => fCorta(r.fecha)), datasets: [{label: tipo, data: d.map(r => parseFloat(r.valor)), borderColor: PAL.vi, backgroundColor: PAL.ro, borderWidth: 3, tension: .3, pointRadius: 5}]}, options: {maintainAspectRatio: false}}); }
+  }
+  if (window.Sortable) {
+    document.querySelectorAll(".zona-x").forEach(z => Sortable.create(z, {
+      group: "z-" + z.dataset.c, animation: 170, forceFallback: true, fallbackOnBody: true, ghostClass: "fantasma", delay: 150, delayOnTouchOnly: true,
+      onEnd: ev => {
+        const c = z.dataset.c, def = DEF[c], l = col(c), r = porId(l, ev.item.dataset.id), nuevo = ev.to.dataset.v;
+        if (!r) return; const antes = r[def.estado]; r[def.estado] = nuevo;
+        const ids = [...document.querySelectorAll(`.zona-x[data-c="${c}"] [data-id]`)].map(x => x.dataset.id);
+        l.sort((a, b) => (ids.indexOf(a.id) + 1 || 1e6) - (ids.indexOf(b.id) + 1 || 1e6));
+        guardar(); if (nuevo === def.fin && antes !== def.fin) fiesta(); pintar();
+      }}));
+    document.querySelectorAll("[data-sortc]").forEach(ol => Sortable.create(ol, {handle: ".asa", animation: 170, ghostClass: "fantasma",
+      onEnd: () => { ordenarSortable(ol, col(ol.dataset.sortc)); guardar(); }}));
+  }
+  contar(animar);
+}
+
+/* =========================================================
+   SINCRONIZACIÓN ENTRE DISPOSITIVOS (Supabase)
+   ========================================================= */
+const SYNC_K = "hub:sync", CONF_K = "hub:conf";
+const sync = {cli: null, user: null, estado: "apagada", msg: "", t: null, ocupado: false};
+const metaSync = () => { try { return JSON.parse(localStorage.getItem(SYNC_K) || "{}"); } catch { return {}; } };
+const ponMeta = m => { try { localStorage.setItem(SYNC_K, JSON.stringify({...metaSync(), ...m})); } catch {} };
+const confSync = () => { let c = {}; try { c = JSON.parse(localStorage.getItem(CONF_K) || "{}"); } catch {} const g = window.HUB_CONFIG || {};
+  return {url: c.url || g.supabaseUrl || "", key: c.key || g.supabaseKey || ""}; };
+function marcarCambio() { ponMeta({sucio: true}); if (sync.user) { clearTimeout(sync.t); sync.t = setTimeout(() => sincronizar(), 2500); } }
+function fusionar(rem, loc) {
+  const conId = a => a.every(x => x && typeof x === "object" && "id" in x);
+  if (Array.isArray(rem) && Array.isArray(loc)) { if (conId(rem) && conId(loc)) { const m = new Map(rem.map(x => [x.id, x])); loc.forEach(x => m.set(x.id, x)); return [...m.values()]; } return loc; }
+  if (rem && loc && typeof rem === "object" && typeof loc === "object" && !Array.isArray(rem) && !Array.isArray(loc)) { const o = {...rem}; for (const k in loc) o[k] = k in rem ? fusionar(rem[k], loc[k]) : loc[k]; return o; }
+  return loc ?? rem;
+}
+function cargarLib() {
+  if (window.supabase) return Promise.resolve();
+  return new Promise((ok, mal) => { const s = document.createElement("script"); s.src = "lib/supabase.js"; s.onload = ok; s.onerror = mal; document.head.append(s); });
+}
+async function iniciarSync() {
+  const {url, key} = confSync(); if (!url || !key) { sync.estado = "sin-config"; return; }
+  try {
+    await cargarLib();
+    sync.cli = supabase.createClient(url, key, {auth: {persistSession: true, autoRefreshToken: true, storageKey: "hub-auth"}});
+    const {data} = await sync.cli.auth.getSession(); sync.user = data.session?.user || null;
+    sync.cli.auth.onAuthStateChange((_e, s) => { const antes = sync.user; sync.user = s?.user || null; if (sync.user && !antes) sincronizar(); if (actual === "ajustes") pintar(); });
+    sync.estado = sync.user ? "lista" : "sin-sesion";
+    if (sync.user) sincronizar();
+  } catch (e) { sync.estado = "error"; sync.msg = "No se pudo conectar con Supabase"; console.warn(e); }
+  if (actual === "ajustes") pintar();
+}
+async function sincronizar(manual) {
+  if (!sync.cli || !sync.user || sync.ocupado || !navigator.onLine) return;
+  sync.ocupado = true; sync.estado = "sincronizando"; pintarSync();
+  try {
+    const m = metaSync();
+    const {data: fila, error} = await sync.cli.from("hub_datos").select("datos, actualizado").eq("user_id", sync.user.id).maybeSingle();
+    if (error) throw error;
+    let subir = !!m.sucio || !fila;
+    if (fila && fila.actualizado !== m.rev) {
+      const remoto = fila.datos || {};
+      if (m.sucio) { db = Object.assign(VACIO(), fusionar(remoto, db)); subir = true; }
+      else { db = Object.assign(VACIO(), remoto); try { localStorage.setItem(CLAVE, JSON.stringify(db)); } catch {} ponMeta({rev: fila.actualizado}); }
+      if ($modal.hidden) pintar();
+    }
+    if (subir) {
+      const ahora = new Date().toISOString();
+      const {error: e2} = await sync.cli.from("hub_datos").upsert({user_id: sync.user.id, datos: db, actualizado: ahora});
+      if (e2) throw e2;
+      try { localStorage.setItem(CLAVE, JSON.stringify(db)); } catch {}
+      ponMeta({rev: ahora, sucio: false});
+    }
+    ponMeta({ultima: new Date().toISOString()}); sync.estado = "lista"; sync.msg = "";
+    if (manual) aviso("Sincronizado ✓");
+  } catch (e) { sync.estado = "error"; sync.msg = e.message || "Error al sincronizar"; console.warn(e); }
+  sync.ocupado = false; pintarSync();
+}
+function pintarSync() {
+  const el = document.getElementById("sync-punto");
+  if (el) { el.dataset.e = sync.estado; el.title = {lista: "Sincronizado", sincronizando: "Sincronizando…", error: "Error de sincronización", "sin-sesion": "Sin iniciar sesión", "sin-config": "Sincronización no configurada"}[sync.estado] || ""; }
+  if (actual === "ajustes" && !document.activeElement?.closest?.("[data-form]")) { const c = document.getElementById("sync-card"); if (c) c.outerHTML = tarjetaSync(); }
+}
+function tarjetaSync() {
+  const {url, key} = confSync(), m = metaSync();
+  if (!url || !key) return `<section class="t s12 ma" id="sync-card"><h2>Sincronizar PC, iPad e iPhone</h2>
+    <p>Pega aquí los datos de tu proyecto de Supabase (Project Settings → API Keys). Solo hace falta una vez en cada dispositivo, o ninguna si ya están en config.js.</p>
+    <form class="f fg" data-form="sync-conf"><label class="campo">Project URL<input name="url" placeholder="https://xxxx.supabase.co" required></label><label class="campo">Publishable key (o anon key)<input name="key" placeholder="sb_publishable_…" required></label><button class="btn" style="align-self:end">Conectar</button></form></section>`;
+  if (!sync.user) return `<section class="t s12 ma" id="sync-card"><h2>Sincronizar PC, iPad e iPhone</h2>
+    <p>Entra con tu cuenta y tus datos estarán iguales en todos tus dispositivos. Usa el mismo email y contraseña en cada uno.</p>
+    ${sync.msg ? `<p class="chip vi">${esc(sync.msg)}</p>` : ""}
+    <form class="f fg" data-form="sync-login"><label class="campo">Email<input name="email" type="email" autocomplete="email" required></label>
+      <label class="campo">Contraseña<input name="pass" type="password" autocomplete="current-password" minlength="6" required></label>
+      <div class="fila-btn full"><button class="btn am" name="modo" value="entrar">Entrar</button><button class="btn cl" name="modo" value="crear">Crear cuenta</button></div></form>
+    <button class="btn cl mini" style="margin-top:10px" data-act="sync-olvidar">Cambiar proyecto de Supabase</button></section>`;
+  return `<section class="t s12 ma" id="sync-card"><h2>Sincronización <span class="chip ${sync.estado === "error" ? "vi" : "am"}">${{lista: "✓ Al día", sincronizando: "Sincronizando…", error: "Error"}[sync.estado] || sync.estado}</span></h2>
+    <p>Conectada como <b>${esc(sync.user.email)}</b>. ${m.ultima ? "Última sincronización: " + new Date(m.ultima).toLocaleString("es", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}) : ""}</p>
+    ${sync.msg ? `<p class="sub">${esc(sync.msg)}</p>` : ""}
+    <div class="fila-btn" style="margin-top:12px"><button class="btn am" data-act="sync-ya">Sincronizar ahora</button><button class="btn cl" data-act="sync-salir">Cerrar sesión</button></div></section>`;
+}
+const _vAjustes = VISTAS.ajustes; VISTAS.ajustes = () => tarjetaSync() + _vAjustes();
+Object.assign(ACT, {
+  "sync-ya": () => { sincronizar(true); return false; },
+  "sync-salir": () => { sync.cli?.auth.signOut().then(() => { sync.user = null; sync.estado = "sin-sesion"; pintar(); }); return false; },
+  "sync-olvidar": () => { localStorage.removeItem(CONF_K); sync.cli = null; sync.estado = "sin-config"; }
+});
+Object.assign(FORM, {
+  "sync-conf": d => { localStorage.setItem(CONF_K, JSON.stringify({url: d.url.trim().replace(/\/$/, ""), key: d.key.trim()})); iniciarSync(); },
+  "sync-login": async (d, f) => {
+    if (!sync.cli) return; const modo = f.dataset.modo || "entrar";
+    sync.msg = "";
+    const r = modo === "crear" ? await sync.cli.auth.signUp({email: d.email.trim(), password: d.pass}) : await sync.cli.auth.signInWithPassword({email: d.email.trim(), password: d.pass});
+    if (r.error) sync.msg = r.error.message === "Invalid login credentials" ? "Email o contraseña incorrectos" : r.error.message;
+    else if (modo === "crear" && !r.data.session) sync.msg = "Te enviamos un correo para confirmar tu cuenta. Confírmala y luego toca Entrar.";
+    else { sync.user = r.data.user; ponMeta({sucio: true}); sincronizar(true); }
+    pintar();
+  }
+});
+document.addEventListener("click", e => { const b = e.target.closest("[data-form=sync-login] button[name=modo]"); if (b) b.form.dataset.modo = b.value; }, true);
+addEventListener("online", () => sincronizar());
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") sincronizar(); });
+setInterval(() => sincronizar(), 90000);
+
+{ const h = decodeURIComponent(location.hash.slice(1)), g = localStorage.getItem("hub:vista"); actual = h in VISTAS ? h : g in VISTAS ? g : "inicio"; }
+pintar();
+iniciarSync();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+}
