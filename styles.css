@@ -230,7 +230,7 @@ label.campo{display:grid;gap:4px;font-weight:700;font-size:.9rem}
   .mapa{grid-template-columns:minmax(0,1fr)}
   .vista{gap:14px}
   .dia{width:30px;height:30px;border-radius:8px}
-  .hab-tabla th:nth-child(n+2):nth-child(-n+4),.hab-tabla td:nth-child(n+2):nth-child(-n+4){display:none}
+  
 }
 
 /* ---------- v3: navegación agrupada ---------- */
@@ -385,3 +385,35 @@ body.foco .hoja-escritura{min-height:78vh}
 .sync-punto[data-e=error]{display:block;background:var(--vi)}
 @keyframes late{50%{transform:scale(.6)}}
 .t.ma p{color:var(--cr)}
+
+/* ---------- v4: agenda, hábitos, gratitud, banner ---------- */
+.form-ev .todo-dia{flex:1 1 100%;font-weight:800}
+.form-ev .horas,.f .horas{display:flex;gap:8px;flex:1 1 100%}
+.horas .campo{flex:1}
+.f:has(input[name=todo]:checked) .horas{display:none}
+.ec .ec-event{cursor:pointer}
+.ec .ec-resizer{cursor:ns-resize}
+.hab-tabla td:first-child{min-width:130px}
+.hmeta{min-height:30px;padding:2px 6px;font-size:13px;width:auto;margin-top:4px;border-width:1.5px;border-radius:8px}
+.hoy-col{color:var(--vi);opacity:1!important}
+.dia.futuro{opacity:.35;cursor:not-allowed}
+.racha small{font-weight:800}
+.hero-gratitud{background:linear-gradient(135deg,var(--vi),var(--ma) 70%)}
+.hero-gratitud textarea{background:rgba(255,254,247,.1);border-color:var(--am);color:var(--cr);min-height:80px;margin-top:10px}
+.hero-gratitud textarea::placeholder,.gratitud-in input::placeholder{color:#e9d3dc}
+.fecha-g{width:auto;min-height:34px;padding:2px 8px;background:transparent;color:var(--am);border-color:var(--am);display:inline-block;font-size:14px}
+.pregunta{font-family:Fredoka,system-ui;font-size:1.2rem;color:var(--am)!important;margin:14px 0 10px}
+.gratitud-in{display:grid;gap:8px}
+.gratitud-in label{display:flex;align-items:center;gap:10px}
+.gratitud-in span{width:34px;height:34px;flex:none;border-radius:50%;background:var(--am);color:var(--ma);display:grid;place-items:center;font-weight:900;font-family:Fredoka}
+.gratitud-in input{background:rgba(255,254,247,.1);border-color:var(--ro);color:var(--cr)}
+.mes-g{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;text-align:center}
+.mes-g b{font-size:.75rem;opacity:.6}
+.mes-g button{aspect-ratio:1;min-height:34px;border-radius:10px;border:2px solid rgba(20,33,61,.2);background:#fff;font-weight:800;font-size:.85rem}
+.mes-g button.si{background:var(--vi);color:var(--cr);border-color:var(--vi)}
+.mes-g button.sel{outline:3px solid var(--ma);outline-offset:1px}
+.mes-g button.hoy{border-color:var(--ma)}
+.g-lista{margin:6px 0 0;padding-left:18px}
+.g-inicio p{margin-top:4px}
+.banner-sync{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 18px}
+.banner-sync p{font-weight:700;flex:1 1 240px}
