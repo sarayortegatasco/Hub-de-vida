@@ -417,3 +417,71 @@ body.foco .hoja-escritura{min-height:78vh}
 .g-inicio p{margin-top:4px}
 .banner-sync{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 18px}
 .banner-sync p{font-weight:700;flex:1 1 240px}
+
+/* ---------- v5: ciclo completo ---------- */
+.hero-ciclo{background:var(--vi)}
+.hero-ciclo .ciclo-dia h2{margin:0 0 4px}
+.hero-ciclo .ciclo-dia .anillo{background:conic-gradient(var(--ro) calc(var(--p)*1%),var(--cr) 0)}
+.hero-ciclo .ciclo-dia .anillo span{color:var(--ma)}
+.hero-ciclo .stat .num{font-size:1.35rem}
+.nota-medica{grid-column:1/-1;font-size:.85rem;background:rgba(255,254,247,.12);border-radius:12px;padding:8px 12px;margin:0}
+.avisos-c{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
+.avisos-c span{background:var(--am);color:var(--ma);font-weight:800;border-radius:999px;padding:6px 12px;border:2px solid var(--ma);font-size:.9rem}
+.cal-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.cal-nav b{text-transform:capitalize;font-family:Fredoka,system-ui;font-size:1.1rem}
+.cal-ciclo button{position:relative;border-color:transparent;background:#fff;color:var(--ma)}
+.cal-ciclo .f-men{background:var(--ro);border-color:var(--ro)}
+.cal-ciclo .f-men.sangra{background:var(--vi);color:var(--cr);border-color:var(--vi)}
+.cal-ciclo .f-fol{background:var(--am2)}
+.cal-ciclo .f-fer{background:var(--ro2)}
+.cal-ciclo .f-ovu{background:var(--am);border-color:var(--ma)}
+.cal-ciclo .f-lut{background:var(--ma2)}
+.cal-ciclo .pred{border:2px dashed var(--vi)!important;opacity:.85}
+.cal-ciclo .pred.f-men{background:repeating-linear-gradient(45deg,var(--ro2) 0 5px,var(--ro) 5px 10px)}
+.cal-ciclo button.hoy{box-shadow:inset 0 0 0 2px var(--ma)}
+.cal-ciclo i{font-style:normal;position:absolute;line-height:1}
+.cal-ciclo .gota{width:7px;height:7px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--vi);left:4px;top:4px;box-shadow:0 0 0 1px #fff}
+.cal-ciclo .estrella{right:3px;top:2px;font-size:.65rem;color:var(--vi)}
+.cal-ciclo .punto{width:6px;height:6px;border-radius:50%;background:var(--ma);left:50%;bottom:3px;transform:translateX(-50%)}
+.leyenda{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:12px;font-size:.8rem;font-weight:700}
+.leyenda span{display:inline-flex;align-items:center;gap:5px}
+.leyenda i{width:14px;height:14px;border-radius:4px;display:inline-block;border:1.5px solid rgba(20,33,61,.3)}
+.leyenda .f-men{background:var(--ro)}.leyenda .f-fol{background:var(--am2)}.leyenda .f-fer{background:var(--ro2)}.leyenda .f-ovu{background:var(--am)}.leyenda .f-lut{background:var(--ma2)}
+.leyenda .pred{border:1.5px dashed var(--vi);background:repeating-linear-gradient(45deg,var(--ro2) 0 3px,var(--ro) 3px 6px)}
+.registro-dia h2{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.opc{display:flex;flex-wrap:wrap;gap:6px}
+.opc button{min-height:36px;padding:4px 12px;border-radius:999px;border:2px solid var(--ma);background:#fff;color:var(--ma);font-weight:700;font-size:.85rem}
+.opc button.on{background:var(--ro);box-shadow:2px 2px 0 var(--ma)}
+.opc.flujo button.on{background:var(--vi);color:var(--cr)}
+.opc.niv button{min-height:30px;padding:2px 9px;font-size:.78rem}
+.opc.niv button.on{background:var(--am)}
+.dolor{display:grid;gap:8px}
+.dolor>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dolor>div>span{width:70px;font-weight:800;font-size:.9rem}
+.registro-dia textarea{width:100%;min-height:70px}
+.c-inicio h2{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+.tabla input[type=date]{min-height:34px;padding:2px 6px;font-size:.85rem;max-width:150px}
+#reporte{position:fixed;inset:0;z-index:100;background:#eef0f4;overflow:auto;padding:16px}
+.rep-barra{max-width:800px;margin:0 auto 12px;display:flex;gap:10px;justify-content:flex-end;position:sticky;top:0}
+.rep{max-width:800px;margin:auto;background:#fff;color:#111;padding:36px 40px;border-radius:8px;font-family:Nunito,system-ui,sans-serif;font-size:13px;line-height:1.45}
+.rep h1{font-size:22px;color:var(--vi);margin:0 0 4px;font-family:Fredoka,system-ui}
+.rep h2{font-size:15px;color:var(--ma);margin:20px 0 6px;border-bottom:2px solid var(--ro);padding-bottom:3px}
+.rep table{width:100%;border-collapse:collapse}
+.rep td,.rep th{border-bottom:1px solid #ddd;padding:5px 6px;text-align:left;vertical-align:top}
+.rep th{font-size:11px;text-transform:uppercase;color:#555}
+.rep img{max-width:100%;height:auto;max-height:220px;display:block;margin:10px auto}
+.rep ul{padding-left:18px;margin:4px 0}
+.rep-pie{margin-top:24px;font-size:11px;color:#666}
+body.con-reporte{overflow:hidden}
+@media (max-width:560px){.rep{padding:20px 16px}.dolor>div>span{width:100%}}
+@media print{
+  body.con-reporte>*:not(#reporte){display:none!important}
+  body.con-reporte{overflow:visible;background:#fff}
+  #reporte{position:static;background:#fff;padding:0;overflow:visible}
+  .rep-barra{display:none}
+  .rep{box-shadow:none;padding:0;max-width:none}
+  .rep tr{break-inside:avoid}
+}
+.hero-ciclo input[type=date]{background:#fff;color:var(--ma);border-color:var(--ma)}
+[data-form=ciclo-ajustes] .check{flex:1 1 100%;display:flex;gap:10px;align-items:center;font-weight:700}
+[data-form=ciclo-ajustes] .check input{width:22px;height:22px;min-height:0;flex:none;accent-color:var(--ro)}

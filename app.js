@@ -302,27 +302,6 @@ function vCasa() {
   <section class="t vi"><h2>Lista de deseos</h2>${lista("deseos", db.listas.deseos, "Algo que quiero")}</section>`;
 }
 
-/* ---------- CICLO ---------- */
-function vCiclo() {
-  const c = db.ciclo, ins = [...c.inicios].sort();
-  const difs = ins.slice(1).map((d, i) => difDias(ins[i], d)).filter(n => n > 15 && n < 60);
-  const media = difs.length ? Math.round(difs.reduce((a, b) => a + b, 0) / difs.length) : c.duracion;
-  const ult = ins[ins.length - 1], dia = ult ? difDias(ult, hoy()) + 1 : 0, prox = ult ? masDias(ult, media) : null;
-  const fase = !ult ? "" : dia <= c.regla ? "Menstruación" : dia < media / 2 - 2 ? "Fase folicular" : dia <= media / 2 + 1 ? "Ovulación (aprox.)" : "Fase lútea";
-  return `
-  <section class="t s6 ro"><h2>Mi ciclo</h2>
-    ${ult ? `<div class="ciclo-dia"><div class="anillo" style="--p:${Math.min(100, pct(dia, media))}"><span>${dia}<small>de ${media}</small></span></div>
-      <div><p><b>${fase}</b></p><p>Próximo periodo estimado: <b>${fCorta(prox)}</b> (${difDias(hoy(), prox) >= 0 ? "en " + difDias(hoy(), prox) + " días" : "retraso de " + -difDias(hoy(), prox) + " días"})</p></div></div>`
-      : `<p class="vacio">Registra el primer día de tu último periodo.</p>`}
-    <form class="f" data-form="ciclo"><input type="date" name="d" value="${hoy()}" aria-label="Inicio del periodo"><button class="btn">Empezó mi periodo</button></form>
-    <p class="sub" style="margin-top:10px">Es una estimación orientativa basada en tus registros, no un método médico.</p>
-  </section>
-  <section class="t s6"><h2>Historial</h2>
-    <ul class="lista">${ins.length ? [...ins].reverse().map((d, i, a) => `<li><span class="chip ro">${fecha(d).toLocaleDateString("es", {day: "numeric", month: "short", year: "numeric"})}</span><span class="txt">${a[i + 1] ? difDias(a[i + 1], d) + " días de ciclo" : ""}</span><button class="x" data-act="ciclo-borrar" data-id="${d}" aria-label="Borrar">✕</button></li>`).join("") : `<li class="vacio">Sin registros</li>`}</ul>
-    <form class="f" data-form="ciclo-ajustes"><label class="campo">Duración habitual<input type="number" name="dur" min="20" max="45" value="${c.duracion}"></label><label class="campo">Días de regla<input type="number" name="reg" min="2" max="10" value="${c.regla}"></label><button class="btn" style="align-self:end">Guardar</button></form>
-  </section>`;
-}
-
 /* ---------- DIARIO ---------- */
 const PREGUNTAS = ["¿Qué persona te hizo sonreír hoy?", "¿Qué pequeño detalle disfrutaste hoy?", "¿Qué aprendiste hoy?", "¿Qué parte de tu cuerpo te sostuvo hoy?",
   "¿Qué logro, por pequeño que sea, celebras hoy?", "¿Qué comida agradeces hoy?", "¿Qué lugar te hace sentir en casa?", "¿Qué oportunidad tienes hoy que antes no tenías?",
@@ -460,7 +439,6 @@ const ACT = {
   "mov-borrar": el => { db.movs = db.movs.filter(x => x.id !== el.dataset.id); },
   mover: el => { const t = porId(db.tablero, el.dataset.id); t.col = Math.max(0, Math.min(2, t.col + +el.dataset.d)); },
   "tarea-borrar": el => { db.tablero = db.tablero.filter(t => t.id !== el.dataset.id); },
-  "ciclo-borrar": el => { db.ciclo.inicios = db.ciclo.inicios.filter(d => d !== el.dataset.id); },
   gdia: el => { ui.ddia = el.dataset.id; },
   animo: el => { (db.diario[ui.ddia] ||= {}).animo = +el.dataset.id; },
   exportar: () => {
@@ -496,8 +474,6 @@ const FORM = {
   mov: d => { const m = parseFloat(String(d.m).replace(",", ".")); if (!(m > 0)) return; db.movs.push({id: uid(), tipo: d.tipo, c: d.c.trim(), m, cat: d.cat, d: d.d || hoy()}); ui.fmes = (d.d || hoy()).slice(0, 7); },
   presupuesto: d => { db.presupuestos[d.cat] = +d.m; },
   tarea: d => db.tablero.push({id: uid(), t: d.t.trim(), col: 0, f: d.f}),
-  ciclo: d => { if (d.d && !db.ciclo.inicios.includes(d.d)) db.ciclo.inicios.push(d.d); },
-  "ciclo-ajustes": d => { db.ciclo.duracion = +d.dur || 28; db.ciclo.regla = +d.reg || 5; },
   ajustes: d => { db.ajustes.nombre = d.nombre.trim(); db.ajustes.moneda = d.moneda; aviso("Guardado"); }
 };
 document.addEventListener("submit", e => {
@@ -1187,7 +1163,7 @@ function vViajes() {
 function inicioExtra() {
   const g = tieneGratitud(db.diario[hoy()]);
   const tarjetaG = `<section class="t s12 ${g ? "cr" : "ro"} g-inicio"><h2>${g ? "✓ Hoy ya agradeciste 💛" : "🙏 ¿Qué agradeces hoy?"} <button class="btn ${g ? "cl" : ""} mini" data-act="ir" data-id="diario">${g ? "Ver" : "Escribir"}</button></h2>${g ? `<p>${esc([db.diario[hoy()].g1, db.diario[hoy()].g2, db.diario[hoy()].g3].filter(Boolean).join(" · ") || "")}</p>` : `<p>${PREGUNTAS[new Date().getDate() % PREGUNTAS.length]}</p>`}<p class="sub">🔥 ${rachaGratitud()} días seguidos</p></section>`;
-  return tarjetaG + inicioExtra2();
+  return tarjetaG + cicloInicio() + inicioExtra2();
 }
 function inicioExtra2() {
   const cont = col("contenido").filter(c => c.fecha >= hoy() && c.estado !== "Publicado").sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(0, 3);
@@ -1465,6 +1441,401 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 setInterval(() => { if (document.visibilityState === "visible") sincronizar(); }, 30000);
 addEventListener("pageshow", () => sincronizar());
 addEventListener("focus", () => sincronizar());
+
+/* =========================================================
+   CICLO: periodo, predicción, fases, síntomas, análisis, reporte
+   ========================================================= */
+const FLUJOS = ["Nada", "Manchado", "Ligero", "Medio", "Abundante"];
+const DOLORES = [["colicos", "Cólicos"], ["cabeza", "Cabeza"], ["espalda", "Espalda"], ["senos", "Senos"]];
+const NIV = ["Nada", "Leve", "Medio", "Fuerte"];
+const MOCOS = ["Seco", "Pegajoso", "Cremoso", "Clara de huevo", "Acuoso"];
+const ENERG = ["🪫", "😴", "🙂", "⚡", "🚀"];
+const TOGGLES = [["antojos", "Antojos"], ["retencion", "Retención de líquidos"], ["hinchazon", "Hinchazón"], ["acne", "Acné"], ["grasa", "Piel grasa"], ["seca", "Piel seca"]];
+const FASES = {
+  men: ["Menstrual", "🩸", "Tu cuerpo se renueva: descanso, calor y mucha agua."],
+  fol: ["Folicular", "🌱", "Suele subir la energía y la creatividad: buen momento para empezar cosas."],
+  fer: ["Ventana fértil", "🌼", "Días con más probabilidad de embarazo (estimación)."],
+  ovu: ["Ovulación estimada", "✨", "Día estimado de ovulación (estimación)."],
+  lut: ["Lútea", "🌙", "Puede bajar la energía y aparecer el SPM: sé amable contigo."]
+};
+const FASES4 = [["men", "Menstrual"], ["fol", "Folicular"], ["fer", "Fértil"], ["lut", "Lútea"]];
+const fase4 = f => f === "ovu" ? "fer" : f;
+const media_ = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
+const r1 = n => n == null ? "–" : (Math.round(n * 10) / 10).toLocaleString("es");
+const plural = (n, s) => `${n} ${s}${n === 1 ? "" : "s"}`;
+
+function cic() {
+  const c = db.ciclo ||= {};
+  c.periodos ||= []; c.dias ||= {}; c.duracion ||= 28; c.regla ||= 5;
+  c.aviso ??= 2; c.compra ??= 4; c.pastilla ||= {on: false, hora: "21:00", nombre: ""};
+  if (c.inicios?.length) { c.inicios.forEach(d => { if (!c.periodos.some(p => p.ini === d)) c.periodos.push({id: uid(), ini: d, fin: masDias(d, c.regla - 1)}); }); c.inicios = []; }
+  return c;
+}
+const pers = () => [...cic().periodos].filter(p => p.ini).sort((a, b) => a.ini.localeCompare(b.ini));
+function finEf(p, per) { return p.fin || masDias(p.ini, Math.max(per, Math.min(difDias(p.ini, hoy()) + 1, 10)) - 1); }
+
+function cicS() {
+  const c = cic(), ps = pers();
+  const lens = ps.slice(1).map((p, i) => ({ini: ps[i].ini, len: difDias(ps[i].ini, p.ini), p: ps[i]}));
+  const val = lens.filter(x => x.len >= 18 && x.len <= 60).slice(-6);
+  let media = c.duracion;
+  if (val.length) { let s = 0, w = 0; val.forEach((x, i) => { s += x.len * (i + 1); w += i + 1; }); media = Math.round(s / w); }
+  const durs = ps.filter(p => p.fin).slice(-6).map(p => difDias(p.ini, p.fin) + 1).filter(n => n > 0 && n < 15);
+  const per = durs.length ? Math.round(media_(durs)) : c.regla;
+  const ls = val.map(x => x.len), m = media_(ls);
+  const sd = ls.length > 1 ? Math.sqrt(media_(ls.map(x => (x - m) ** 2))) : null;
+  const rango = ls.length ? Math.max(...ls) - Math.min(...ls) : null;
+  const regular = ls.length < 3 ? "Faltan datos" : rango <= 7 ? "Regular" : "Irregular";
+  const ult = ps[ps.length - 1];
+  const prox = ult ? masDias(ult.ini, media) : null;
+  const retraso = prox && hoy() > prox ? difDias(prox, hoy()) : 0;
+  const base = prox ? (retraso ? masDias(hoy(), 1) : prox) : null;
+  return {c, ps, lens, val, media, per, sd, rango, regular, ult, prox, retraso, base};
+}
+
+function faseDe(x, S) {
+  const ps = S.ps; let i = -1;
+  for (let k = 0; k < ps.length; k++) if (ps[k].ini <= x) i = k;
+  if (i < 0) return null;
+  let s = ps[i].ini, real = true, len;
+  const sig = ps[i + 1];
+  if (sig) len = difDias(s, sig.ini);
+  else if (x >= S.base) { const k = Math.floor(difDias(S.base, x) / S.media); s = masDias(S.base, k * S.media); real = false; len = S.media; }
+  else len = difDias(s, S.base);
+  const perLen = real ? difDias(ps[i].ini, finEf(ps[i], S.per)) + 1 : S.per;
+  const n = difDias(s, x) + 1, ovDay = Math.max(perLen + 2, len - 13);
+  const f = n <= perLen ? "men" : n === ovDay ? "ovu" : n >= ovDay - 5 && n <= ovDay + 1 ? "fer" : n < ovDay ? "fol" : "lut";
+  return {f, n, len, ovDay, ini: s, real, pred: !real || x > hoy()};
+}
+
+function cicAvisos(S) {
+  const a = []; if (!S.ult) return a;
+  const c = S.c, F = faseDe(hoy(), S), dias = difDias(hoy(), S.base);
+  if (S.retraso) a.push(["⏳", `Tu periodo lleva ${plural(S.retraso, "día")} de retraso`]);
+  else if (F && F.f !== "men") {
+    if (dias >= 0 && dias <= c.aviso) a.push(["🌸", dias === 0 ? "Tu periodo podría empezar hoy" : dias === 1 ? "Tu periodo empieza mañana" : `Tu periodo empieza en ${dias} días`]);
+    if (dias > 0 && dias <= c.compra) a.push(["🛍️", "Revisa si tienes toallas, tampones o tu copa"]);
+    const fm = faseDe(masDias(hoy(), 1), S);
+    if (F.f !== "fer" && fm && (fm.f === "fer" || fm.f === "ovu")) a.push(["🌼", "Mañana empieza tu ventana fértil (estimada)"]);
+  }
+  if (c.pastilla.on && !c.dias[hoy()]?.pastilla) a.push(["💊", `Toma tu ${c.pastilla.nombre || "pastilla"} (${c.pastilla.hora})`]);
+  return a;
+}
+
+function cicCal(S) {
+  const mes = ui.cmes ||= hoy().slice(0, 7), [y, m] = mes.split("-").map(Number);
+  const diasMes = new Date(y, m, 0).getDate(), primero = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+  const nombre = new Date(y, m - 1, 1).toLocaleDateString("es", {month: "long", year: "numeric"});
+  const sel = ui.cdia ||= hoy();
+  const celdas = Array.from({length: diasMes}, (_, i) => {
+    const k = `${mes}-${String(i + 1).padStart(2, "0")}`, F = S.ult ? faseDe(k, S) : null, d = S.c.dias[k] || {};
+    const marcas = (d.flujo ? "<i class='gota'></i>" : "") + (F?.f === "ovu" ? "<i class='estrella'>★</i>" : "") + (Object.keys(d).some(x => x !== "flujo" && d[x] != null && d[x] !== "") ? "<i class='punto'></i>" : "");
+    return `<button class="${F ? "f-" + F.f : ""} ${F?.pred ? "pred" : ""} ${d.flujo >= 2 ? "sangra" : ""} ${k === sel ? "sel" : ""} ${k === hoy() ? "hoy" : ""}" data-act="cdia" data-id="${k}" aria-label="${fLarga(k)}${F ? ", " + FASES[F.f][0] : ""}">${i + 1}${marcas}</button>`;
+  }).join("");
+  return `<div class="cal-nav"><button class="btn cl mini" data-act="cmes" data-id="-1" aria-label="Mes anterior">‹</button><b>${nombre}</b><button class="btn cl mini" data-act="cmes" data-id="1" aria-label="Mes siguiente">›</button></div>
+    <div class="mes-g cal-ciclo">${["L", "M", "X", "J", "V", "S", "D"].map(x => `<b>${x}</b>`).join("")}${"<i></i>".repeat(primero)}${celdas}</div>
+    <div class="leyenda"><span><i class="f-men"></i>Menstrual</span><span><i class="f-fol"></i>Folicular</span><span><i class="f-fer"></i>Fértil</span><span><i class="f-ovu"></i>Ovulación</span><span><i class="f-lut"></i>Lútea</span><span><i class="f-men pred"></i>Previsto</span></div>`;
+}
+
+function cicDia(S) {
+  const k = ui.cdia ||= hoy(), d = S.c.dias[k] || {}, F = S.ult ? faseDe(k, S) : null;
+  const opc = (key, lista, val, cls = "") => `<div class="opc ${cls}">${lista.map((t, i) => `<button class="${val === i ? "on" : ""}" data-act="cset" data-k="${key}" data-v="${i}">${t}</button>`).join("")}</div>`;
+  const opcT = (key, lista, val) => `<div class="opc">${lista.map(t => `<button class="${val === t ? "on" : ""}" data-act="cset" data-k="${key}" data-v="${esc(t)}">${t}</button>`).join("")}</div>`;
+  const dol = d.dolor || {};
+  return `<h2>${k === hoy() ? "Hoy" : fCorta(k)} <span class="chip ${F ? "" : "am"}">${F ? FASES[F.f][1] + " " + FASES[F.f][0] + " · día " + F.n : "Sin fase aún"}</span></h2>
+    <h3>Flujo</h3>${opc("flujo", FLUJOS, d.flujo ?? 0, "flujo")}
+    <h3>Dolor</h3><div class="dolor">${DOLORES.map(([kk, t]) => `<div><span>${t}</span>${opc("dolor." + kk, NIV, dol[kk] ?? 0, "niv")}</div>`).join("")}</div>
+    <h3>Ánimo y energía</h3><div class="animos">${ANIMOS.map((a, i) => `<button class="${d.animo === i ? "on" : ""}" data-act="cset" data-k="animo" data-v="${i}" aria-label="Ánimo ${i + 1}">${a}</button>`).join("")}</div>
+    <div class="animos" style="margin-top:6px">${ENERG.map((a, i) => `<button class="${d.energia === i ? "on" : ""}" data-act="cset" data-k="energia" data-v="${i}" aria-label="Energía ${i + 1}">${a}</button>`).join("")}</div>
+    <h3>Flujo vaginal / moco cervical</h3>${opcT("moco", MOCOS, d.moco)}
+    <h3>Sueño y apetito</h3><div class="f" style="margin-top:0"><label class="campo">Horas de sueño<input type="number" min="0" max="16" step="0.5" data-cin="sueno" value="${esc(d.sueno ?? "")}"></label></div>
+    ${opcT("dormir", ["Dormí mal", "Regular", "Dormí bien"], d.dormir)}${opcT("apetito", ["Poco apetito", "Normal", "Mucho apetito"], d.apetito)}
+    <h3>Cuerpo y piel</h3><div class="opc">${TOGGLES.map(([kk, t]) => `<button class="${d[kk] ? "on" : ""}" data-act="cset" data-k="${kk}" data-v="1">${t}</button>`).join("")}</div>
+    <h3>Actividad sexual <span class="sub">(opcional)</span></h3>${opcT("sexo", ["Con protección", "Sin protección"], d.sexo)}
+    <h3>Medicamentos</h3>
+    ${S.c.pastilla.on ? `<div class="opc"><button class="${d.pastilla ? "on" : ""}" data-act="cset" data-k="pastilla" data-v="1">💊 Tomé mi ${esc(S.c.pastilla.nombre || "pastilla")}</button></div>` : ""}
+    <input data-cin="meds" value="${esc(d.meds || "")}" placeholder="Ej: ibuprofeno 400 mg" style="width:100%;margin-top:6px">
+    <h3>Notas</h3><textarea data-cin="notas" placeholder="¿Algo más que quieras recordar?">${esc(d.notas || "")}</textarea>
+    <p class="sub">Se guarda solo. Toca otra vez una opción para quitarla.</p>`;
+}
+
+/* --- análisis --- */
+function cicDatos(S) {
+  return Object.entries(S.c.dias).map(([k, d]) => ({k, d, F: faseDe(k, S)})).filter(x => x.F && x.k <= hoy());
+}
+const dolorMax = d => Math.max(0, ...Object.values(d.dolor || {}).map(Number).filter(n => !isNaN(n)));
+function cicPorFase(S) {
+  const xs = cicDatos(S), r = {};
+  FASES4.forEach(([f]) => {
+    const ds = xs.filter(x => fase4(x.F.f) === f).map(x => x.d);
+    r[f] = {n: ds.length, animo: media_(ds.filter(d => d.animo != null).map(d => d.animo + 1)), energia: media_(ds.filter(d => d.energia != null).map(d => d.energia + 1)),
+      dolor: media_(ds.filter(d => d.dolor).map(dolorMax)), tog: Object.fromEntries(TOGGLES.map(([k]) => [k, ds.filter(d => d[k]).length]))};
+  });
+  return r;
+}
+function cicPatronesSint(S) {
+  const xs = cicDatos(S), out = [], ini = S.ps.map(p => p.ini);
+  const antes = x => { const sig = ini.find(i => i > x.k); return sig ? difDias(x.k, sig) : null; };
+  [["animo", "ánimo"], ["energia", "energía"]].forEach(([k, t]) => {
+    const pre = xs.filter(x => x.d[k] != null && antes(x) >= 1 && antes(x) <= 3).map(x => x.d[k]), resto = xs.filter(x => x.d[k] != null && !(antes(x) >= 1 && antes(x) <= 3)).map(x => x.d[k]);
+    if (pre.length >= 2 && resto.length >= 3 && media_(pre) <= media_(resto) - 0.5) out.push(`Tu ${t} suele bajar en los 3 días antes del periodo.`);
+  });
+  const pf = cicPorFase(S), nom = Object.fromEntries(FASES4);
+  const top = (fn, min) => { const c = FASES4.map(([f]) => [f, fn(pf[f])]).filter(([, v]) => v != null && v >= min).sort((a, b) => b[1] - a[1]); return c[0]?.[0]; };
+  const fd = top(p => p.n >= 2 ? p.dolor : null, 0.8); if (fd) out.push(`El dolor se concentra en tu fase ${nom[fd].toLowerCase()}.`);
+  const fe = top(p => p.n >= 2 ? p.energia : null, 3.5); if (fe) out.push(`Tienes más energía en tu fase ${nom[fe].toLowerCase()}: aprovéchala para grabar y crear.`);
+  TOGGLES.forEach(([k, t]) => { const f = top(p => p.n >= 2 && p.tog[k] >= 2 ? p.tog[k] / p.n : null, 0.3); if (f) out.push(`${t} aparece más en tu fase ${nom[f].toLowerCase()}.`); });
+  return out;
+}
+function cicAlertas(S) {
+  const a = [], ps = S.ps;
+  S.lens.slice(-12).forEach(x => {
+    if (x.len < 21) a.push(`Ciclo corto de ${x.len} días (desde el ${fCorta(x.ini)}).`);
+    else if (x.len > 60) a.push(`Posible ciclo saltado: ${x.len} días entre periodos (desde el ${fCorta(x.ini)}).`);
+    else if (x.len > 35) a.push(`Ciclo largo de ${x.len} días (desde el ${fCorta(x.ini)}).`);
+  });
+  if (S.retraso > 7) a.push(`Tu periodo lleva ${S.retraso} días de retraso.`);
+  if (S.val.length >= 4 && S.rango > 7) a.push(`Tus ciclos varían ${S.rango} días entre sí: se consideran irregulares.`);
+  ps.slice(-6).forEach(p => {
+    const fin = finEf(p, S.per), dur = difDias(p.ini, fin) + 1;
+    if (p.fin && dur > 7) a.push(`Periodo de ${dur} días (desde el ${fCorta(p.ini)}).`);
+    let ab = 0, fuerte = 0; for (let k = p.ini; k <= fin; k = masDias(k, 1)) { const d = S.c.dias[k]; if (d?.flujo === 4) ab++; if (d?.dolor?.colicos === 3) fuerte++; }
+    if (ab >= 3) a.push(`${ab} días de flujo abundante en el periodo del ${fCorta(p.ini)}.`);
+    if (fuerte >= 3) a.push(`Cólicos fuertes durante ${fuerte} días en el periodo del ${fCorta(p.ini)}.`);
+  });
+  return a;
+}
+
+function vCiclo() {
+  const S = cicS(), c = S.c, F = S.ult ? faseDe(hoy(), S) : null, av = cicAvisos(S);
+  let ov = null, fertil = null;
+  if (F) {
+    let ini = F.ini, len = F.len; ov = masDias(ini, F.ovDay - 1);
+    if (ov < hoy() && masDias(ov, 1) < hoy()) { ini = masDias(ini, len); const G = faseDe(ini, S); ov = masDias(ini, (G?.ovDay || S.media - 13) - 1); }
+    fertil = [masDias(ov, -5), masDias(ov, 1)];
+  }
+  const enRegla = S.ult && !S.ult.fin && difDias(S.ult.ini, hoy()) < 12;
+  const pat = cicPatronesSint(S), al = cicAlertas(S);
+  return `
+  <section class="hero hero-ciclo"><div>
+    ${F ? `<div class="ciclo-dia"><div class="anillo" style="--p:${Math.min(100, pct(F.n, F.len))}"><span>${F.n}<small>de ${F.len}</small></span></div>
+      <div><h2>${FASES[F.f][1]} ${FASES[F.f][0]}</h2><p>${FASES[F.f][2]}</p></div></div>`
+      : `<h2>Mi ciclo 🌸</h2><p>Registra el primer día de tu último periodo para ver tus fases y predicciones.</p>`}
+    ${av.length ? `<div class="avisos-c">${av.map(([i, t]) => `<span>${i} ${t}</span>`).join("")}</div>` : ""}
+    <form class="f" data-form="ciclo-ini">
+      ${enRegla ? `<button type="button" class="btn am" data-act="ciclo-fin">Terminó mi periodo hoy</button>` : `<input type="date" name="d" value="${hoy()}" aria-label="Inicio del periodo"><button class="btn ro">Empezó mi periodo</button>`}
+    </form>
+  </div>
+  <div class="stats">
+    <div class="stat"><span class="num">${S.ult ? (S.retraso ? "+" + S.retraso : difDias(hoy(), S.base)) : "–"}</span><small>${S.retraso ? "días de retraso" : "días para tu periodo"}${S.ult ? " · " + fCorta(S.base) : ""}</small></div>
+    <div class="stat"><span class="num">${ov ? fCorta(ov) : "–"}</span><small>ovulación estimada</small></div>
+    <div class="stat"><span class="num">${fertil ? (fertil[0].slice(0, 7) === fertil[1].slice(0, 7) ? fCorta(fertil[0]).replace(/ .*/, "") : fCorta(fertil[0])) + "–" + fCorta(fertil[1]) : "–"}</span><small>ventana fértil estimada</small></div>
+    <div class="stat"><span class="num">${S.media} d</span><small>ciclo promedio · regla ${S.per} d</small></div>
+  </div>
+  <p class="nota-medica">ⓘ Las fechas fértiles y de ovulación son estimaciones a partir de tus registros. <b>No son un método anticonceptivo</b> ni un diagnóstico.</p></section>
+
+  <section class="t s6"><h2>Calendario de fases</h2>${cicCal(S)}</section>
+  <section class="t s6 cr registro-dia">${cicDia(S)}</section>
+
+  <section class="t s6 am"><h2>Mi ciclo en números</h2>
+    <div class="stats">
+      <div class="stat"><span class="num">${S.val.length ? r1(media_(S.val.map(x => x.len))) : "–"}</span><small>días de ciclo (promedio)</small></div>
+      <div class="stat"><span class="num">${S.sd != null ? "± " + r1(S.sd) : "–"}</span><small>variabilidad (días)</small></div>
+      <div class="stat"><span class="num">${S.regular}</span><small>${S.val.length ? `entre ${Math.min(...S.val.map(x => x.len))} y ${Math.max(...S.val.map(x => x.len))} días` : "necesito 3 ciclos"}</small></div>
+      <div class="stat"><span class="num">${S.ps.length}</span><small>periodos registrados</small></div>
+    </div>
+    <h3>Lo que dicen tus síntomas</h3>
+    ${pat.length ? `<ul class="g-lista">${pat.map(t => `<li>${t}</li>`).join("")}</ul>` : `<p class="vacio">Registra tus síntomas varios días y aquí aparecerán tus patrones (por ejemplo, si tu ánimo baja antes del periodo).</p>`}
+  </section>
+  <section class="t s6 ${al.length ? "ro" : ""}"><h2>${al.length ? "⚠️ Cosas para revisar" : "✓ Todo dentro de lo habitual"}</h2>
+    ${al.length ? `<ul class="g-lista">${al.map(t => `<li>${t}</li>`).join("")}</ul><p class="sub" style="margin-top:8px">Vale la pena comentarlo con tu ginecóloga o médico. Lleva tu reporte a la cita.</p>`
+      : `<p>No veo ciclos muy cortos (&lt;21 días), muy largos (&gt;35), saltados ni periodos de más de 7 días.</p>`}
+    <p class="sub" style="margin-top:8px">Esto es orientativo y no reemplaza una consulta médica.</p>
+    <button class="btn" data-act="ciclo-reporte" style="margin-top:12px">📄 Reporte PDF para mi cita</button>
+  </section>
+
+  <section class="t s6"><h2>Duración de mis ciclos</h2><div class="fig"><canvas id="ch-ciclos"></canvas></div>${S.lens.length ? "" : `<p class="vacio">Aparece cuando tengas 2 periodos registrados.</p>`}</section>
+  <section class="t s6"><h2>Síntomas por fase</h2><div class="fig"><canvas id="ch-fases"></canvas></div></section>
+  <section class="t s12"><h2>Ánimo, energía y dolor según el día del ciclo</h2><div class="fig"><canvas id="ch-dias"></canvas></div></section>
+
+  <section class="t s6"><h2>Historial de ciclos</h2>
+    ${S.ps.length ? `<div class="scroll"><table class="tabla"><tr><th>Inicio</th><th>Fin</th><th class="n">Regla</th><th class="n">Ciclo</th><th class="n">vs. prom.</th><th></th></tr>
+      ${[...S.ps].reverse().map(p => { const L = S.lens.find(x => x.p === p), dur = difDias(p.ini, finEf(p, S.per)) + 1, dif = L ? L.len - S.media : null;
+        return `<tr><td><input type="date" data-cper="${p.id}" data-k="ini" value="${p.ini}"></td><td><input type="date" data-cper="${p.id}" data-k="fin" value="${p.fin || ""}"></td><td class="n">${dur} d</td><td class="n">${L ? L.len + " d" : "en curso"}</td><td class="n">${dif == null ? "" : dif === 0 ? "=" : (dif > 0 ? "+" : "") + dif}</td><td><button class="x" data-act="ciclo-borrar" data-id="${p.id}" aria-label="Borrar">✕</button></td></tr>`; }).join("")}</table></div>`
+      : `<p class="vacio">Sin registros todavía.</p>`}
+  </section>
+  <section class="t s6 vi"><h2>Recordatorios y ajustes</h2>
+    <form class="f" data-form="ciclo-ajustes">
+      <label class="campo">Avisarme del periodo (días antes)<input type="number" name="aviso" min="0" max="10" value="${c.aviso}"></label>
+      <label class="campo">Comprar productos (días antes)<input type="number" name="compra" min="0" max="15" value="${c.compra}"></label>
+      <label class="campo">Ciclo habitual (si aún no hay datos)<input type="number" name="dur" min="20" max="45" value="${c.duracion}"></label>
+      <label class="campo">Días de regla habituales<input type="number" name="reg" min="2" max="10" value="${c.regla}"></label>
+      <label class="check"><input type="checkbox" name="pon" ${c.pastilla.on ? "checked" : ""}> Recordatorio de pastilla / anticonceptivo</label>
+      <label class="campo">¿Cuál?<input name="pnom" value="${esc(c.pastilla.nombre)}" placeholder="Ej: anticonceptivo"></label>
+      <label class="campo">Hora<input type="time" name="phora" value="${c.pastilla.hora}"></label>
+      <button class="btn am" style="align-self:end">Guardar</button>
+    </form>
+    <h3>Que me avise aunque la app esté cerrada</h3>
+    <p>Añade los recordatorios al calendario de tu iPhone, iPad o PC: periodo, compra de productos y pastilla diaria, con alarma.</p>
+    <div class="f" style="margin-top:8px"><button class="btn am" data-act="ciclo-ics">📅 Añadir a mi calendario</button>${"Notification" in window && Notification.permission !== "granted" ? `<button class="btn cl" data-act="ciclo-notif">🔔 Avisos al abrir la app</button>` : ""}</div>
+  </section>`;
+}
+
+function cicloInicio() {
+  const S = cicS(); if (!S.ult) return "";
+  const F = faseDe(hoy(), S), av = cicAvisos(S);
+  return `<section class="t s12 cr c-inicio"><h2>${FASES[F.f][1]} ${FASES[F.f][0]} · día ${F.n} de ${F.len} <button class="btn mini" data-act="ir" data-id="ciclo">Registrar</button></h2>
+    ${av.length ? `<div class="avisos-c">${av.map(([i, t]) => `<span>${i} ${t}</span>`).join("")}</div>` : `<p class="sub">${S.retraso ? "" : "Próximo periodo: " + fCorta(S.base)}</p>`}</section>`;
+}
+
+/* --- acciones --- */
+function ajustarPeriodo(x, fl) {
+  const c = cic(); if (!(fl >= 2)) return;
+  const ps = pers(), S = cicS();
+  if (ps.some(p => p.ini <= x && x <= finEf(p, S.per))) return;
+  const antes = ps.filter(p => p.ini < x).pop(), despues = ps.find(p => p.ini > x);
+  if (antes && difDias(antes.ini, x) < 12 && difDias(finEf(antes, S.per), x) <= 3) { antes.fin = x; return; }
+  if (despues && difDias(x, despues.ini) <= 3) { despues.ini = x; return; }
+  c.periodos.push({id: uid(), ini: x, fin: null});
+}
+function cerrarAnterior(x) {
+  const S = cicS(); S.ps.filter(p => !p.fin && p.ini < x).forEach(p => p.fin = masDias(p.ini, Math.min(S.per, difDias(p.ini, x)) - 1));
+}
+function descargar(nombre, texto, tipo) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([texto], {type: tipo})); a.download = nombre;
+  document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
+function icsCiclo() {
+  const S = cicS(), c = S.c; if (!S.ult && !c.pastilla.on) { aviso("Primero registra un periodo"); return; }
+  const f = d => d.replace(/-/g, ""), st = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+  const trig = n => n > 0 ? `-P${n - 1 ? n - 1 + "D" : ""}T15H` : "PT9H";
+  const alarma = (t, n) => ["BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${t}`, `TRIGGER:${trig(n)}`, "END:VALARM"];
+  const L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Hub de Vida//Ciclo//ES", "CALSCALE:GREGORIAN", "X-WR-CALNAME:Mi ciclo"];
+  if (S.ult) for (let k = 0; k < 6; k++) {
+    const d = masDias(S.base, k * S.media);
+    L.push("BEGIN:VEVENT", `UID:periodo-${f(d)}@hubdevida`, `DTSTAMP:${st}`, `DTSTART;VALUE=DATE:${f(d)}`, `DTEND;VALUE=DATE:${f(masDias(d, 1))}`,
+      "SUMMARY:🌸 Periodo estimado", "DESCRIPTION:Estimación de Hub de Vida. No es un método anticonceptivo.", "TRANSP:TRANSPARENT",
+      ...alarma(c.aviso ? `Tu periodo empieza en ${c.aviso} días` : "Tu periodo podría empezar hoy", c.aviso),
+      ...(c.compra && c.compra !== c.aviso ? alarma("Compra toallas, tampones o revisa tu copa", c.compra) : []), "END:VEVENT");
+  }
+  if (c.pastilla.on) {
+    const [h, m] = (c.pastilla.hora || "21:00").split(":");
+    L.push("BEGIN:VEVENT", "UID:pastilla@hubdevida", `DTSTAMP:${st}`, `DTSTART:${f(hoy())}T${h}${m}00`, "DURATION:PT5M", "RRULE:FREQ=DAILY",
+      `SUMMARY:💊 ${c.pastilla.nombre || "Pastilla"}`, "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Hora de tu pastilla", "TRIGGER:PT0M", "END:VALARM", "END:VEVENT");
+  }
+  L.push("END:VCALENDAR");
+  descargar("mi-ciclo.ics", L.join("\r\n"), "text/calendar");
+  aviso("Abre el archivo para añadirlo a tu calendario");
+}
+function notificarCiclo() {
+  try {
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    const S = cicS(), K = "hub:avisos:" + hoy(), ya = JSON.parse(localStorage.getItem(K) || "[]");
+    cicAvisos(S).forEach(([i, t]) => { if (ya.includes(t)) return; ya.push(t);
+      navigator.serviceWorker?.ready.then(r => r.showNotification("Hub de Vida", {body: `${i} ${t}`, icon: "icons/icon-192.png", tag: t})).catch(() => {}); });
+    localStorage.setItem(K, JSON.stringify(ya));
+  } catch {}
+}
+
+function reporteCiclo() {
+  const S = cicS(), c = S.c, pf = cicPorFase(S), al = cicAlertas(S), pat = cicPatronesSint(S);
+  const desde = S.ps[0]?.ini, img = document.getElementById("ch-ciclos")?.toDataURL("image/png");
+  const meds = {}; Object.values(c.dias).forEach(d => d.meds && (meds[d.meds.trim()] = (meds[d.meds.trim()] || 0) + 1));
+  const notas = Object.entries(c.dias).filter(([k, d]) => d.notas && k >= masDias(hoy(), -120)).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 15);
+  const flujoMax = p => { let m = 0; for (let k = p.ini; k <= finEf(p, S.per); k = masDias(k, 1)) m = Math.max(m, c.dias[k]?.flujo || 0); return m ? FLUJOS[m] : "–"; };
+  const dolorP = p => { let m = 0; for (let k = p.ini; k <= finEf(p, S.per); k = masDias(k, 1)) m = Math.max(m, c.dias[k] ? dolorMax(c.dias[k]) : 0); return NIV[m]; };
+  const html = `<div class="rep-barra"><button class="btn" onclick="print()">🖨️ Imprimir o guardar PDF</button><button class="btn cl" data-act="rep-cerrar">Cerrar</button></div>
+  <article class="rep">
+    <h1>Reporte de ciclo menstrual</h1>
+    <p>${db.ajustes.nombre ? esc(db.ajustes.nombre) + " · " : ""}Generado el ${fecha(hoy()).toLocaleDateString("es", {day: "numeric", month: "long", year: "numeric"})}${desde ? ` · Registros desde el ${fecha(desde).toLocaleDateString("es", {day: "numeric", month: "long", year: "numeric"})}` : ""}</p>
+    <h2>Resumen</h2>
+    <table><tr><td>Duración media del ciclo</td><td><b>${S.val.length ? r1(media_(S.val.map(x => x.len))) + " días" : "sin datos suficientes"}</b> (ponderada: ${S.media} días)</td></tr>
+      <tr><td>Rango y variabilidad</td><td>${S.val.length ? `${Math.min(...S.val.map(x => x.len))}–${Math.max(...S.val.map(x => x.len))} días · DE ± ${r1(S.sd)} · ${S.regular}` : "–"}</td></tr>
+      <tr><td>Duración media del sangrado</td><td>${S.per} días</td></tr>
+      <tr><td>Último periodo</td><td>${S.ult ? fCorta(S.ult.ini) + (S.ult.fin ? " al " + fCorta(S.ult.fin) : " (en curso)") : "–"}</td></tr>
+      <tr><td>Próximo periodo estimado</td><td>${S.ult ? (S.retraso ? `retraso de ${S.retraso} días` : fCorta(S.base)) : "–"}</td></tr>
+      ${c.pastilla.on ? `<tr><td>Anticonceptivo / pastilla</td><td>${esc(c.pastilla.nombre || "sí")}</td></tr>` : ""}</table>
+    <h2>Ciclos registrados</h2>
+    <table><tr><th>Inicio</th><th>Fin</th><th>Sangrado</th><th>Ciclo</th><th>Flujo máx.</th><th>Dolor máx.</th></tr>
+      ${[...S.ps].reverse().slice(0, 12).map(p => { const L = S.lens.find(x => x.p === p); return `<tr><td>${fCorta(p.ini)} ${p.ini.slice(0, 4)}</td><td>${p.fin ? fCorta(p.fin) : "en curso"}</td><td>${difDias(p.ini, finEf(p, S.per)) + 1} d</td><td>${L ? L.len + " d" : "–"}</td><td>${flujoMax(p)}</td><td>${dolorP(p)}</td></tr>`; }).join("")}</table>
+    ${img && S.lens.length ? `<img src="${img}" alt="Duración de los ciclos">` : ""}
+    <h2>Síntomas por fase</h2>
+    <table><tr><th>Fase</th><th>Días registrados</th><th>Ánimo (1–5)</th><th>Energía (1–5)</th><th>Dolor (0–3)</th><th>Frecuentes</th></tr>
+      ${FASES4.map(([f, n]) => { const p = pf[f]; return `<tr><td>${n}</td><td>${p.n}</td><td>${r1(p.animo)}</td><td>${r1(p.energia)}</td><td>${r1(p.dolor)}</td><td>${TOGGLES.filter(([k]) => p.tog[k]).map(([k, t]) => `${t} (${p.tog[k]})`).join(", ") || "–"}</td></tr>`; }).join("")}</table>
+    ${pat.length ? `<h2>Patrones observados</h2><ul>${pat.map(t => `<li>${t}</li>`).join("")}</ul>` : ""}
+    <h2>Puntos a revisar</h2>${al.length ? `<ul>${al.map(t => `<li>${t}</li>`).join("")}</ul>` : "<p>Sin hallazgos fuera de lo habitual en los registros.</p>"}
+    ${Object.keys(meds).length ? `<h2>Medicamentos registrados</h2><ul>${Object.entries(meds).map(([m, n]) => `<li>${esc(m)} (${plural(n, "día")})</li>`).join("")}</ul>` : ""}
+    ${notas.length ? `<h2>Notas recientes</h2><ul>${notas.map(([k, d]) => `<li><b>${fCorta(k)}:</b> ${esc(d.notas)}</li>`).join("")}</ul>` : ""}
+    <p class="rep-pie">Datos registrados por la paciente en Hub de Vida. Las fechas de ovulación y ventana fértil son estimaciones y no constituyen diagnóstico ni método anticonceptivo.</p>
+  </article>`;
+  let r = document.getElementById("reporte"); if (!r) { r = document.createElement("div"); r.id = "reporte"; document.body.append(r); }
+  r.innerHTML = html; r.hidden = false; document.body.classList.add("con-reporte"); scrollTo(0, 0);
+}
+
+Object.assign(ACT, {
+  cdia: el => { ui.cdia = el.dataset.id; },
+  cmes: el => { const [y, m] = (ui.cmes || hoy().slice(0, 7)).split("-").map(Number); ui.cmes = iso(new Date(y, m - 1 + +el.dataset.id, 1)).slice(0, 7); },
+  cset: el => {
+    const c = cic(), d = c.dias[ui.cdia ||= hoy()] ||= {}, k = el.dataset.k; let v = el.dataset.v; v = v !== "" && !isNaN(v) ? +v : v;
+    if (k.includes(".")) { const [a, b] = k.split("."); const o = d[a] ||= {}; if (o[b] === v || v === 0) delete o[b]; else o[b] = v; if (!Object.keys(o).length) delete d[a]; }
+    else if (d[k] === v || (k === "flujo" && v === 0)) delete d[k]; else d[k] = v;
+    if (k === "flujo") ajustarPeriodo(ui.cdia, d.flujo);
+    if (!Object.keys(d).length) delete c.dias[ui.cdia];
+  },
+  "ciclo-fin": () => { const S = cicS(); if (S.ult) S.ult.fin = hoy() < S.ult.ini ? S.ult.ini : hoy(); aviso("Periodo cerrado 💛"); },
+  "ciclo-borrar": el => doble(el, "¿Borrar?", () => { const c = cic(); c.periodos = c.periodos.filter(p => p.id !== el.dataset.id); guardar(); pintar(); }),
+  "ciclo-ics": () => { icsCiclo(); return false; },
+  "ciclo-notif": () => { Notification.requestPermission().then(p => { if (p === "granted") { aviso("Te avisaré al abrir la app"); notificarCiclo(); } pintar(); }); return false; },
+  "ciclo-reporte": () => { reporteCiclo(); return false; },
+  "rep-cerrar": () => { document.getElementById("reporte").hidden = true; document.body.classList.remove("con-reporte"); return false; }
+});
+Object.assign(FORM, {
+  "ciclo-ini": d => {
+    const c = cic(); if (!d.d) return;
+    if (pers().some(p => p.ini <= d.d && d.d <= finEf(p, cicS().per) && p.ini !== d.d)) { aviso("Ese día ya está dentro de un periodo"); return; }
+    cerrarAnterior(d.d);
+    if (!c.periodos.some(p => p.ini === d.d)) c.periodos.push({id: uid(), ini: d.d, fin: null});
+    (c.dias[d.d] ||= {}).flujo ??= 3; ui.cdia = d.d; ui.cmes = d.d.slice(0, 7);
+  },
+  "ciclo-ajustes": d => {
+    const c = cic(); c.duracion = +d.dur || 28; c.regla = +d.reg || 5; c.aviso = Math.max(0, +d.aviso || 0); c.compra = Math.max(0, +d.compra || 0);
+    c.pastilla = {on: !!d.pon, nombre: (d.pnom || "").trim(), hora: d.phora || "21:00"}; aviso("Guardado");
+  }
+});
+document.addEventListener("input", e => {
+  const t = e.target; if (!t.dataset.cin) return;
+  const c = cic(), d = c.dias[ui.cdia ||= hoy()] ||= {};
+  if (t.value === "") delete d[t.dataset.cin]; else d[t.dataset.cin] = t.dataset.cin === "sueno" ? +t.value : t.value;
+  guardarLuego();
+});
+document.addEventListener("change", e => {
+  const t = e.target; if (!t.dataset.cper) return;
+  const p = cic().periodos.find(x => x.id === t.dataset.cper); if (!p) return;
+  if (t.dataset.k === "fin") p.fin = t.value && t.value >= p.ini ? t.value : null; else if (t.value) p.ini = t.value;
+  guardar(); pintar();
+});
+MONTAR.ciclo = () => {
+  if (!window.Chart) return;
+  const S = cicS(), L = S.lens.slice(-12);
+  if (L.length) graf("ch-ciclos", {type: "bar", data: {labels: L.map(x => fCorta(x.ini)), datasets: [
+    {label: "Días de ciclo", data: L.map(x => x.len), backgroundColor: L.map(x => x.len < 21 || x.len > 35 ? PAL.vi : PAL.ro), borderColor: PAL.ma, borderWidth: 2, borderRadius: 8},
+    {type: "line", label: "Promedio", data: L.map(() => S.media), borderColor: PAL.ma, borderDash: [6, 5], borderWidth: 2, pointRadius: 0}]},
+    options: {maintainAspectRatio: false, scales: {y: {beginAtZero: false, suggestedMin: 18, suggestedMax: 40}}}});
+  const pf = cicPorFase(S);
+  graf("ch-fases", {type: "bar", data: {labels: FASES4.map(x => x[1]), datasets: [
+    {label: "Ánimo (1–5)", data: FASES4.map(([f]) => pf[f].animo), backgroundColor: PAL.am, borderColor: PAL.ma, borderWidth: 2, borderRadius: 6},
+    {label: "Energía (1–5)", data: FASES4.map(([f]) => pf[f].energia), backgroundColor: PAL.ro, borderColor: PAL.ma, borderWidth: 2, borderRadius: 6},
+    {label: "Dolor (0–3)", data: FASES4.map(([f]) => pf[f].dolor), backgroundColor: PAL.vi, borderColor: PAL.ma, borderWidth: 2, borderRadius: 6}]},
+    options: {maintainAspectRatio: false, scales: {y: {beginAtZero: true, max: 5}}}});
+  const xs = cicDatos(S), n = Math.max(S.media, ...xs.map(x => x.F.n).filter(v => v <= 45)), dias = Array.from({length: n}, (_, i) => i + 1);
+  const serie = fn => dias.map(dd => { const v = xs.filter(x => x.F.n === dd).map(x => fn(x.d)).filter(v => v != null); return v.length ? media_(v) : null; });
+  graf("ch-dias", {type: "line", data: {labels: dias.map(d => "Día " + d), datasets: [
+    {label: "Ánimo", data: serie(d => d.animo != null ? d.animo + 1 : null), borderColor: "#C9A800", backgroundColor: PAL.am, borderWidth: 3, tension: .35, spanGaps: true},
+    {label: "Energía", data: serie(d => d.energia != null ? d.energia + 1 : null), borderColor: PAL.ro, backgroundColor: PAL.ro, borderWidth: 3, tension: .35, spanGaps: true},
+    {label: "Dolor", data: serie(d => d.dolor ? dolorMax(d) : null), borderColor: PAL.vi, backgroundColor: PAL.vi, borderWidth: 3, tension: .35, spanGaps: true}]},
+    options: {maintainAspectRatio: false, scales: {y: {beginAtZero: true, max: 5}}}});
+};
+setTimeout(notificarCiclo, 1500);
 
 { const h = decodeURIComponent(location.hash.slice(1)), g = localStorage.getItem("hub:vista"); actual = h in VISTAS ? h : g in VISTAS ? g : "inicio"; }
 pintar();
