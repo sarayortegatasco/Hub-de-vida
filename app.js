@@ -661,6 +661,7 @@ const PILARES = ["Marketing digital", "IA", "Tecnología", "Marca personal y UGC
 const num = n => (+n || 0).toLocaleString("es");
 const corto = n => { n = +n || 0; return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(".", ",") + " M" : n >= 1e4 ? Math.round(n / 1e3) + " k" : num(n); };
 const chip = (t, c = "") => t ? `<span class="chip ${c}">${esc(t)}</span>` : "";
+const GENEROS_LIB = ["Novela", "Romance", "Fantasía", "Ciencia ficción", "Misterio y suspenso", "Thriller", "Terror", "Histórica", "Clásico", "Realismo mágico", "Juvenil", "Poesía", "Cuento", "Desarrollo personal", "Negocios y emprendimiento", "Marketing", "Finanzas", "Psicología", "Espiritualidad", "Biografía y memorias", "Divulgación científica", "Tecnología", "Filosofía", "Cómic y manga", "Otro"];
 const estrellas = n => { n = Math.round((+n || 0) * 2) / 2; const e = Math.floor(n), m = n - e ? 1 : 0; return `<span class="estrellas" aria-label="${String(n).replace(".", ",")} de 5">${"★".repeat(e)}${m ? `<b class="media-e">★</b>` : ""}<i>${"★".repeat(5 - e - m)}</i>${m ? `<small class="est-num">${String(n).replace(".", ",")}</small>` : ""}</span>`; };
 const lineas = s => String(s || "").split("\n").map(x => x.trim()).filter(Boolean);
 const cuenta = (n, f = "num") => `<span class="num" data-cuenta="${+n || 0}" data-f="${f}">${f === "dinero" ? dinero(+n || 0) : f === "corto" ? corto(n) : f === "pct" ? (+n || 0) + "%" : num(n)}</span>`;
@@ -725,9 +726,9 @@ const DEF = {
   libros: {uno: "libro", tit: "titulo", estado: "estado", fin: "Leído", campos: [
     F("titulo", "Título", "text", {req: 1}), F("autor", "Autor"), F("estado", "Estado", "sel", {o: ["Quiero leer", "Leyendo", "Leído", "Abandonado"]}),
     F("portada", "Portada", "img"), F("color", "Color del lomo", "sel", {o: ["Automático", "Rosa", "Amarillo", "Marino", "Vino", "Crema"]}),
-    F("estrellas", "Mi puntuación", "stars"), F("genero", "Género"), F("paginas", "Páginas", "num"), F("pagina", "Voy en la página", "num"),
+    F("estrellas", "Mi puntuación", "stars"), F("genero", "Género", "sel", {o: () => ["", ...new Set([...GENEROS_LIB, ...col("libros").map(l => l.genero).filter(Boolean)])]}), F("paginas", "Páginas", "num"), F("pagina", "Voy en la página", "num"),
     F("inicio", "Empecé", "date"), F("fin", "Terminé", "date"), F("resena", "Mi reseña", "area", {rows: 4}), F("notas", "Notas y aprendizajes", "area", {rows: 4}), F("citas", "Citas favoritas", "area", {rows: 3})],
-    ficha: r => `${r.autor ? `<small>${esc(r.autor)}</small>` : ""}${r.estrellas ? estrellas(r.estrellas) : ""}${r.estado === "Leyendo" && r.paginas ? `<div class="barra-p" style="margin-top:6px"><div style="width:${pct(+r.pagina || 0, +r.paginas)}%"></div></div><small>${pct(+r.pagina || 0, +r.paginas)}% leído</small>` : ""}`},
+    ficha: r => `${r.autor ? `<small>${esc(r.autor)}</small>` : ""}${r.genero ? ` <span class="chip mini-c">${esc(r.genero)}</span>` : ""}${r.estrellas ? estrellas(r.estrellas) : ""}${r.estado === "Leyendo" && r.paginas ? `<div class="barra-p" style="margin-top:6px"><div style="width:${pct(+r.pagina || 0, +r.paginas)}%"></div></div><small>${pct(+r.pagina || 0, +r.paginas)}% leído</small>` : ""}`},
   citas: {uno: "cita médica", tit: "especialidad", campos: [
     F("especialidad", "Especialidad o motivo", "text", {req: 1}), F("doctor", "Doctor/a"), F("fecha", "Fecha", "date", {def: hoy}), F("hora", "Hora", "time"),
     F("lugar", "Lugar"), F("motivo", "Qué quiero preguntar", "area", {rows: 3}), F("resultado", "Resultado e indicaciones", "area", {rows: 3}), F("proxima", "Próxima cita", "date")],
@@ -1959,7 +1960,7 @@ const lomoCol = r => { const i = COL_LOMO.indexOf(r.color); if (i >= 0) return i
 function lomo(r) {
   const pg = +r.paginas || 280, h = Math.round(Math.max(160, Math.min(250, 150 + pg / 6))), w = Math.round(Math.max(30, Math.min(60, 24 + pg / 18)));
   return `<button class="lomo lc${lomoCol(r)} d${(r.titulo || "").length % 3}" style="--h:${h}px;--w:${w}px" data-act="reg-abrir" data-c="libros" data-id="${r.id}" title="${esc(r.titulo)}${r.autor ? " · " + esc(r.autor) : ""}">
-    <span class="lomo-t">${esc(r.titulo)}</span>${r.autor ? `<small>${esc(r.autor.split(" ").slice(-1)[0])}</small>` : ""}${r.estrellas ? `<i class="lomo-e">${"★".repeat(Math.floor(r.estrellas))}${r.estrellas % 1 ? "½" : ""}</i>` : ""}</button>`;
+    <span class="lomo-t">${esc(r.titulo)}</span>${r.estrellas ? `<i class="lomo-e">${"★".repeat(Math.floor(r.estrellas))}${r.estrellas % 1 ? "½" : ""}</i>` : ""}</button>`;
 }
 function portada(r) {
   const p = r.paginas ? pct(+r.pagina || 0, +r.paginas) : 0;

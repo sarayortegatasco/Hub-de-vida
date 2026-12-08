@@ -965,3 +965,4 @@ fieldset{border:0;padding:0}legend{font-weight:800;margin-bottom:2px}
 .estrellas .media-e{font-weight:inherit;background:linear-gradient(90deg,var(--vi) 50%,rgba(20,33,61,.18) 50%);-webkit-background-clip:text;background-clip:text;color:transparent}
 .est-num{font-size:.75rem;font-weight:700;margin-left:4px;letter-spacing:0;color:var(--ma)}
 .filtros form .btn{background:var(--ma);color:var(--cr);min-width:0;padding:6px 14px}
+.lomo-t{max-height:calc(var(--h) - 34px)}
