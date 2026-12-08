@@ -870,3 +870,21 @@ fieldset{border:0;padding:0}legend{font-weight:800;margin-bottom:2px}
 .dejar-n{display:flex;align-items:center;gap:12px}.dejar-n .num{font-family:Fredoka;font-size:3rem;color:var(--vi);line-height:1}
 .caida-f input{font-size:.9rem}
 .tips-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}.tip{border:2px solid var(--ma);border-radius:14px;padding:12px;background:var(--am2)}.tip p{font-size:.92rem;margin-top:4px}
+
+/* ===== v14 Mi cerebro ===== */
+.hero-cerebro{background:linear-gradient(135deg,#2b1f4d,var(--ma))}
+.captura{margin-top:12px;flex-wrap:wrap}.captura input,.captura select{background:rgba(255,254,247,.1);border:2px solid var(--am);color:var(--cr);border-radius:12px;padding:8px 10px}.captura select option{color:var(--ma)}.captura input::placeholder{color:#c9cfdc}
+.grafo{height:min(70vh,600px);border:2px solid var(--ma);border-radius:16px;background:radial-gradient(circle at 50% 50%,#fff 0,var(--cr) 60%,var(--ma2) 100%);margin-top:10px;overflow:hidden;touch-action:none}
+.grafo svg{width:100%;height:100%;cursor:grab;user-select:none}
+.grafo line.hilo{stroke:var(--vi);stroke-width:2.5;opacity:.75}.grafo line.tema-l{stroke:var(--ma);stroke-width:1;opacity:.25;stroke-dasharray:3 4}
+.grafo .nodo{cursor:pointer}.grafo .nodo circle{stroke-width:2}.grafo .nodo.sel circle{stroke:var(--vi);stroke-width:5}
+.grafo .nodo.tema circle{stroke-dasharray:4 3}
+.grafo text{text-anchor:middle;font-family:Nunito,sans-serif;pointer-events:none}.grafo .ic{font-size:11px}.grafo .lb{font-size:11px;font-weight:700;fill:var(--ma);paint-order:stroke;stroke:var(--cr);stroke-width:3px}
+.grafo .nodo.tema .lb{fill:var(--vi);font-size:12px}
+.grafo-ctrl{margin-top:8px}
+.pn-cab{border-left:6px solid var(--c);padding-left:10px;margin-bottom:8px}.pn-cab h2{font-size:1.3rem}.pn-txt{white-space:pre-wrap;margin:8px 0}.pn-img{width:100%;border-radius:12px;max-height:200px;object-fit:cover}
+.panel-n select{width:100%;margin-top:6px;border:2px dashed var(--ma);border-radius:10px;padding:6px;background:transparent}
+.notas-l{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-top:10px}
+.nota-c{text-align:left;border:2px solid var(--ma);border-top:6px solid var(--c);border-radius:14px;padding:10px;background:var(--cr);display:flex;flex-direction:column;gap:4px}.nota-c small{color:#5a6070}.nota-c span{font-size:.9rem}
+.buscar{width:100%;border:2px solid var(--ma);border-radius:12px;padding:8px 12px;background:var(--cr)}
+.nube{display:flex;flex-wrap:wrap;gap:10px;align-items:baseline}.tema-b{border:0;background:var(--ro2);border-radius:999px;padding:4px 14px;font-family:Fredoka;color:var(--vi)}.tema-b small{font-size:.7rem;color:var(--ma)}

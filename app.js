@@ -62,12 +62,12 @@ const ui = {mes: hoy().slice(0, 7), dia: hoy(), area: "Todas", fmes: hoy().slice
 const SECC = [
   ["inicio", "Inicio", "☀"], ["agenda", "Agenda", "📅"], ["habitos", "Hábitos", "✔"], ["diario", "Agradecimiento", "🙏"], ["revision", "Mi revisión", "📊"],
   ["redes", "Redes y marca", "📱"], ["colabs", "UGC y marcas", "🤝"], ["agencia", "Agencia", "🚀"], ["negocio", "Negocio", "💼"],
-  ["uni", "Universidad", "🏫"], ["vol", "Voluntariados", "🌍"], ["metas", "Metas 2027", "🎯"], ["libro", "Mi libro", "✍"], ["cursos", "Cursos", "🎓"], ["lecturas", "Lecturas", "📚"],
+  ["uni", "Universidad", "🏫"], ["vol", "Voluntariados", "🌍"], ["metas", "Metas 2027", "🎯"], ["libro", "Mi libro", "✍"], ["cursos", "Cursos", "🎓"], ["lecturas", "Lecturas", "📚"], ["ideas", "Mi cerebro", "🧠"],
   ["finanzas", "Finanzas", "💶"], ["salud", "Salud", "🩺"], ["ciclo", "Ciclo", "🌸"], ["casa", "Casa", "🏡"], ["viajes", "Viajes", "✈"], ["gym", "Gimnasio", "💪"],
   ["ajustes", "Ajustes", "⚙"]
 ];
 const GRUPOS = [["Mi día", ["inicio", "agenda", "habitos", "diario", "revision"]], ["Mi marca", ["redes", "colabs", "agencia", "negocio"]],
-  ["Crecer", ["uni", "vol", "metas", "libro", "cursos", "lecturas"]], ["Mi vida", ["finanzas", "salud", "ciclo", "gym", "casa", "viajes"]]];
+  ["Crecer", ["uni", "vol", "metas", "ideas", "libro", "cursos", "lecturas"]], ["Mi vida", ["finanzas", "salud", "ciclo", "gym", "casa", "viajes"]]];
 
 /* ---------- piezas comunes ---------- */
 const check = (act, id, on, extra = "") => `<input type="checkbox" class="check" data-act="${act}" data-id="${id}" ${extra} ${on ? "checked" : ""} aria-label="Hecho">`;
@@ -1173,7 +1173,7 @@ function vViajesAnt() {
 function inicioExtra() {
   const g = tieneGratitud(db.diario[hoy()]);
   const tarjetaG = `<section class="t s12 ${g ? "cr" : "ro"} g-inicio"><h2>${g ? "✓ Hoy ya agradeciste 💛" : "🙏 ¿Qué agradeces hoy?"} <button class="btn ${g ? "cl" : ""} mini" data-act="ir" data-id="diario">${g ? "Ver" : "Escribir"}</button></h2>${g ? `<p>${esc([db.diario[hoy()].g1, db.diario[hoy()].g2, db.diario[hoy()].g3].filter(Boolean).join(" · ") || "")}</p>` : `<p>${PREGUNTAS[new Date().getDate() % PREGUNTAS.length]}</p>`}<p class="sub">🔥 ${rachaGratitud()} días seguidos</p></section>`;
-  return revInicio() + tarjetaG + uniInicio() + volInicio() + viajesInicio() + gymInicio() + comidasInicio() + dejarInicio() + cicloInicio() + inicioExtra2();
+  return revInicio() + tarjetaG + uniInicio() + volInicio() + viajesInicio() + gymInicio() + comidasInicio() + dejarInicio() + cerebroInicio() + cicloInicio() + inicioExtra2();
 }
 function inicioExtra2() {
   const cont = col("contenido").filter(c => c.fecha >= hoy() && c.estado !== "Publicado").sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(0, 3);
@@ -3719,6 +3719,118 @@ Object.assign(FORM, {
   "hab-caida": (d, f) => { const h = porId(dejarL(), f.dataset.id); if (!h) return; (h.caidas ||= {})[hoy()] = d.nota.trim(); aviso("Gracias por ser honesta. Mañana empiezas de nuevo 💛"); }
 });
 VISTAS.habitos = vHabitos2;
+
+/* =========================================================
+   v14: MI CEREBRO (pensamientos y aprendizajes conectados con hilos)
+   ========================================================= */
+const TIPOS_N = {"Aprendizaje": ["💡", "#E0B800"], "Pensamiento": ["💭", "#FF8FB8"], "Algo que vi": ["👀", "#3B82C4"], "Idea": ["✨", "#7B1E3A"], "Pregunta": ["❓", "#9B6FB5"], "Cita": ["❝", "#5FAE73"]};
+const FUENTES_N = ["Clase", "Libro", "Video o pódcast", "Conversación", "Redes", "Curso", "Experiencia propia", "Evento", "Otro"];
+Object.assign(DEF, {notas: {uno: "nota", tit: "titulo", campos: [F("tipo", "Tipo", "sel", {o: Object.keys(TIPOS_N)}), F("titulo", "En una frase", "text", {req: 1, full: 1, ph: "Ej: Los hooks de 3 segundos retienen más"}),
+  F("texto", "Desarróllalo (qué aprendiste, qué pensaste, qué viste)", "area", {rows: 6}), F("temas", "Temas (separados por comas)", "text", {full: 1, ph: "marketing, IA, robótica"}),
+  F("fuente", "¿Dónde lo aprendiste o viste?", "sel", {o: FUENTES_N}), F("ref", "Referencia (libro, link, persona)", "text", {full: 1}), F("fecha", "Fecha", "date", {def: hoy}), F("foto", "Imagen", "img")]}});
+const temasDe = n => String(n.temas || "").split(",").map(t => t.trim().toLowerCase()).filter(Boolean);
+const hilos = () => db.hilos ||= [];
+const vecinos = id => hilos().filter(h => h.a === id || h.b === id).map(h => h.a === id ? h.b : h.a);
+function sugerencias(n) {
+  const pal = s => new Set(String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").split(/[^a-zñ0-9]+/).filter(w => w.length > 4));
+  const mias = pal(n.titulo + " " + n.texto), ts = temasDe(n), ya = new Set([n.id, ...vecinos(n.id)]);
+  return col("notas").filter(x => !ya.has(x.id)).map(x => { const otras = pal(x.titulo + " " + x.texto); let s = 0; otras.forEach(w => { if (mias.has(w)) s++; }); s += 3 * temasDe(x).filter(t => ts.includes(t)).length; return {x, s}; }).filter(o => o.s >= 2).sort((a, b) => b.s - a.s).slice(0, 4).map(o => o.x);
+}
+/* --- grafo --- */
+let grafo = null;
+function datosGrafo() {
+  const f = ui.cerFiltro || "", ns = col("notas").filter(n => !f || n.tipo === f || temasDe(n).includes(f)), conTemas = ui.cerTemas !== false;
+  const nodos = ns.map(n => ({id: n.id, n, r: 9 + Math.min(10, 2 * (vecinos(n.id).length + temasDe(n).length)), c: (TIPOS_N[n.tipo] || TIPOS_N.Pensamiento)[1], txt: n.titulo}));
+  const ids = new Set(nodos.map(x => x.id)), aristas = hilos().filter(h => ids.has(h.a) && ids.has(h.b)).map(h => ({a: h.a, b: h.b, hilo: 1}));
+  if (conTemas) { const cuenta = {}; ns.forEach(n => temasDe(n).forEach(t => cuenta[t] = (cuenta[t] || 0) + 1));
+    Object.entries(cuenta).forEach(([t, k]) => { nodos.push({id: "t:" + t, tema: t, r: 7 + Math.min(14, k * 2), c: PAL.ma, txt: "#" + t}); ns.filter(n => temasDe(n).includes(t)).forEach(n => aristas.push({a: n.id, b: "t:" + t})); }); }
+  return {nodos, aristas};
+}
+function montarGrafo() {
+  const el = document.getElementById("grafo"); if (!el) { grafo = null; return; }
+  const {nodos, aristas} = datosGrafo(), W = el.clientWidth || 800, H = el.clientHeight || 560, prev = grafo?.pos || {};
+  const idx = {}; nodos.forEach((n, i) => { idx[n.id] = i; const p = prev[n.id]; n.x = p ? p.x : W / 2 + (Math.random() - .5) * W * .6; n.y = p ? p.y : H / 2 + (Math.random() - .5) * H * .6; n.vx = 0; n.vy = 0; });
+  const A = aristas.map(e => [idx[e.a], idx[e.b], e.hilo]).filter(e => e[0] != null && e[1] != null);
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet"><g class="gz"><g class="ga">${A.map(([a, b, h]) => `<line class="${h ? "hilo" : "tema-l"}"/>`).join("")}</g><g class="gn">${nodos.map(n => `<g class="nodo ${n.tema ? "tema" : ""} ${ui.cerSel === n.id ? "sel" : ""}" data-i="${idx[n.id]}"><circle r="${n.r}" fill="${n.tema ? PAL.cr : n.c}" stroke="${n.tema ? PAL.ma : PAL.ma}"/>${n.tema ? "" : `<text class="ic" dy="4">${(TIPOS_N[n.n.tipo] || TIPOS_N.Pensamiento)[0]}</text>`}<text class="lb" dy="${n.r + 13}">${esc(n.txt.length > 26 ? n.txt.slice(0, 25) + "…" : n.txt)}</text></g>`).join("")}</g></g></svg>`;
+  const svg = el.querySelector("svg"), gz = svg.querySelector(".gz"), lines = [...svg.querySelectorAll(".ga line")], gs = [...svg.querySelectorAll(".nodo")];
+  const vista = grafo?.vista || {x: 0, y: 0, k: 1}; let calor = prev && Object.keys(prev).length ? .4 : 1, arr = null, raf = 0;
+  const aplicarVista = () => gz.setAttribute("transform", `translate(${vista.x} ${vista.y}) scale(${vista.k})`);
+  const dibujar = () => { A.forEach(([a, b], i) => { const l = lines[i]; l.setAttribute("x1", nodos[a].x); l.setAttribute("y1", nodos[a].y); l.setAttribute("x2", nodos[b].x); l.setAttribute("y2", nodos[b].y); });
+    gs.forEach((g, i) => g.setAttribute("transform", `translate(${nodos[i].x} ${nodos[i].y})`)); };
+  const paso = () => {
+    const N = nodos.length;
+    for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) { const a = nodos[i], b = nodos[j]; let dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy || 1; const d = Math.sqrt(d2), f = 2200 / d2; dx /= d; dy /= d; a.vx -= dx * f; a.vy -= dy * f; b.vx += dx * f; b.vy += dy * f; }
+    A.forEach(([i, j, h]) => { const a = nodos[i], b = nodos[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy) || 1, L = h ? 90 : 70, f = (d - L) * .04; a.vx += dx / d * f; a.vy += dy / d * f; b.vx -= dx / d * f; b.vy -= dy / d * f; });
+    nodos.forEach(n => { n.vx += (W / 2 - n.x) * .004; n.vy += (H / 2 - n.y) * .004; if (n === arr?.n) return; n.vx *= .82; n.vy *= .82; n.x += Math.max(-20, Math.min(20, n.vx * calor)); n.y += Math.max(-20, Math.min(20, n.vy * calor)); });
+    calor *= .985;
+  };
+  const anim = () => { for (let k = 0; k < 2; k++) paso(); dibujar(); if (calor > .02 || arr) raf = requestAnimationFrame(anim); else { raf = 0; guardarPos(); } };
+  const guardarPos = () => { grafo.pos = Object.fromEntries(nodos.map(n => [n.id, {x: n.x, y: n.y}])); };
+  const despertar = () => { calor = Math.max(calor, .5); if (!raf) raf = requestAnimationFrame(anim); };
+  const aSvg = e => { const r = svg.getBoundingClientRect(), s = Math.min(r.width / W, r.height / H), ox = (r.width - W * s) / 2, oy = (r.height - H * s) / 2; return {x: ((e.clientX - r.left - ox) / s - vista.x) / vista.k, y: ((e.clientY - r.top - oy) / s - vista.y) / vista.k, s}; };
+  let pan = null, movio = false;
+  svg.addEventListener("pointerdown", e => { movio = false; const g = e.target.closest(".nodo"); svg.setPointerCapture(e.pointerId);
+    if (g) { const n = nodos[+g.dataset.i], p = aSvg(e); arr = {n, dx: n.x - p.x, dy: n.y - p.y}; despertar(); } else pan = {x: e.clientX, y: e.clientY, vx: vista.x, vy: vista.y, s: aSvg(e).s}; });
+  svg.addEventListener("pointermove", e => { if (arr) { const p = aSvg(e); arr.n.x = p.x + arr.dx; arr.n.y = p.y + arr.dy; arr.n.vx = arr.n.vy = 0; movio = true; }
+    else if (pan) { vista.x = pan.vx + (e.clientX - pan.x) / pan.s; vista.y = pan.vy + (e.clientY - pan.y) / pan.s; movio = true; aplicarVista(); } });
+  svg.addEventListener("pointerup", e => { const g = e.target.closest(".nodo"); if (arr && !movio && g) { const n = nodos[+g.dataset.i]; ui.cerSel = n.id; guardarPos(); pintar(); } arr = null; pan = null; });
+  svg.addEventListener("wheel", e => { e.preventDefault(); const p = aSvg(e), k2 = Math.max(.3, Math.min(3, vista.k * (e.deltaY < 0 ? 1.12 : .89))); vista.x -= p.x * (k2 - vista.k); vista.y -= p.y * (k2 - vista.k); vista.k = k2; aplicarVista(); }, {passive: false});
+  grafo = {pos: prev, vista, zoom: f => { vista.k = Math.max(.3, Math.min(3, vista.k * f)); vista.x = W / 2 * (1 - vista.k); vista.y = H / 2 * (1 - vista.k); aplicarVista(); }, centrar: () => { vista.x = 0; vista.y = 0; vista.k = 1; aplicarVista(); }};
+  aplicarVista(); dibujar(); raf = requestAnimationFrame(anim);
+}
+/* --- vista --- */
+const PREG_CER = ["¿Qué aprendiste hoy que no sabías ayer?", "¿Qué viste hoy que te hizo pensar?", "¿Qué idea no te deja de dar vueltas?", "¿Qué conecta lo que viste en clase con tu marca o tus proyectos?", "¿Qué frase te marcó esta semana?", "¿Qué pregunta te gustaría responder este mes?", "¿Qué aprendiste de un error reciente?"];
+function vCerebro() {
+  const S = ["Mapa", "Notas", "Temas"], s = subDe("ideas", S), ns = col("notas"), sel = porId(ns, ui.cerSel), temaSel = ui.cerSel?.startsWith("t:") ? ui.cerSel.slice(2) : null;
+  const total = ns.length, mes = ns.filter(n => (n.fecha || n.creado || "").startsWith(hoy().slice(0, 7))).length, todosT = [...new Set(ns.flatMap(temasDe))];
+  const preg = PREG_CER[Math.floor(fecha(hoy()).getTime() / 864e5) % PREG_CER.length];
+  const hero = `<section class="hero hero-cerebro"><div><h2>Mi cerebro 🧠</h2><p>${preg}</p>
+      <form class="f captura" data-form="cer-rapida"><select name="tipo">${Object.entries(TIPOS_N).map(([k, [i]]) => `<option value="${k}">${i} ${k}</option>`).join("")}</select><input name="titulo" placeholder="Escríbelo en una frase…" required><input name="temas" placeholder="temas, separados, por comas"><button class="btn am">Guardar</button></form></div>
+    <div class="stats"><div class="stat"><span class="num">${total}</span><small>notas</small></div><div class="stat"><span class="num">${hilos().length}</span><small>hilos</small></div><div class="stat"><span class="num">${todosT.length}</span><small>temas</small></div><div class="stat"><span class="num">${mes}</span><small>este mes</small></div></div></section>`;
+  let c = "";
+  const panel = sel ? panelNota(sel) : temaSel ? panelTema(temaSel) : `<p class="vacio">Toca una nota del mapa para verla y conectarla con otras. Arrastra para moverlas; usa la rueda o los botones para acercar.</p>`;
+  if (s === "Mapa") c = `<section class="t s8 grafo-t"><div class="chips">${["", ...Object.keys(TIPOS_N)].map(k => `<button class="chip ${(ui.cerFiltro || "") === k ? "vi" : ""}" data-act="cer-filtro" data-id="${k}">${k ? TIPOS_N[k][0] + " " + k : "Todo"}</button>`).join("")}<button class="chip ${ui.cerTemas !== false ? "am" : ""}" data-act="cer-temas"># Temas</button></div>
+      <div id="grafo" class="grafo">${ns.length ? "" : `<p class="vacio" style="padding:30px">Tu mapa aparecerá aquí cuando guardes tus primeras notas.</p>`}</div>
+      <div class="fila-btn grafo-ctrl"><button class="btn cl mini" data-act="cer-zoom" data-id="1.25">＋</button><button class="btn cl mini" data-act="cer-zoom" data-id="0.8">－</button><button class="btn cl mini" data-act="cer-zoom" data-id="0">Centrar</button></div></section>
+    <section class="t s4 panel-n">${panel}</section>`;
+  else if (s === "Notas") { const q = (ui.cerQ || "").toLowerCase(), l = [...ns].filter(n => !q || (n.titulo + " " + n.texto + " " + n.temas).toLowerCase().includes(q)).sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""));
+    c = `<section class="t s8"><h2>Todas mis notas ${btnNuevo("notas", "+ Nota larga", "mini")}</h2><input class="buscar" data-cer-q placeholder="Buscar en mis notas…" value="${esc(ui.cerQ || "")}">
+      <div class="notas-l">${l.map(n => `<button class="nota-c" data-act="cer-sel" data-id="${n.id}" style="--c:${(TIPOS_N[n.tipo] || TIPOS_N.Pensamiento)[1]}"><small>${(TIPOS_N[n.tipo] || TIPOS_N.Pensamiento)[0]} ${esc(n.tipo || "")} · ${n.fecha ? fCorta(n.fecha) : ""} · 🧵 ${vecinos(n.id).length}</small><b>${esc(n.titulo)}</b>${n.texto ? `<span>${esc(n.texto.slice(0, 120))}</span>` : ""}<span class="chips">${temasDe(n).map(t => `<span class="chip mini-c">#${esc(t)}</span>`).join("")}</span></button>`).join("") || `<p class="vacio">Sin notas todavía</p>`}</div></section>
+    <section class="t s4 panel-n">${panel}</section>`; }
+  else { const cuenta = {}; ns.forEach(n => temasDe(n).forEach(t => cuenta[t] = (cuenta[t] || 0) + 1));
+    c = `<section class="t s12"><h2>Mis temas</h2><div class="nube">${Object.entries(cuenta).sort((a, b) => b[1] - a[1]).map(([t, k]) => `<button class="tema-b" style="font-size:${Math.min(2.2, .9 + k * .15)}rem" data-act="cer-sel" data-id="t:${esc(t)}">#${esc(t)} <small>${k}</small></button>`).join("") || `<p class="vacio">Añade temas a tus notas para ver qué te interesa más.</p>`}</div></section>
+      ${temaSel ? `<section class="t s12 panel-n">${panelTema(temaSel)}</section>` : ""}`; }
+  return hero + subtabs("ideas", S) + c;
+}
+function panelNota(n) {
+  const [ic, col_] = TIPOS_N[n.tipo] || TIPOS_N.Pensamiento, vs = vecinos(n.id).map(id => porId(col("notas"), id)).filter(Boolean), sug = sugerencias(n);
+  return `<div class="pn-cab" style="--c:${col_}"><small>${ic} ${esc(n.tipo || "")}${n.fecha ? " · " + fLarga(n.fecha) : ""}</small><h2>${esc(n.titulo)}</h2></div>
+    ${n.foto ? `<img class="pn-img" src="${n.foto}" alt="">` : ""}${n.texto ? `<p class="pn-txt">${esc(n.texto)}</p>` : ""}
+    <div class="chips">${temasDe(n).map(t => `<button class="chip" data-act="cer-sel" data-id="t:${esc(t)}">#${esc(t)}</button>`).join("")}${n.fuente ? chip(n.fuente, "am") : ""}</div>${n.ref ? `<p class="sub">📎 ${/^https?:/.test(n.ref) ? `<a href="${esc(n.ref)}" target="_blank" rel="noopener">${esc(n.ref)}</a>` : esc(n.ref)}</p>` : ""}
+    <h3>🧵 Hilos (${vs.length})</h3><ul class="lista">${vs.map(v => `<li><button class="txt enlace-n" data-act="cer-sel" data-id="${v.id}">${(TIPOS_N[v.tipo] || TIPOS_N.Pensamiento)[0]} ${esc(v.titulo)}</button><button class="x" data-act="cer-desconectar" data-id="${v.id}" aria-label="Cortar hilo">✂</button></li>`).join("") || `<li class="vacio">Aún no está conectada</li>`}</ul>
+    ${col("notas").length > 1 ? `<select data-cer-conectar="${n.id}"><option value="">+ Conectar con…</option>${col("notas").filter(x => x.id !== n.id && !vs.includes(x)).map(x => `<option value="${x.id}">${esc(x.titulo.slice(0, 60))}</option>`).join("")}</select>` : ""}
+    ${sug.length ? `<h3>¿Se relaciona con…?</h3><ul class="lista">${sug.map(x => `<li><span class="txt">${esc(x.titulo)}</span><button class="btn mini" data-act="cer-conectar" data-id="${x.id}">🧵 Unir</button></li>`).join("")}</ul>` : ""}
+    <div class="fila-btn" style="margin-top:10px"><button class="btn am mini" data-act="reg-abrir" data-c="notas" data-id="${n.id}">✎ Editar o ampliar</button><button class="btn cl mini" data-act="cer-cerrar">Cerrar</button></div>`;
+}
+function panelTema(t) { const ns = col("notas").filter(n => temasDe(n).includes(t));
+  return `<div class="pn-cab" style="--c:${PAL.ma}"><small>Tema</small><h2>#${esc(t)}</h2></div><p class="sub">${ns.length} nota${ns.length === 1 ? "" : "s"} sobre este tema</p><ul class="lista">${ns.map(n => `<li><button class="txt enlace-n" data-act="cer-sel" data-id="${n.id}">${(TIPOS_N[n.tipo] || TIPOS_N.Pensamiento)[0]} ${esc(n.titulo)}</button></li>`).join("")}</ul><button class="btn cl mini" data-act="cer-cerrar">Cerrar</button>`; }
+function cerebroInicio() { const ult = [...col("notas")].sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""))[0];
+  return `<section class="t s12 cer-ini"><h2>🧠 ${PREG_CER[Math.floor(fecha(hoy()).getTime() / 864e5) % PREG_CER.length]} <button class="btn mini" data-act="ir" data-id="ideas">Anotar</button></h2>${ult ? `<p class="sub">Tu última nota: «${esc(ult.titulo)}»</p>` : ""}</section>`; }
+const unir = (a, b) => { if (!a || !b || a === b || hilos().some(h => (h.a === a && h.b === b) || (h.a === b && h.b === a))) return false; hilos().push({id: uid(), a, b}); return true; };
+Object.assign(ACT, {
+  "cer-sel": el => { ui.cerSel = el.dataset.id; if (innerWidth < 900) setTimeout(() => document.querySelector(".panel-n")?.scrollIntoView({behavior: "smooth"}), 60); },
+  "cer-cerrar": () => { ui.cerSel = null; },
+  "cer-filtro": el => { ui.cerFiltro = el.dataset.id; },
+  "cer-temas": () => { ui.cerTemas = ui.cerTemas === false; },
+  "cer-zoom": el => { const f = +el.dataset.id; if (grafo) f ? grafo.zoom(f) : grafo.centrar(); return false; },
+  "cer-conectar": el => { if (unir(ui.cerSel, el.dataset.id)) aviso("Hilo creado 🧵"); },
+  "cer-desconectar": el => { const a = ui.cerSel, b = el.dataset.id; db.hilos = hilos().filter(h => !((h.a === a && h.b === b) || (h.a === b && h.b === a))); }
+});
+FORM["cer-rapida"] = d => { const n = {id: uid(), creado: hoy(), tipo: d.tipo, titulo: d.titulo.trim(), texto: "", temas: d.temas.trim(), fuente: "", ref: "", fecha: hoy()}; col("notas").push(n); ui.cerSel = n.id; aviso(`${TIPOS_N[d.tipo][0]} Guardado`); };
+document.addEventListener("change", e => { const t = e.target; if (t.dataset.cerConectar && t.value) { if (unir(t.dataset.cerConectar, t.value)) { guardar(); pintar(); aviso("Hilo creado 🧵"); } } });
+document.addEventListener("input", e => { const t = e.target; if (t.matches?.("[data-cer-q]")) { ui.cerQ = t.value; clearTimeout(t._t); t._t = setTimeout(() => { pintar(); const i = document.querySelector("[data-cer-q]"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 300); } });
+MONTAR.ideas = () => montarGrafo();
+VISTAS.ideas = vCerebro;
 
 { const h = decodeURIComponent(location.hash.slice(1)), g = localStorage.getItem("hub:vista"); actual = h in VISTAS ? h : g in VISTAS ? g : "inicio"; }
 pintar();
