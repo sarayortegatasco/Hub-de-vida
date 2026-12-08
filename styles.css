@@ -703,3 +703,17 @@ body.en-pantalla{overflow:hidden}
 .vol-org.pausa{opacity:.7}
 .vol-org.pausa .vo-cab{background:repeating-linear-gradient(45deg,var(--mc) 0 12px,color-mix(in srgb,var(--mc) 80%,#fff) 12px 24px)}
 .vo-cab .chip{font-size:.7rem;vertical-align:middle;margin-left:4px}
+.lanzador-esc{background:linear-gradient(135deg,#fffdf3,var(--ro2))}
+.temas-esc{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 16px}
+.tema-op{display:flex;flex-direction:column;align-items:center;gap:4px;width:110px;padding:14px 8px;border:2px solid var(--ma);border-radius:16px;font-weight:800;cursor:pointer}
+.tema-op span{font-size:1.6rem}
+.tema-op.t-papel{background:#fff;color:var(--ma)}.tema-op.t-rosa{background:var(--ro2);color:var(--ma)}.tema-op.t-noche{background:#16213a;color:#ECE7DA}
+.tema-op.on{box-shadow:4px 4px 0 var(--vi);outline:3px solid var(--ro);outline-offset:2px}
+.caps-esc{display:flex;flex-direction:column;gap:8px}
+.cap-esc{display:flex;align-items:center;gap:8px;background:#fff;border:2px solid var(--ma);border-radius:14px;padding:10px 12px}
+.cap-esc.on{border-color:var(--vi);box-shadow:3px 3px 0 var(--vi)}
+.cap-esc>div{flex:1;display:flex;flex-direction:column}
+.cap-esc small{opacity:.7}
+.temas-seg button{padding:6px 10px}
+.tema-noche .seg{border-color:#ECE7DA}
+@media (max-width:560px){.tema-lbl{display:none}.tema-op{width:calc(33% - 8px)}}

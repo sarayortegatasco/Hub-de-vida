@@ -1079,13 +1079,14 @@ function vLibro() {
   if (s === "Escribir") {
     if (!caps.length) return subtabs("libro", S) + `<section class="t s12 am"><h2>Empieza tu primer capítulo</h2><p>Crea un capítulo y aquí tendrás tu espacio de escritura, con contador de palabras y guardado automático.</p>${btnNuevo("capitulos", "+ Crear capítulo")}</section>`;
     const c = porId(caps, ui.cap) || caps[0]; ui.cap = c.id;
-    return subtabs("libro", S) + `<section class="t s12 atelier">
-      <div class="atelier-cab"><select data-act="cap-sel" aria-label="Capítulo">${caps.map(x => `<option value="${x.id}" ${x.id === c.id ? "selected" : ""}>${x.orden ? x.orden + ". " : ""}${esc(x.titulo)}</option>`).join("")}</select>
-        <span class="chip am cont-pal">${num(palabras(c.texto))} palabras</span><span class="chip">Hoy: <b class="pal-hoy">${num(L.sesiones[hoy()] || 0)}</b></span>
-        <button class="btn mini" data-act="pantalla" data-modo="escribir">⤢ Pantalla completa</button><button class="btn cl mini" data-act="sin-abrir">🔎 Sinónimos</button><button class="btn cl mini" data-act="pantalla" data-modo="leer">📖 Leer como libro</button><button class="btn cl mini" data-act="reg-abrir" data-c="capitulos" data-id="${c.id}">Ficha</button></div>
-      ${c.resumen ? `<p class="sub" style="margin:8px 0">${esc(c.resumen)}</p>` : ""}
-      <textarea class="hoja-escritura" data-libro="${c.id}" placeholder="Érase una vez…">${esc(c.texto || "")}</textarea>
-      <p class="sub">Se guarda solo mientras escribes.</p></section>`;
+    const tema = hojaPref().tema || "papel";
+    return subtabs("libro", S) + `<section class="t s12 lanzador-esc"><h2>✍ Mi hoja de escritura</h2>
+      <p>Tu capítulo se abre en <b>pantalla completa</b>, sin recuadros. Elige cómo quieres verla:</p>
+      <div class="temas-esc">${TEMAS_HOJA.map(([t, ic, n]) => `<button class="tema-op t-${t} ${t === tema ? "on" : ""}" data-act="hoja-tema" data-id="${t}"><span>${ic}</span>${n}</button>`).join("")}</div>
+      <div class="caps-esc">${caps.map((x, j) => `<div class="cap-esc ${x.id === c.id ? "on" : ""}"><div><b>${x.orden || j + 1}. ${esc(x.titulo)}</b><small>${num(palabras(x.texto))} palabras · ${esc(x.estado || "Idea")}</small></div>
+        <button class="btn mini" data-act="pantalla" data-modo="escribir" data-id="${x.id}">✍ Escribir</button><button class="btn cl mini" data-act="pantalla" data-modo="leer" data-id="${x.id}">📖 Leer</button></div>`).join("")}</div>
+      <div class="fila-btn" style="margin-top:12px"><button class="btn am" data-act="pantalla" data-modo="escribir">⤢ Abrir pantalla completa</button>${btnNuevo("capitulos", "+ Capítulo", "cl")}</div>
+      <p class="sub">Hoy llevas <b class="pal-hoy">${num(L.sesiones[hoy()] || 0)}</b> palabras.</p></section>`;
   }
   if (s === "Capítulos") return subtabs("libro", S) + `<div class="s12x">${tablero("capitulos", caps)}</div>`;
   if (s === "Personajes") return subtabs("libro", S) + vPersonajes();
@@ -1894,7 +1895,7 @@ function vMundo() {
 let pantalla = null;
 const HOJA_K = "hub:hoja";
 const hojaPref = () => { try { return JSON.parse(localStorage.getItem(HOJA_K) || "{}"); } catch { return {}; } };
-const TEMAS_HOJA = [["papel", "☀️"], ["rosa", "🌸"], ["noche", "🌙"]];
+const TEMAS_HOJA = [["papel", "☀️", "Claro"], ["rosa", "🌸", "Rosa"], ["noche", "🌙", "Oscuro"]];
 const capsOrden = () => [...col("capitulos")].sort((a, b) => (+a.orden || 99) - (+b.orden || 99));
 function parrafos(t) { const ps = String(t || "").split(/\n+/).map(x => x.trim()).filter(Boolean); return ps.length ? ps.map(p => `<p>${esc(p)}</p>`).join("") : `<p class="vacio">Este capítulo todavía está en blanco.</p>`; }
 function pantallaHTML() {
@@ -1908,7 +1909,7 @@ function pantallaHTML() {
       <div class="seg"><button class="${p.modo === "escribir" ? "on" : ""}" data-act="pantalla" data-modo="escribir">✍ Escribir</button><button class="${p.modo === "leer" ? "on" : ""}" data-act="pantalla" data-modo="leer">📖 Leer</button></div>
       <span class="chip am cont-pal">${num(palabras(c.texto))} palabras</span><span class="chip">Hoy: <b class="pal-hoy">${num(ses[hoy()] || 0)}</b></span>
       <button class="btn cl mini" data-act="sin-abrir">🔎 Sinónimos</button><span class="sp"></span><button class="btn cl mini" data-act="hoja-tam" data-id="-2" aria-label="Letra más pequeña">A−</button><button class="btn cl mini" data-act="hoja-tam" data-id="2" aria-label="Letra más grande">A+</button>
-      ${TEMAS_HOJA.map(([t, ic]) => `<button class="btn mini ${t === tema ? "am" : "cl"}" data-act="hoja-tema" data-id="${t}" aria-label="Tema ${t}">${ic}</button>`).join("")}</div>`;
+      <span class="seg temas-seg">${TEMAS_HOJA.map(([t, ic, n]) => `<button class="${t === tema ? "on" : ""}" data-act="hoja-tema" data-id="${t}" aria-label="Modo ${n}">${ic}<span class="tema-lbl"> ${n}</span></button>`).join("")}</span></div>`;
     const cab = `<header class="pt-cap"><small>Capítulo ${c.orden || i + 1}</small><h1>${esc(c.titulo)}</h1>${c.pov ? `<p class="sub">Narra: ${esc(c.pov)}</p>` : ""}</header>`;
     const cuerpo = p.modo === "escribir" ? `<textarea class="pt-texto" data-libro="${c.id}" placeholder="Érase una vez…">${esc(c.texto || "")}</textarea><p class="sub pt-pie">Se guarda solo mientras escribes.</p>`
       : `<div class="pt-lectura">${parrafos(c.texto)}</div><nav class="pt-nav">${caps[i - 1] ? `<button class="btn cl" data-act="cap-ir" data-id="${caps[i - 1].id}">‹ ${esc(caps[i - 1].titulo)}</button>` : "<span></span>"}${caps[i + 1] ? `<button class="btn" data-act="cap-ir" data-id="${caps[i + 1].id}">${esc(caps[i + 1].titulo)} ›</button>` : "<span>Fin por ahora ✨</span>"}</nav>`;
@@ -1988,7 +1989,7 @@ Object.assign(ACT, {
   "pt-editar": () => { const {c, id} = pantalla; pantalla = null; regAbierto = {c, id}; },
   "cap-ir": el => { ui.cap = el.dataset.id; pantalla.forzar = true; pintarPantalla(); document.querySelector("#pantalla .pantalla").scrollTop = 0; return false; },
   "hoja-tam": el => { const p = hojaPref(); p.tam = Math.max(14, Math.min(30, (p.tam || 20) + +el.dataset.id)); localStorage.setItem(HOJA_K, JSON.stringify(p)); pantalla.forzar = true; pintarPantalla(); return false; },
-  "hoja-tema": el => { const p = hojaPref(); p.tema = el.dataset.id; localStorage.setItem(HOJA_K, JSON.stringify(p)); pantalla.forzar = true; pintarPantalla(); return false; },
+  "hoja-tema": el => { const p = hojaPref(); p.tema = el.dataset.id; localStorage.setItem(HOJA_K, JSON.stringify(p)); if (!pantalla) return; pantalla.forzar = true; pintarPantalla(); return false; },
   "img-quitar": el => { const caja = el.closest(".campo-img"); caja.querySelector("input[type=hidden]").value = ""; caja.querySelector(".img-prev").innerHTML = `<span class="img-vacia">🖼️</span>`; el.remove(); return false; },
   "mundo-f": el => { ui.filtro.mundo = el.dataset.id; },
   "libro-empezar": el => { const r = porId(col("libros"), el.dataset.id); if (r) { r.estado = "Leyendo"; r.inicio ||= hoy(); aviso("¡A leer! 📖"); } }
@@ -2534,6 +2535,7 @@ MONTAR.vol = () => {
     options: {maintainAspectRatio: false, scales: {x: {stacked: true}, y: {stacked: true, beginAtZero: true, ticks: {callback: v => v + " h"}}}}});
 };
 Object.assign(VISTAS, {vol: vVol});
+{ const subOrig = ACT.sub; ACT.sub = el => { const r = subOrig(el); if (el.dataset.s === "libro" && el.dataset.id === "Escribir" && col("capitulos").length) setTimeout(() => ACT.pantalla({dataset: {modo: "escribir"}}), 0); return r; }; }
 try { if (volSemilla2()) guardar(); } catch (err) { console.warn(err); }
 
 { const h = decodeURIComponent(location.hash.slice(1)), g = localStorage.getItem("hub:vista"); actual = h in VISTAS ? h : g in VISTAS ? g : "inicio"; }
