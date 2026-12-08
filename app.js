@@ -3170,7 +3170,7 @@ function rutinaClave(R) {
   const sust = es.map(e => puedo(e, G) ? e : EJ.find(x => x !== e && puedo(x, G) && x.z[0] === e.z[0] && !R.ej.includes(x.id)) || null).filter(Boolean);
   return {...armar({id: R.id, nombre: R.n, foco: R.foco, cal: R.suave ? [] : [EJ_ID["cadera-circ"], EJ_ID.circulos, EJ_ID.jacks], princ: sust, vc: R.suave ? [] : [EJ_ID.nino, EJ_ID.isquio], min: R.min, w: R.suave ? 45 : base.w, r: R.suave ? 5 : base.r}), falta};
 }
-const listaEj = (titulo, es, extra = "") => es.length ? `<h3>${titulo}${extra}</h3><ol class="ej-lista">${es.map(e => `<li><button class="enlace-n" data-act="gym-ej" data-id="${e.id}"><b>${esc(e.n)}</b>${e.uni ? ` <span class="sub">(cada lado)</span>` : ""}</button><span class="chips">${e.z.slice(0, 2).map(z => `<span class="chip mini-c">${ZONAS[z].split(" ")[0]}</span>`).join("")}</span></li>`).join("")}</ol>` : "";
+const listaEj = (titulo, es, extra = "") => es.length ? `<h3>${titulo}${extra}</h3><ol class="ej-lista">${es.map(e => `<li><button class="enlace-n ej-fila" data-act="gym-ej" data-id="${e.id}">${svgEj(e.id)}<span><b>${esc(e.n)}</b>${e.uni ? ` <span class="sub">(cada lado)</span>` : ""}<small class="sub ver-v">▶ ver cómo se hace</small></span></button><span class="chips">${e.z.slice(0, 2).map(z => `<span class="chip mini-c">${ZONAS[z].split(" ")[0]}</span>`).join("")}</span></li>`).join("")}</ol>` : "";
 function tarjetaRutina(R, {principal = false} = {}) {
   return `<div class="rutina ${principal ? "principal" : ""}">
     ${R.fz ? `<p class="aviso-ciclo">${R.fz[0]} ${R.fz[1]}</p>` : ""}
@@ -3212,7 +3212,7 @@ function vGym() {
     const z = ui.gymZona || "Todas", es = EJ.filter(e => z === "Todas" || e.z.includes(z));
     c = `<section class="t s12"><h2>Biblioteca de ejercicios <span class="sub">(${EJ.length})</span></h2>
       <div class="chips" style="margin-bottom:10px">${["Todas", ...Object.keys(ZONAS)].map(k => `<button class="chip ${k === z ? "vi" : ""}" data-act="gym-zona" data-id="${k}">${k === "Todas" ? "Todas" : ZONAS[k]}</button>`).join("")}</div>
-      <div class="ej-grid">${es.map(e => `<div class="ej-card ${puedo(e, G) ? "" : "no"}"><b>${esc(e.n)}</b><span class="chips">${e.z.map(x => `<span class="chip mini-c">${ZONAS[x]}</span>`).join("")}${chip(["", "Fácil", "Media", "Difícil"][e.niv], e.niv === 3 ? "vi" : e.niv === 2 ? "ro" : "am")}${e.eq ? chip(EQUIPO[e.eq]) : ""}</span><p>${esc(e.como)}</p>
+      <div class="ej-grid">${es.map(e => `<div class="ej-card ${puedo(e, G) ? "" : "no"}">${svgEj(e.id)}<b>${esc(e.n)}</b><span class="chips">${e.z.map(x => `<span class="chip mini-c">${ZONAS[x]}</span>`).join("")}${chip(["", "Fácil", "Media", "Difícil"][e.niv], e.niv === 3 ? "vi" : e.niv === 2 ? "ro" : "am")}${e.eq ? chip(EQUIPO[e.eq]) : ""}</span><p>${esc(e.como)}</p>
         <a class="enlace" href="https://www.youtube.com/results?search_query=${encodeURIComponent("cómo hacer " + e.n + " ejercicio")}" target="_blank" rel="noopener">Ver un video de ejemplo ↗</a></div>`).join("")}</div></section>`;
   } else {
     c = `<section class="t s12"><h2>Configura tus rutinas</h2><form class="f fg" data-form="gym-conf">
@@ -3256,7 +3256,7 @@ function gymFin() {
     <div class="fila-btn" style="justify-content:center">${DEF.entrenos.campos.find(k => k.n === "sensacion").o.map(x => `<button class="btn cl" data-act="gym-sens" data-id="${x}">${x}</button>`).join("")}</div></div></div>`;
   const pas = R.r.pasos, x = pas[R.i], e = x.e && EJ_ID[x.e], sig = pas.slice(R.i + 1).find(q => q.e), sigE = sig && EJ_ID[sig.e];
   return `<div class="pantalla tema-noche pt-gym ${x.descanso ? "descanso" : ""}"><div class="pt-barra">${cerrar}<span class="sp"></span><span class="chip">${esc(x.bloque)}</span><span class="chip">${R.i + 1}/${pas.length}</span></div>
-    <div class="gym-cuerpo"><small>${x.descanso ? "Descansa y respira" : "Ahora"}</small><h1>${x.descanso ? "Descanso" : esc(e.n)}</h1>${e?.uni ? `<p class="sub">Cambia de lado a la mitad</p>` : ""}
+    <div class="gym-cuerpo"><small>${x.descanso ? "Descansa y respira" : "Ahora"}</small><h1>${x.descanso ? "Descanso" : esc(e.n)}</h1>${e?.uni ? `<p class="sub">Cambia de lado a la mitad</p>` : ""}${e ? svgEj(e.id, true) : sigE ? `<p class="sub">Prepárate para:</p>${svgEj(sigE.id)}` : ""}
       <div class="gym-reloj"><span id="gym-t">${Math.ceil(R.resta)}</span><small>seg</small></div><div class="barra-p gym-b"><div id="gym-barra" style="width:${100 - 100 * R.resta / x.seg}%"></div></div>
       ${e ? `<p class="gym-como">${esc(e.como)}</p>` : ""}${sigE ? `<p class="gym-sig">Después: <b>${esc(sigE.n)}</b></p>` : ""}
       <div class="fila-btn gym-ctrl"><button class="btn cl" data-act="gym-ant">⏮</button><button class="btn am grande" data-act="gym-pausa">${R.pausa ? "▶ Seguir" : "⏸ Pausa"}</button><button class="btn cl" data-act="gym-sig">⏭</button></div></div></div>`; }; }
@@ -3831,6 +3831,153 @@ document.addEventListener("change", e => { const t = e.target; if (t.dataset.cer
 document.addEventListener("input", e => { const t = e.target; if (t.matches?.("[data-cer-q]")) { ui.cerQ = t.value; clearTimeout(t._t); t._t = setTimeout(() => { pintar(); const i = document.querySelector("[data-cer-q]"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 300); } });
 MONTAR.ideas = () => montarGrafo();
 VISTAS.ideas = vCerebro;
+
+/* =========================================================
+   v15: MINI VIDEOS (animaciones propias) DE CADA EJERCICIO
+   ========================================================= */
+const MOV = (() => {
+  const T = 50, M1 = 40, M2 = 40, B1 = 27, B2 = 25, SUELO = 190;
+  const dir = a => [Math.sin(a * Math.PI / 180), Math.cos(a * Math.PI / 180)];
+  const mas = (p, a, l) => { const d = dir(a); return [p[0] + d[0] * l, p[1] + d[1] * l]; };
+  // normaliza una pose: calcula la cadera si viene anclada al pie
+  const norm = q => { const p = {t: 180, l1: [0, 0], a1: [0, 0], cab: 0, rot: 0, ...q}; p.l2 ||= p.v === "f" ? [...p.l1] : [...p.l1]; p.a2 ||= [...p.a1];
+    if (!p.h) { const pie = [p.pie ?? 110, p.pieY ?? SUELO], rod = mas(pie, p.l1[1] + 180, M2); p.h = mas(rod, p.l1[0] + 180, M1); } return p; };
+  const mezcla = (a, b, k) => { const L = (x, y) => x + (y - x) * k, V = (x, y) => [L(x[0], y[0]), L(x[1], y[1])];
+    return {v: a.v, h: V(a.h, b.h), t: L(a.t, b.t), l1: V(a.l1, b.l1), l2: V(a.l2, b.l2), a1: V(a.a1, b.a1), a2: V(a.a2, b.a2), cab: L(a.cab, b.cab), rot: L(a.rot, b.rot)}; };
+  const seg = (p, q, c, w) => `<line x1="${p[0].toFixed(1)}" y1="${p[1].toFixed(1)}" x2="${q[0].toFixed(1)}" y2="${q[1].toFixed(1)}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
+  function dibujar(p, props = []) {
+    const fr = p.v === "f", H = p.h, Sx = mas(H, p.t, T), cab = mas(Sx, p.t + p.cab, 13);
+    const lado = (s, base) => fr ? [base[0] + s * (base === H ? 7 : 13), base[1]] : base;
+    const ang = (a, s) => fr && s < 0 ? [-a[0], -a[1]] : a;
+    const pierna = (l, s, c) => { const c0 = lado(s, H), r = mas(c0, ang(l, s)[0], M1), pi = mas(r, ang(l, s)[1], M2); return seg(c0, r, c, 9) + seg(r, pi, c, 8) + `<circle cx="${pi[0]}" cy="${pi[1]}" r="4.5" fill="${c}"/>`; };
+    const brazo = (a, s, c) => { const c0 = lado(s, Sx), co = mas(c0, ang(a, s)[0], B1), ma = mas(co, ang(a, s)[1], B2);
+      return seg(c0, co, c, 7) + seg(co, ma, c, 6) + (props.includes("pesas") ? `<rect x="${ma[0] - 7}" y="${ma[1] - 3.5}" width="14" height="7" rx="3" fill="${PAL.ma}"/>` : "") + `<circle cx="${ma[0]}" cy="${ma[1]}" r="3.5" fill="${c}"/>`; };
+    const lejos = "#C2788F", cerca = PAL.vi, piel = "#F2B8A0";
+    const cuerpo = (fr ? pierna(p.l2, -1, cerca) + brazo(p.a2, -1, cerca) : pierna(p.l2, 1, lejos) + brazo(p.a2, 1, lejos))
+      + `<line x1="${H[0]}" y1="${H[1]}" x2="${Sx[0]}" y2="${Sx[1]}" stroke="${PAL.ro}" stroke-width="${fr ? 22 : 15}" stroke-linecap="round"/>`
+      + pierna(p.l1, 1, cerca) + brazo(p.a1, 1, cerca)
+      + `<circle cx="${cab[0]}" cy="${cab[1]}" r="10" fill="${piel}" stroke="${PAL.ma}" stroke-width="2"/><path d="M${cab[0] - 10} ${cab[1] - 2} a10 10 0 0 1 20 0 z" fill="${PAL.ma}" transform="rotate(${180 - p.t - p.cab} ${cab[0]} ${cab[1]})"/>`;
+    return p.rot ? `<g transform="rotate(${p.rot} ${H[0]} ${H[1]})">${cuerpo}</g>` : cuerpo;
+  }
+  const PROPS = {
+    silla: `<g fill="#C9A27A" stroke="${PAL.ma}" stroke-width="2"><rect x="18" y="146" width="52" height="9" rx="2"/><rect x="20" y="155" width="6" height="35"/><rect x="62" y="155" width="6" height="35"/><rect x="18" y="104" width="6" height="44"/></g>`,
+    sofa: `<g fill="#9DB4D8" stroke="${PAL.ma}" stroke-width="2"><rect x="8" y="140" width="62" height="50" rx="8"/><rect x="4" y="110" width="18" height="80" rx="8"/></g>`,
+    pared: `<rect x="34" y="20" width="12" height="170" fill="#E7EAF1" stroke="${PAL.ma}" stroke-width="2"/>`,
+    paredD: `<rect x="196" y="20" width="12" height="170" fill="#E7EAF1" stroke="${PAL.ma}" stroke-width="2"/>`,
+    puerta: `<g stroke="${PAL.ma}" stroke-width="2"><rect x="200" y="20" width="30" height="170" fill="#D9B48A"/><circle cx="204" cy="110" r="4" fill="${PAL.am}"/></g>`,
+    escalon: `<rect x="100" y="165" width="70" height="25" fill="#C9A27A" stroke="${PAL.ma}" stroke-width="2"/>`,
+    mat: `<rect x="10" y="188" width="220" height="5" rx="2" fill="${PAL.ro}" opacity=".55"/>`,
+    banda: ""
+  };
+  // ---- poses base ----
+  const DE_PIE = {h: [110, 110], t: 180, l1: [0, 0], a1: [0, 0]};
+  const F = (o = {}) => ({v: "f", h: [120, 110], t: 180, l1: [0, 0], a1: [8, 0], ...o});
+  const BOCA_ARRIBA = {h: [125, 182], t: -91, l1: [140, 20], a1: [88, 88]};
+  const CUADRU = {h: [85, 150], t: 98, l1: [0, -90], a1: [0, 0]};
+  const PLANCHA = {h: [95, 161], t: 95, l1: [-71, -71], a1: [0, 90]};
+  const ALTA = {h: [88, 150], t: 100, l1: [-62, -62], a1: [0, 0]};
+  const BAJA = {h: [88, 172], t: 95, l1: [-76, -76], a1: [-60, 60]};
+  const BOCA_ABAJO = {h: [95, 184], t: 90, l1: [-91, -91], a1: [92, 92]};
+  const SENT = {pie: 115, t: 145, l1: [75, -25], a1: [95, 95]};
+  const A = (kf, props = [], dur = 1.8) => ({kf: kf.map(norm), props, dur});
+  const anims = {
+    sentadilla: A([DE_PIE, SENT]),
+    "sent-sumo": A([F({l1: [14, 0], a1: [10, 0]}), F({h: [120, 140], l1: [58, -8], a1: [60, 140]})]),
+    "sent-pulso": A([{...SENT, l1: [70, -22]}, SENT], [], .6),
+    "sent-salto": A([SENT, DE_PIE, {...DE_PIE, h: [110, 88], a1: [170, 175], l1: [-10, -10]}, DE_PIE, SENT], [], 2.4),
+    "sent-peso": A([{...DE_PIE, a1: [10, 165]}, {...SENT, a1: [30, 160]}], ["pesas"]),
+    "sent-silla": A([{...DE_PIE, h: [95, 110]}, {pie: 120, t: 150, l1: [85, -20], a1: [90, 90]}], ["silla"]),
+    zancada: A([DE_PIE, {h: [86, 143], t: 180, l1: [80, 0], l2: [-20, -80], a1: [5, 0]}]),
+    "zancada-lat": A([F(), F({h: [140, 128], l1: [55, -12], l2: [58, 58], a1: [80, 160]})]),
+    bulgara: A([{h: [86, 120], t: 180, l1: [25, -10], l2: [-15, -120], a1: [5, 0]}, {h: [86, 143], t: 175, l1: [80, 0], l2: [-10, -110], a1: [5, 0]}], ["silla"]),
+    puente: A([BOCA_ARRIBA, {h: [118, 150], t: -55, l1: [95, 15], a1: [88, 88]}], ["mat"]),
+    "puente-1": A([{...BOCA_ARRIBA, l2: [120, 120]}, {h: [118, 150], t: -55, l1: [95, 15], l2: [97, 97], a1: [88, 88]}], ["mat"]),
+    "hip-thrust": A([{h: [110, 180], t: -124, l1: [133, 22], a1: [60, 120]}, {h: [115, 145], t: -84, l1: [95, 10], a1: [60, 120]}], ["sofa"]),
+    patada: A([CUADRU, {...CUADRU, l1: [-105, -175]}], ["mat"]),
+    fire: A([CUADRU, {...CUADRU, l1: [-35, -100]}], ["mat"]),
+    clam: A([F({rot: -90, h: [125, 172], l1: [35, -30], a1: [175, 175]}), F({rot: -90, h: [125, 172], l1: [35, -30], l2: [-10, -30], a1: [175, 175]})], ["mat"]),
+    "abd-lat": A([F({rot: -90, h: [125, 172], l1: [0, 0], a1: [175, 175]}), F({rot: -90, h: [125, 172], l1: [0, 0], l2: [-40, -40], a1: [175, 175]})], ["mat"]),
+    "banda-camina": A([F({h: [110, 128], l1: [30, -15], a1: [20, 80]}), F({h: [130, 128], l1: [30, -15], l2: [10, -10], a1: [20, 80]})]),
+    "peso-muerto": A([{...DE_PIE, a1: [0, 0]}, {pie: 110, t: 100, l1: [-15, -5], a1: [0, 0]}], ["pesas"]),
+    "pm-1": A([{...DE_PIE, a1: [5, 0]}, {pie: 120, t: 95, l1: [-8, -4], l2: [-95, -95], a1: [0, 0]}]),
+    "step-up": A([{pie: 130, pieY: 165, t: 175, l1: [70, -20], l2: [0, 0], a1: [20, 10]}, {pie: 130, pieY: 165, t: 180, l1: [0, 0], l2: [-15, -40], a1: [-20, -10]}], ["escalon"]),
+    gemelos: A([DE_PIE, {...DE_PIE, h: [110, 100]}], [], 1.2),
+    "pared-sent": A([{h: [60, 150], t: 180, l1: [90, 0], a1: [0, 0]}, {h: [60, 150], t: 180, l1: [90, 0], a1: [10, 0]}], ["pared"], 2.5),
+    plancha: A([PLANCHA, {...PLANCHA, h: [95, 159]}], ["mat"], 2.5),
+    "plancha-lat": A([F({rot: -72, h: [140, 170], l1: [2, 0], a1: [-80, -90]}), F({rot: -76, h: [140, 164], l1: [2, 0], a1: [-80, -90]})], ["mat"], 2.4),
+    "plancha-toque": A([ALTA, {...ALTA, a2: [100, 160]}], ["mat"], 1.2),
+    escalador: A([{...ALTA, l1: [60, -60]}, {...ALTA, l1: [-62, -62], l2: [60, -60]}], ["mat"], .7),
+    "dead-bug": A([{h: [125, 182], t: -91, l1: [180, 90], a1: [180, 180]}, {h: [125, 182], t: -91, l1: [100, 100], l2: [180, 90], a1: [-125, -125], a2: [180, 180]}], ["mat"]),
+    crunch: A([BOCA_ARRIBA, {...BOCA_ARRIBA, t: -122, a1: [100, 100]}], ["mat"], 1.4),
+    bici: A([{...BOCA_ARRIBA, t: -112, l1: [150, 60], l2: [100, 100], a1: [-160, -20]}, {...BOCA_ARRIBA, t: -112, l1: [100, 100], l2: [150, 60], a1: [-160, -20]}], ["mat"], 1.2),
+    "piernas-elev": A([{h: [125, 182], t: -91, l1: [98, 98], a1: [88, 88]}, {h: [125, 182], t: -91, l1: [168, 168], a1: [88, 88]}], ["mat"], 2),
+    hollow: A([{h: [125, 182], t: -110, l1: [110, 110], a1: [-120, -120]}, {h: [125, 184], t: -104, l1: [104, 104], a1: [-115, -115]}], ["mat"], 2),
+    superman: A([BOCA_ABAJO, {...BOCA_ABAJO, t: 102, l1: [-102, -102], a1: [108, 108]}], ["mat"]),
+    ytw: A([{...BOCA_ABAJO, t: 98, a1: [-86, -86]}, {...BOCA_ABAJO, t: 98, a1: [-112, -112]}, {...BOCA_ABAJO, t: 100, a1: [110, 110]}], ["mat"], 2.4),
+    "bird-dog": A([CUADRU, {...CUADRU, l1: [-95, -95], a2: [100, 100]}], ["mat"], 2),
+    "remo-toalla": A([{pie: 150, t: 205, l1: [25, 25], a1: [70, 70]}, {pie: 150, t: 200, l1: [22, 22], a1: [10, 150]}], ["puerta"]),
+    "remo-peso": A([{pie: 115, t: 125, l1: [20, -10], a1: [0, 0]}, {pie: 115, t: 125, l1: [20, -10], a1: [-70, 20]}], ["pesas"]),
+    "remo-banda": A([{pie: 115, t: 125, l1: [20, -10], a1: [0, 0]}, {pie: 115, t: 125, l1: [20, -10], a1: [-70, 20]}]),
+    "face-pull": A([F({a1: [60, 10]}), F({a1: [90, 90]})]),
+    angel: A([F({a1: [90, 180]}), F({a1: [155, 175]})], [], 2),
+    "flexion-pared": A([{pie: 45, t: 150, l1: [-30, -30], a1: [95, 95]}, {pie: 45, t: 140, l1: [-40, -40], a1: [60, 160]}], ["paredD"]),
+    "flexion-rod": A([{h: [95, 155], t: 100, l1: [-47, -120], a1: [0, 0]}, {h: [95, 172], t: 95, l1: [-70, -125], a1: [-60, 60]}], ["mat"]),
+    flexion: A([ALTA, BAJA], ["mat"]),
+    "flexion-inc": A([{h: [95, 140], t: 108, l1: [-62, -62], a1: [-5, -5]}, {h: [95, 155], t: 104, l1: [-70, -70], a1: [-60, 50]}]),
+    fondos: A([{h: [78, 146], t: 175, l1: [72, 10], a1: [-12, -12]}, {h: [78, 172], t: 175, l1: [85, 5], a1: [-90, 30]}], ["silla"]),
+    "biceps-peso": A([{...DE_PIE, a1: [0, 0]}, {...DE_PIE, a1: [5, 165]}], ["pesas"], 1.4),
+    "biceps-banda": A([{...DE_PIE, a1: [0, 0]}, {...DE_PIE, a1: [5, 165]}], [], 1.4),
+    "press-hombro": A([{...DE_PIE, a1: [40, 170]}, {...DE_PIE, a1: [178, 180]}], ["pesas"]),
+    "elev-lat": A([F({a1: [10, 8]}), F({a1: [88, 88]})], ["pesas"]),
+    pike: A([{h: [100, 115], t: 50, l1: [-35, -35], a1: [18, 18]}, {h: [100, 120], t: 62, l1: [-33, -33], a1: [-50, 60]}], ["mat"]),
+    circulos: A([F({a1: [85, 85]}), F({a1: [95, 105]}), F({a1: [85, 85]}), F({a1: [75, 65]})], [], 1),
+    "triceps-ext": A([{...DE_PIE, a1: [172, 20]}, {...DE_PIE, a1: [175, 178]}], ["pesas"], 1.6),
+    jacks: A([F({a1: [8, 0]}), F({h: [120, 106], l1: [18, 18], a1: [150, 165]})], [], .9),
+    rodillas: A([{...DE_PIE, l1: [95, 0], l2: [0, 0], a1: [-30, 80], a2: [40, 100]}, {...DE_PIE, l1: [0, 0], l2: [95, 0], a1: [40, 100], a2: [-30, 80]}], [], .6),
+    talones: A([{...DE_PIE, l1: [-5, -160], l2: [0, 0], a1: [20, 90]}, {...DE_PIE, l1: [0, 0], l2: [-5, -160], a1: [20, 90]}], [], .6),
+    burpee: A([DE_PIE, SENT, ALTA, SENT, {...DE_PIE, h: [110, 90], a1: [170, 175]}], [], 3),
+    skater: A([F({h: [90, 120], l1: [8, -8], l2: [-20, -60], a1: [40, 40]}), F({h: [150, 120], l1: [-20, -60], l2: [8, -8], a1: [-40, -40]})], [], 1),
+    boxeo: A([{...DE_PIE, l1: [10, 0], l2: [-10, 0], a1: [90, 90], a2: [40, 150]}, {...DE_PIE, l1: [10, 0], l2: [-10, 0], a1: [40, 150], a2: [90, 90]}], [], .7),
+    gato: A([{...CUADRU, t: 92, cab: -30}, {...CUADRU, t: 104, cab: 30}], ["mat"], 2.6),
+    "cadera-circ": A([F({h: [112, 110], a1: [25, 140]}), F({h: [120, 106], a1: [25, 140]}), F({h: [128, 110], a1: [25, 140]}), F({h: [120, 114], a1: [25, 140]}), F({h: [112, 110], a1: [25, 140]})], [], 2.4),
+    mundo: A([{h: [86, 160], t: 150, l1: [95, -5], l2: [-25, -85], a1: [10, 10], a2: [10, 10]}, {h: [86, 160], t: 150, l1: [95, -5], l2: [-25, -85], a1: [10, 10], a2: [190, 190]}], ["mat"], 2.6),
+    perro: A([{h: [100, 115], t: 50, l1: [-35, -35], a1: [18, 18]}, {h: [100, 115], t: 50, l1: [-35, -35], l2: [-30, -45], a1: [18, 18]}], ["mat"], 2.4),
+    cobra: A([BOCA_ABAJO, {h: [85, 186], t: 118, l1: [-91, -91], a1: [60, -60]}], ["mat"], 2.6),
+    nino: A([{h: [70, 168], t: 84, l1: [60, -90], a1: [90, 90]}, {h: [70, 168], t: 80, l1: [60, -90], a1: [92, 92]}], ["mat"], 2.8),
+    isquio: A([{h: [80, 182], t: 160, l1: [89, 89], l2: [40, -40], a1: [100, 100]}, {h: [80, 182], t: 122, l1: [89, 89], l2: [40, -40], a1: [95, 95]}], ["mat"], 2.6),
+    paloma: A([{h: [95, 172], t: 170, l1: [75, -95], l2: [-90, -92], a1: [0, 0]}, {h: [95, 172], t: 110, l1: [75, -95], l2: [-90, -92], a1: [85, 85]}], ["mat"], 2.8),
+    cuadriceps: A([{...DE_PIE, l2: [-5, -165], a2: [-25, -10], a1: [60, 60]}, {...DE_PIE, l2: [-10, -168], a2: [-28, -12], a1: [65, 60]}], [], 2.6),
+    "pecho-est": A([{h: [140, 110], t: 180, a1: [-90, -175], cab: 0}, {h: [140, 110], t: 186, a1: [-92, -178], cab: 8}], ["pared"], 2.6),
+    torsion: A([{h: [125, 182], t: -91, l1: [140, 20], a1: [88, 88]}, {h: [125, 182], t: -91, l1: [110, 40], a1: [88, 88]}], ["mat"], 2.8),
+    cuello: A([F({cab: 18, a1: [6, 0]}), F({cab: -18, a1: [6, 0]})], [], 2.4)
+  };
+  return {anims, dibujar, mezcla, PROPS};
+})();
+function svgEj(id, grande = false) {
+  if (!MOV.anims[id]) return "";
+  return `<div class="anim-ej ${grande ? "grande" : ""}" data-anim="${id}"><svg viewBox="0 0 240 200" aria-label="Animación del ejercicio"><rect x="0" y="0" width="240" height="200" fill="none"/><line x1="0" y1="190" x2="240" y2="190" stroke="${PAL.ma}" stroke-width="2" opacity=".35"/><g class="props">${MOV.anims[id].props.map(p => MOV.PROPS[p] || "").join("")}</g><g class="fig"></g></svg></div>`;
+}
+const animVis = new Set();
+const animObs = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(e => e.isIntersecting ? animVis.add(e.target) : animVis.delete(e.target))) : null;
+let animRaf = 0;
+function animTick(now) {
+  animRaf = 0;
+  document.querySelectorAll(".anim-ej").forEach(el => { if (!el._obs) { el._obs = 1; animObs ? animObs.observe(el) : animVis.add(el); } });
+  animVis.forEach(el => { if (!el.isConnected) { animVis.delete(el); return; } const A = MOV.anims[el.dataset.anim]; if (!A) return;
+    const n = A.kf.length, ciclo = A.dur * 1000 * (n === 2 ? 2 : n - 1), t = (now % ciclo) / ciclo;
+    let k, a, b; if (n === 2) { k = t < .5 ? t * 2 : 2 - t * 2; a = A.kf[0]; b = A.kf[1]; } else { const x = t * (n - 1), i = Math.floor(x); a = A.kf[i]; b = A.kf[Math.min(n - 1, i + 1)]; k = x - i; }
+    k = k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+    el.querySelector(".fig").innerHTML = MOV.dibujar(MOV.mezcla(a, b, k), A.props); });
+  if (document.querySelector(".anim-ej")) animRaf = requestAnimationFrame(animTick);
+}
+const animArrancar = () => { if (!animRaf && document.querySelector(".anim-ej")) animRaf = requestAnimationFrame(animTick); };
+new MutationObserver(animArrancar).observe(document.body, {childList: true, subtree: true});
+window.__MOV = MOV;
+{ const ph = pantallaHTML; pantallaHTML = () => { const p = pantalla; if (p?.modo !== "ejercicio") return ph(); const e = EJ_ID[p.id]; if (!e) return "";
+  return `<div class="pantalla tema-noche pt-gym"><div class="pt-barra"><button class="btn cl mini" data-act="pantalla-cerrar">✕ Cerrar</button><span class="sp"></span>${e.z.map(z => `<span class="chip">${ZONAS[z]}</span>`).join("")}</div>
+    <div class="gym-cuerpo"><h1>${esc(e.n)}</h1>${svgEj(e.id, true)}<p class="gym-como">${esc(e.como)}</p>${e.uni ? `<p class="sub">Hazlo con un lado y luego con el otro.</p>` : ""}
+    <a class="btn cl mini" href="https://www.youtube.com/results?search_query=${encodeURIComponent("cómo hacer " + e.n + " ejercicio")}" target="_blank" rel="noopener">Ver un video real en YouTube ↗</a></div></div>`; }; }
+ACT["gym-ej"] = el => { pantalla = {modo: "ejercicio", id: el.dataset.id, forzar: true}; pintarPantalla(); return false; };
 
 { const h = decodeURIComponent(location.hash.slice(1)), g = localStorage.getItem("hub:vista"); actual = h in VISTAS ? h : g in VISTAS ? g : "inicio"; }
 pintar();
