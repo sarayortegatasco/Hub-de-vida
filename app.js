@@ -380,6 +380,7 @@ function vincularFinanzas() {
   (db.c?.colabs || []).forEach(c => { if (c.pago === "Pagado" && +c.tarifa > 0) quiero.set("colab:" + c.id, {tipo: "ingreso", c: `${c.tipo === "UGC" ? "UGC" : c.tipo || "Colaboración"}: ${c.marca}`, m: +c.tarifa, mon: c.moneda || monBase(), cat: c.tipo === "UGC" ? "UGC" : "Colaboraciones", d: c.fechaPago || c.entrega || hoy()}); });
   (db.c?.ventas || []).forEach(v => { if (+v.importe > 0) quiero.set("venta:" + v.id, {tipo: "ingreso", c: `Venta: ${v.producto || "infoproducto"}`, m: +v.importe, mon: v.moneda || monBase(), cat: "Infoproductos", d: v.fecha || hoy()}); });
   if (typeof finanzasViajes === "function") try { finanzasViajes(quiero); } catch {}
+  if (typeof finanzasAlma === "function") try { finanzasAlma(quiero); } catch {}
   let cambio = false; const fuera = [];
   db.movs.forEach(x => { if (!x.origen) return; const q = quiero.get(x.origen);
     if (!q) { fuera.push(x); return; }
@@ -1211,6 +1212,7 @@ function eventosExtra() {
   try { ev.push(...eventosUni()); } catch (err) { console.warn(err); }
   try { ev.push(...eventosVol()); } catch (err) { console.warn(err); }
   try { ev.push(...eventosViajes()); } catch (err) { console.warn(err); }
+  try { ev.push(...eventosAlma()); } catch (err) { console.warn(err); }
   return ev;
 }
 
@@ -3430,6 +3432,199 @@ function vCasa3() {
   return subtabs("casa", S) + (s === "Mi hogar" ? vCasaAnt() : s === "Comidas" ? vComidas() : vIntercambio());
 }
 VISTAS.casa = vCasa3;
+
+/* =========================================================
+   v12: ALMA STUDIO (agencia de marketing)
+   ========================================================= */
+const ALMA_ETAPAS = ["Lead", "Contactado", "Propuesta", "Activo", "En pausa", "Terminado"];
+const ALMA_FUENTES = ["Instagram", "TikTok", "LinkedIn", "Referido", "Networking o evento", "Web", "Otro"];
+const ALMA_PLANES = [
+  {id: "pl-semilla", n: "Semilla", lema: "Presencia esencial", precio: 250, mon: "USD", tipo: "Mensual", incluye: "1 red social (Instagram o TikTok)\n12 publicaciones al mes (8 diseños y 4 reels)\nCopywriting y hashtags\nCalendario de contenido mensual\nReporte de resultados mensual", ideal: "Emprendimientos que están empezando en redes"},
+  {id: "pl-florece", n: "Florece", lema: "Crecimiento constante", precio: 550, mon: "USD", tipo: "Mensual", incluye: "2 redes sociales\n16 publicaciones y 8 reels al mes\nHistorias 3 veces por semana\nCommunity management básico (respuestas y comentarios)\nEstrategia mensual y reunión de resultados\nReporte con métricas e insights", ideal: "Marcas que ya venden y quieren crecer y vender más", top: 1},
+  {id: "pl-alma", n: "Alma 360", lema: "Marketing completo con IA", precio: 1100, mon: "USD", tipo: "Mensual", incluye: "3 redes sociales\n20 publicaciones y 12 reels al mes\n2 videos UGC al mes\nGestión de publicidad en Meta y TikTok (presupuesto de pauta aparte)\nAutomatización con IA: respuestas y chatbot de Instagram o WhatsApp\nReunión quincenal y estrategia trimestral\nReporte avanzado con recomendaciones", ideal: "Pymes que quieren delegar todo su marketing digital"},
+  {id: "ex-branding", n: "Branding", lema: "Identidad de marca", precio: 400, mon: "USD", tipo: "Único", incluye: "Logo y variaciones\nPaleta de color y tipografías\nManual de marca básico\nPlantillas para redes", ideal: "Marcas nuevas o que se quieren renovar"},
+  {id: "ex-web", n: "Landing page", lema: "Tu web que vende", precio: 500, mon: "USD", tipo: "Único", incluye: "Página de una sección optimizada para celular\nTextos persuasivos\nFormulario o botón de WhatsApp\nConexión con analítica", ideal: "Lanzamientos o servicios"},
+  {id: "ex-ugc", n: "Pack UGC", lema: "Contenido que convierte", precio: 300, mon: "USD", tipo: "Único", incluye: "4 videos UGC de 15 a 60 segundos\nGuion y ganchos\n1 ronda de cambios\nDerechos de uso orgánico por 3 meses", ideal: "Marcas que quieren anuncios auténticos"},
+  {id: "ex-auditoria", n: "Auditoría de redes", lema: "Diagnóstico claro", precio: 120, mon: "USD", tipo: "Único", incluye: "Análisis de perfil y competencia\nQué funciona y qué no\nPlan de acción de 30 días\nSesión de 45 minutos", ideal: "Primer paso para conocer a un cliente"},
+  {id: "ex-ia", n: "Automatización con IA", lema: "Responde 24/7", precio: 350, mon: "USD", tipo: "Único", incluye: "Chatbot para Instagram o WhatsApp\nRespuestas frecuentes y captura de datos\nCapacitación de uso", ideal: "Negocios con muchos mensajes repetidos"},
+  {id: "ex-ads", n: "Gestión de publicidad", lema: "Pauta rentable", precio: 200, mon: "USD", tipo: "Mensual", incluye: "Configuración de campañas en Meta o TikTok\nSegmentación y pruebas A/B\nOptimización semanal\nReporte de retorno (ROAS)\n+ presupuesto de pauta que paga el cliente", ideal: "Marcas listas para invertir en anuncios"},
+  {id: "ex-consultoria", n: "Consultoría", lema: "Estrategia 1 a 1", precio: 60, mon: "USD", tipo: "Por hora", incluye: "Sesión de estrategia por videollamada\nResumen con próximos pasos", ideal: "Emprendedoras que hacen su propio marketing"}
+];
+const ALMA_MARCA = {
+  eslogan: "Marcas con alma, resultados con datos.",
+  mision: "Ayudar a emprendimientos y marcas de Latinoamérica a crecer en redes con contenido auténtico, estrategia clara y herramientas de inteligencia artificial, sin perder su esencia.",
+  vision: "Ser en 2030 la agencia boutique de referencia en Latinoamérica para marcas que unen lo humano y la tecnología.",
+  valores: "Autenticidad: cada marca tiene su propia voz\nCreatividad con datos: decidimos con métricas\nCercanía: trato humano y comunicación constante\nInnovación: usamos IA para trabajar mejor, no para sonar igual a todos\nResultados: todo se mide y se reporta",
+  cliente: "Emprendimientos y pymes de moda, belleza, bienestar, comida y apps o tecnología en Colombia y México, que venden en línea y no tienen equipo de marketing propio.",
+  diferencial: "Creadora UGC que entiende cámara y audiencia + formación en tecnología para automatizar con IA: contenido humano con procesos inteligentes.",
+  tono: "Cálido, cercano y experto sin tecnicismos. Hablamos de tú, con energía positiva y ejemplos claros.",
+  redes: "Instagram (principal), TikTok, LinkedIn para clientes B2B",
+  colores: "Crema #FFFEF7, rosa #FF8FB8, vino #7B1E3A, marino #14213D y amarillo #FFE98A",
+  contacto: ""
+};
+const ALMA_LANZ = [
+  ["Fundamentos", ["Aprobar misión, visión, valores y cliente ideal", "Definir planes y precios finales", "Diseñar logo y manual de marca de Alma Studio", "Registrar dominio y correo profesional", "Crear Instagram, TikTok y LinkedIn de la agencia", "Armar portafolio con tus casos UGC y de marca", "Plantilla de propuesta comercial", "Plantilla de contrato de servicios", "Formulario de brief para clientes nuevos"]],
+  ["Legal y dinero", ["Asesoría con contador: RUT, régimen y facturación", "Cuenta para cobros internacionales (PayPal, Wise o similar)", "Definir políticas de pago (anticipo, fechas, mora)", "Separar finanzas de la agencia y personales"]],
+  ["Primeros clientes", ["Lista de 30 prospectos ideales", "Ofrecer 3 cupos piloto con precio de lanzamiento", "Conseguir 3 testimonios", "Publicar el primer caso de éxito", "Pedir referidos a cada cliente feliz"]],
+  ["Crecer", ["Publicar contenido de la agencia 3 veces por semana", "Alianzas con fotógrafos, diseñadores y desarrolladores", "Documentar procesos para delegar", "Sumar un freelancer o practicante", "Llegar a la meta de ingreso mensual"]]
+];
+const ALMA_ONB = ["Contrato firmado", "Anticipo o primer pago recibido", "Brief completado", "Accesos a redes y Meta Business", "Reunión de arranque", "Auditoría inicial", "Estrategia y calendario del primer mes aprobados", "Grupo de comunicación creado"];
+const almaC = () => { const A = db.alma ||= {}; A.marca ||= {...ALMA_MARCA}; A.planes ||= ALMA_PLANES.map(p => ({...p})); A.lanz ||= {}; A.meta ||= {mrr: 3000, mon: "USD", clientes: 6}; return A; };
+const planDe = id => almaC().planes.find(p => p.id === id);
+{ const d = DEF.agencia; d.uno = "cliente"; d.estado = "estado";
+  d.campos.find(k => k.n === "estado").o = ALMA_ETAPAS; d.campos.find(k => k.n === "cliente").l = "Cliente o marca";
+  const iS = d.campos.findIndex(k => k.n === "servicio"); d.campos.splice(iS, 1, F("plan", "Plan contratado", "sel", {o: () => ["", ...almaC().planes.filter(p => p.tipo === "Mensual").map(p => p.n)]}), F("extras", "Servicios extra", "text", {ph: "Branding, Pack UGC…"}));
+  const iF = d.campos.findIndex(k => k.n === "fee"); d.campos[iF].l = "Fee mensual acordado"; d.campos.splice(iF + 1, 0, F("mon", "Moneda", "sel", {o: () => monOpc()}));
+  const iC = d.campos.findIndex(k => k.n === "contacto"); d.campos.splice(iC + 1, 0, F("email", "Correo o WhatsApp"), F("ig", "Instagram de la marca"), F("nicho", "Nicho", "sel", {o: ["Moda", "Belleza", "Bienestar", "Comida", "Apps y tecnología", "Mascotas", "Educación", "Servicios", "Otro"]}), F("fuente", "¿Cómo llegó?", "sel", {o: ALMA_FUENTES}),
+    F("siguiente", "Siguiente paso", "text", {full: 1, ph: "Enviar propuesta, llamar, seguimiento…"}), F("seguimiento", "Fecha del siguiente paso", "date"));
+  d.campos = d.campos.filter(k => k.n !== "tareas");
+  d.ficha = r => `<div class="chips">${r.plan ? chip(r.plan, "ro") : ""}${r.fee ? chip(dinero(+r.fee, r.mon) + "/mes", "am") : ""}${r.nicho ? chip(r.nicho) : ""}</div>${r.siguiente ? `<small>→ ${esc(r.siguiente)}${r.seguimiento ? " · " + fCorta(r.seguimiento) : ""}</small>` : ""}`;
+}
+Object.assign(DEF, {
+  almatareas: {uno: "tarea", tit: "t", campos: [F("t", "Tarea", "text", {req: 1, full: 1}), F("cliente", "Cliente", "sel", {o: () => ["", ...col("agencia").map(c => c.cliente)]}), F("fecha", "Para cuándo", "date"), F("hora", "Hora", "time"),
+    F("tipo", "Tipo", "sel", {o: ["Contenido", "Diseño", "Reunión", "Reporte", "Publicidad", "Administrativo", "Ventas", "Otro"]}), F("hecha", "Hecha", "check")]},
+  almapagos: {uno: "cobro", tit: "concepto", campos: [F("concepto", "Concepto", "text", {req: 1, full: 1}), F("cliente", "Cliente", "sel", {o: () => ["", ...col("agencia").map(c => c.cliente)]}), F("m", "Monto", "num", {req: 1}),
+    F("mon", "Moneda", "sel", {o: () => monOpc()}), F("fecha", "Fecha de cobro", "date"), F("estado", "Estado", "sel", {o: ["Pendiente", "Pagado"]})]},
+  almaherr: {uno: "herramienta", tit: "n", campos: [F("n", "Herramienta", "text", {req: 1}), F("m", "Costo", "num"), F("mon", "Moneda", "sel", {o: () => monOpc()}), F("ciclo", "Cada", "sel", {o: ["Mes", "Año"]}), F("para", "Para qué la uso", "text", {full: 1})]}
+});
+const cliDe = n => col("agencia").find(c => c.cliente === n);
+const feeBase = c => conv(+c.fee || (planDe(almaC().planes.find(p => p.n === c.plan)?.id)?.precio || 0), +c.fee ? c.mon : almaC().planes.find(p => p.n === c.plan)?.mon);
+function almaStats() {
+  const cs = col("agencia"), act = cs.filter(c => c.estado === "Activo"), mrr = act.reduce((s, c) => s + feeBase(c), 0), A = almaC();
+  const pipe = cs.filter(c => ["Lead", "Contactado", "Propuesta"].includes(c.estado)).reduce((s, c) => s + feeBase(c), 0);
+  const pagos = col("almapagos"), pend = pagos.filter(p => p.estado !== "Pagado"), venc = pend.filter(p => p.fecha && p.fecha < hoy());
+  const herr = col("almaherr").reduce((s, h) => s + conv(+h.m || 0, h.mon) / (h.ciclo === "Año" ? 12 : 1), 0);
+  const mes = hoy().slice(0, 7), cobradoMes = pagos.filter(p => p.estado === "Pagado" && (p.fecha || "").startsWith(mes)).reduce((s, p) => s + conv(p.m, p.mon), 0);
+  const lz = ALMA_LANZ.flatMap(([f, ts]) => ts.map((t, i) => `${f}|${i}`)), lzOk = lz.filter(k => A.lanz[k]).length;
+  return {cs, act, mrr, pipe, pend, venc, herr, cobradoMes, lz: lz.length, lzOk, metaMrr: conv(A.meta.mrr, A.meta.mon)};
+}
+function vAlma() {
+  const S = ["Resumen", "Clientes", "Tareas", "Planes y precios", "Cobros", "Marca", "Lanzamiento"], s = subDe("agencia", S), A = almaC(), st = almaStats();
+  if (ui.almaCli && porId(col("agencia"), ui.almaCli)) return vAlmaCliente(porId(col("agencia"), ui.almaCli));
+  ui.almaCli = null;
+  const hero = `<section class="hero hero-alma"><div><small class="alma-k">AGENCIA DE MARKETING</small><h2>Alma Studio ✨</h2><p>${esc(A.marca.eslogan || "")}</p>
+    <div class="barra-p" style="margin-top:12px"><div style="width:${Math.min(100, pct(st.mrr, st.metaMrr))}%"></div></div><p class="sub" style="color:var(--am2)">${dinero(st.mrr)} de ${dinero(st.metaMrr)} de meta mensual · ${st.act.length}/${A.meta.clientes} clientes</p></div>
+    <div class="cifras alma-cifras"><div class="cifra"><small><b>Ingreso mensual recurrente</b></small><span class="num">${dinero(st.mrr)}</span></div><div class="cifra"><small><b>En negociación</b></small><span class="num">${dinero(st.pipe)}</span></div><div class="cifra"><small><b>Cobrado este mes</b></small><span class="num">${dinero(st.cobradoMes)}</span></div></div></section>`;
+  let c = "";
+  if (s === "Resumen") {
+    const tareas = col("almatareas").filter(t => !t.hecha).sort((a, b) => (a.fecha || "9").localeCompare(b.fecha || "9")).slice(0, 8);
+    const seg = st.cs.filter(x => x.seguimiento && !["Terminado"].includes(x.estado) && x.seguimiento <= masDias(hoy(), 3)).sort((a, b) => a.seguimiento.localeCompare(b.seguimiento));
+    c = `<section class="t s4 am"><h2>🚀 Lanzamiento</h2><p class="num" style="font-family:Fredoka;font-size:2.2rem">${pct(st.lzOk, st.lz)}%</p><div class="barra-p"><div style="width:${pct(st.lzOk, st.lz)}%"></div></div><p class="sub">${st.lzOk} de ${st.lz} pasos. Siguiente: ${esc(ALMA_LANZ.flatMap(([f, ts]) => ts.map((t, i) => [f + "|" + i, t])).find(([k]) => !A.lanz[k])?.[1] || "¡todo listo! 🎉")}</p><button class="btn mini" data-act="sub" data-s="agencia" data-id="Lanzamiento">Ver hoja de ruta</button></section>
+      <section class="t s4 ro"><h2>📞 Seguimientos</h2><ul class="lista">${seg.map(x => `<li><span class="chip ${x.seguimiento < hoy() ? "vi" : ""}">${x.seguimiento < hoy() ? "Atrasado" : fCorta(x.seguimiento)}</span><button class="txt enlace-n" data-act="alma-cli" data-id="${x.id}"><b>${esc(x.cliente)}</b><br><span class="sub">${esc(x.siguiente || x.estado)}</span></button></li>`).join("") || `<li class="vacio">Sin seguimientos para estos días</li>`}</ul></section>
+      <section class="t s4"><h2>💸 Cobros pendientes</h2><ul class="lista">${st.pend.slice(0, 6).map(p => `<li><span class="chip ${p.fecha && p.fecha < hoy() ? "vi" : ""}">${p.fecha ? fCorta(p.fecha) : "—"}</span><span class="txt">${esc(p.concepto)}<br><span class="sub">${esc(p.cliente || "")}</span></span><span class="der">${dinero(p.m, p.mon)}</span>${check("alma-pagado", p.id, false)}</li>`).join("") || `<li class="vacio">Nada pendiente</li>`}</ul></section>
+      <section class="t s7"><h2>✅ Próximas tareas ${btnNuevo("almatareas", "+ Tarea", "mini")}</h2><ul class="lista">${tareas.map(filaAlmaT).join("") || `<li class="vacio">Sin tareas pendientes</li>`}</ul></section>
+      <section class="t s5"><h2>Embudo de clientes</h2>${ALMA_ETAPAS.map(e => { const n = st.cs.filter(x => x.estado === e).length; return `<div class="cat-fila"><div class="top"><span>${e}</span><span>${n}</span></div><div class="barra-p"><div style="width:${pct(n, st.cs.length || 1)}%"></div></div></div>`; }).join("")}
+        <p class="sub" style="margin-top:8px">Tasa de cierre: ${pct(st.cs.filter(x => ["Activo", "En pausa", "Terminado"].includes(x.estado)).length, st.cs.length)}% · Costos de herramientas: ${dinero(st.herr)}/mes · Margen estimado: ${dinero(st.mrr - st.herr)}/mes</p></section>
+      <section class="t s12"><h2>Ingresos de la agencia</h2><div class="fig" style="min-height:220px"><canvas id="ch-alma"></canvas></div></section>`;
+  } else if (s === "Clientes") {
+    c = `<section class="t s12"><h2>Clientes y prospectos ${btnNuevo("agencia", "+ Cliente o lead", "mini")}</h2><p class="sub">Arrastra las tarjetas entre etapas. Toca una para ver su ficha completa.</p>
+      <div class="alma-kanban">${ALMA_ETAPAS.map(e => `<div class="ak-col"><h3>${e} <span class="chip">${st.cs.filter(x => x.estado === e).length}</span></h3><div class="ak-lista" data-alma-etapa="${e}">${st.cs.filter(x => x.estado === e).map(x => `<div class="ak-card" data-id="${x.id}" data-act="alma-cli"><b>${esc(x.cliente)}</b>${DEF.agencia.ficha(x)}${x.onb && x.estado === "Activo" ? `<small>Onboarding ${pct(ALMA_ONB.filter((_, i) => x.onb[i]).length, ALMA_ONB.length)}%</small>` : ""}</div>`).join("")}</div></div>`).join("")}</div></section>`;
+  } else if (s === "Tareas") { const f = ui.almaTF || "Pendientes", ts = col("almatareas").filter(t => f === "Todas" || (f === "Hechas" ? t.hecha : !t.hecha)).sort((a, b) => (a.fecha || "9").localeCompare(b.fecha || "9"));
+    c = `<section class="t s12"><h2>Tareas de la agencia ${btnNuevo("almatareas", "+ Tarea", "mini")}</h2><div class="chips" style="margin-bottom:10px">${["Pendientes", "Hechas", "Todas"].map(x => `<button class="chip ${x === f ? "vi" : ""}" data-act="alma-tf" data-id="${x}">${x}</button>`).join("")}</div>
+      <form class="f" data-form="alma-t"><input name="t" placeholder="Nueva tarea rápida" required><select name="cliente"><option value="">Sin cliente</option>${col("agencia").map(x => `<option>${esc(x.cliente)}</option>`).join("")}</select><input type="date" name="fecha"><button class="btn">+</button></form>
+      <ul class="lista">${ts.map(filaAlmaT).join("") || `<li class="vacio">Nada por aquí</li>`}</ul><p class="sub">Las tareas con fecha aparecen en tu Agenda.</p></section>`; }
+  else if (s === "Planes y precios") { const mens = A.planes.filter(p => p.tipo === "Mensual" && p.id.startsWith("pl-")), otros = A.planes.filter(p => !mens.includes(p));
+    c = `<section class="t s12"><h2>Planes mensuales</h2><p class="sub">Es una propuesta inicial de precios en dólares para clientes de Colombia y México. Toca ✎ para ajustar nombre, precio o lo que incluye.</p>
+      <div class="planes">${mens.map(p => tarjetaPlan(p)).join("")}</div></section>
+      <section class="t s12"><h2>Servicios extra y únicos ${`<button class="btn mini" data-act="alma-plan-nuevo">+ Servicio</button>`}</h2><div class="planes extras">${otros.map(p => tarjetaPlan(p)).join("")}</div>
+      <p class="sub">Consejo: ofrece la Auditoría como puerta de entrada; si el cliente contrata un plan en 30 días, descuéntala del primer mes.</p></section>
+      ${ui.almaPlanEd ? modalPlan() : ""}`; }
+  else if (s === "Cobros") { const ps = [...col("almapagos")].sort((a, b) => (b.fecha || "").localeCompare(a.fecha || ""));
+    c = `<section class="t s7"><h2>Cobros ${btnNuevo("almapagos", "+ Cobro", "mini")}</h2><div class="fila-btn" style="margin-bottom:8px"><button class="btn cl mini" data-act="alma-cobros-mes">⚡ Crear cobros de este mes a clientes activos</button></div>
+      <ul class="lista">${ps.map(p => `<li class="${p.estado === "Pagado" ? "hecha" : ""}">${check("alma-pagado", p.id, p.estado === "Pagado")}<span class="chip ${p.estado !== "Pagado" && p.fecha && p.fecha < hoy() ? "vi" : ""}">${p.fecha ? fCorta(p.fecha) : "—"}</span><span class="txt">${esc(p.concepto)}<br><span class="sub">${esc(p.cliente || "")}</span></span><span class="der">${dinero(p.m, p.mon)}</span><button class="x" data-act="reg-abrir" data-c="almapagos" data-id="${p.id}">✎</button></li>`).join("") || `<li class="vacio">Sin cobros registrados</li>`}</ul>
+      <p class="sub">Al marcar un cobro como pagado pasa solo a Finanzas como ingreso de «Agencia».</p></section>
+      <section class="t s5 am"><h2>Herramientas y costos ${btnNuevo("almaherr", "+", "mini")}</h2><ul class="lista">${col("almaherr").map(h => `<li><span class="txt">${esc(h.n)}<br><span class="sub">${esc(h.para || "")}</span></span><span class="der">${dinero(+h.m || 0, h.mon)}/${(h.ciclo || "Mes").toLowerCase()}</span><button class="x" data-act="reg-abrir" data-c="almaherr" data-id="${h.id}">✎</button></li>`).join("") || `<li class="vacio">Canva, CapCut, Meta Business, herramientas de IA…</li>`}</ul>
+      <form class="f fg" data-form="alma-meta" style="margin-top:12px"><label class="campo">Meta de ingreso mensual<input type="number" name="mrr" value="${A.meta.mrr}"></label><label class="campo">Moneda<select name="mon">${monOpc().map(m => `<option ${m === A.meta.mon ? "selected" : ""}>${m}</option>`).join("")}</select></label><label class="campo">Meta de clientes activos<input type="number" name="clientes" value="${A.meta.clientes}"></label><div class="fila-btn full"><button class="btn mini">Guardar metas</button></div></form></section>`; }
+  else if (s === "Marca") { const M = A.marca, campos = [["eslogan", "Eslogan", 1], ["mision", "Misión", 3], ["vision", "Visión", 2], ["valores", "Valores (uno por línea)", 5], ["cliente", "Cliente ideal", 3], ["diferencial", "Lo que nos hace diferentes", 3], ["tono", "Tono de comunicación", 2], ["redes", "Redes de la agencia", 1], ["colores", "Colores de marca", 1], ["contacto", "Contacto para propuestas (correo, WhatsApp, web)", 1]];
+    c = `<section class="t s12 cr"><h2>Identidad de Alma Studio</h2><p class="sub">Te dejé una propuesta basada en tu perfil (UGC, marketing digital, IA y tecnología). Edítala hasta que te represente.</p>
+      <form class="f fg" data-form="alma-marca">${campos.map(([k, l, r]) => `<label class="campo ${r > 1 ? "full" : ""}">${l}${r > 1 ? `<textarea name="${k}" rows="${r}">${esc(M[k] || "")}</textarea>` : `<input name="${k}" value="${esc(M[k] || "")}">`}</label>`).join("")}
+      <div class="fila-btn full"><button class="btn am">Guardar</button><button type="button" class="btn cl" data-act="alma-propuesta" data-id="">📄 Ver presentación de la agencia</button></div></form></section>`; }
+  else c = `<section class="t s12"><h2>Hoja de ruta para lanzar Alma Studio</h2><div class="lanz">${ALMA_LANZ.map(([f, ts]) => { const ok = ts.filter((_, i) => A.lanz[f + "|" + i]).length; return `<div class="lanz-f"><h3>${f} <span class="chip ${ok === ts.length ? "vi" : "am"}">${ok}/${ts.length}</span></h3><ul class="lista">${ts.map((t, i) => `<li class="${A.lanz[f + "|" + i] ? "hecha" : ""}">${check("alma-lanz", f + "|" + i, A.lanz[f + "|" + i])}<span class="txt">${esc(t)}</span></li>`).join("")}</ul></div>`; }).join("")}</div>
+      <p class="sub">Para temas legales y tributarios consulta con un contador: depende de si facturas desde Colombia o México.</p></section>`;
+  return hero + subtabs("agencia", S) + c;
+}
+const filaAlmaT = t => `<li class="${t.hecha ? "hecha" : ""}">${check("alma-t", t.id, t.hecha)}<span class="txt">${esc(t.t)}<br><span class="sub">${[t.cliente, t.tipo, t.fecha ? (t.fecha < hoy() && !t.hecha ? "⚠ " : "") + fCorta(t.fecha) + (t.hora ? " " + t.hora : "") : ""].filter(Boolean).map(esc).join(" · ")}</span></span><button class="x" data-act="reg-abrir" data-c="almatareas" data-id="${t.id}">✎</button></li>`;
+const tarjetaPlan = p => `<div class="plan ${p.top ? "top" : ""}">${p.top ? `<span class="plan-top">Más elegido</span>` : ""}<h3>${esc(p.n)}</h3><small>${esc(p.lema || "")}</small>
+  <p class="plan-precio">${dinero(+p.precio, p.mon)}<small>${p.tipo === "Mensual" ? "/mes" : p.tipo === "Por hora" ? "/hora" : " pago único"}</small></p>${(p.mon || "USD") !== monBase() ? `<small class="conv">≈ ${dinero(conv(+p.precio, p.mon))}</small>` : ""}
+  <ul>${lineas(p.incluye).map(x => `<li>${esc(x)}</li>`).join("")}</ul>${p.ideal ? `<p class="sub">Ideal para: ${esc(p.ideal)}</p>` : ""}<button class="btn cl mini" data-act="alma-plan-ed" data-id="${p.id}">✎ Editar</button></div>`;
+function modalPlan() { const p = ui.almaPlanEd === "nuevo" ? {id: "", n: "", lema: "", precio: "", mon: "USD", tipo: "Único", incluye: "", ideal: ""} : planDe(ui.almaPlanEd); if (!p) return "";
+  return `<section class="t s12 am"><h2>${p.id ? "Editar " + esc(p.n) : "Nuevo servicio"}</h2><form class="f fg" data-form="alma-plan" data-id="${p.id}"><label class="campo">Nombre<input name="n" value="${esc(p.n)}" required></label><label class="campo">Frase corta<input name="lema" value="${esc(p.lema || "")}"></label>
+    <label class="campo">Precio<input type="number" name="precio" value="${p.precio}"></label><label class="campo">Moneda<select name="mon">${monOpc().map(m => `<option ${m === p.mon ? "selected" : ""}>${m}</option>`).join("")}</select></label><label class="campo">Cobro<select name="tipo">${["Mensual", "Único", "Por hora"].map(t => `<option ${t === p.tipo ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+    <label class="campo full">Qué incluye (uno por línea)<textarea name="incluye" rows="6">${esc(p.incluye || "")}</textarea></label><label class="campo full">Ideal para<input name="ideal" value="${esc(p.ideal || "")}"></label>
+    <div class="fila-btn full" style="justify-content:space-between">${p.id ? `<button type="button" class="btn peligro mini" data-act="alma-plan-x" data-id="${p.id}">Borrar</button>` : "<span></span>"}<span><button type="button" class="btn cl" data-act="alma-plan-cerrar">Cancelar</button> <button class="btn am">Guardar</button></span></div></form></section>`; }
+function vAlmaCliente(x) {
+  x.onb ||= {}; const ts = col("almatareas").filter(t => t.cliente === x.cliente), ps = col("almapagos").filter(p => p.cliente === x.cliente), onbOk = ALMA_ONB.filter((_, i) => x.onb[i]).length;
+  const pagado = ps.filter(p => p.estado === "Pagado").reduce((s, p) => s + conv(p.m, p.mon), 0);
+  return `<div class="v-cab alma-cab"><button class="btn cl mini" data-act="alma-cli-x">‹ Alma Studio</button><div><h2>${esc(x.cliente)}</h2><p>${[x.nicho, x.ig, x.contacto, x.email].filter(Boolean).map(esc).join(" · ")}</p><div class="chips">${chip(x.estado || "Lead", "am")}${x.plan ? chip(x.plan, "ro") : ""}${x.fee ? chip(dinero(+x.fee, x.mon) + "/mes") : ""}${x.fuente ? chip("vía " + x.fuente) : ""}</div></div>
+    <div class="fila-btn"><button class="btn am mini" data-act="reg-abrir" data-c="agencia" data-id="${x.id}">✎ Editar</button><button class="btn ro mini" data-act="alma-propuesta" data-id="${x.id}">📄 Propuesta</button></div></div>
+    <section class="t s4 am"><h2>Etapa</h2><div class="chips">${ALMA_ETAPAS.map(e => `<button class="chip ${e === x.estado ? "vi" : ""}" data-act="alma-etapa" data-id="${e}">${e}</button>`).join("")}</div>
+      ${x.siguiente ? `<p style="margin-top:10px"><b>Siguiente paso:</b> ${esc(x.siguiente)}${x.seguimiento ? ` · ${fLarga(x.seguimiento)}` : ""}</p>` : ""}
+      <div class="stats v-stats" style="margin-top:10px"><div class="stat"><span class="num">${dinero(pagado)}</span><small>cobrado en total</small></div><div class="stat"><span class="num">${x.inicio ? Math.max(0, Math.floor(difDias(x.inicio, hoy()) / 30)) : 0}</span><small>meses juntos</small></div></div></section>
+    <section class="t s4 ro"><h2>Onboarding <span class="chip">${onbOk}/${ALMA_ONB.length}</span></h2><div class="barra-p"><div style="width:${pct(onbOk, ALMA_ONB.length)}%"></div></div><ul class="lista">${ALMA_ONB.map((t, i) => `<li class="${x.onb[i] ? "hecha" : ""}">${check("alma-onb", i, x.onb[i])}<span class="txt">${t}</span></li>`).join("")}</ul></section>
+    <section class="t s4"><h2>Tareas</h2><form class="f" data-form="alma-t"><input type="hidden" name="cliente" value="${esc(x.cliente)}"><input name="t" placeholder="Nueva tarea" required><input type="date" name="fecha"><button class="btn mini">+</button></form><ul class="lista">${ts.sort((a, b) => (a.hecha - b.hecha) || (a.fecha || "9").localeCompare(b.fecha || "9")).map(filaAlmaT).join("") || `<li class="vacio">Sin tareas</li>`}</ul></section>
+    <section class="t s6"><h2>Cobros <button class="btn mini" data-act="reg-nuevo" data-c="almapagos" data-k="cliente" data-v="${esc(x.cliente)}">+ Cobro</button></h2><ul class="lista">${ps.map(p => `<li class="${p.estado === "Pagado" ? "hecha" : ""}">${check("alma-pagado", p.id, p.estado === "Pagado")}<span class="chip">${p.fecha ? fCorta(p.fecha) : "—"}</span><span class="txt">${esc(p.concepto)}</span><span class="der">${dinero(p.m, p.mon)}</span></li>`).join("") || `<li class="vacio">Sin cobros</li>`}</ul></section>
+    <section class="t s6 cr"><h2>Entregables y notas</h2>${x.entregables ? `<h3>Entregables</h3><ul>${lineas(x.entregables).map(e => `<li>${esc(e)}</li>`).join("")}</ul>` : ""}${x.nota ? `<h3>Notas</h3><p>${esc(x.nota)}</p>` : ""}${!x.entregables && !x.nota ? `<p class="vacio">Toca «Editar» para agregar entregables y notas.</p>` : ""}</section>`;
+}
+function propuestaAlma(x) {
+  const A = almaC(), M = A.marca, mens = A.planes.filter(p => p.tipo === "Mensual" && p.id.startsWith("pl-")), extras = A.planes.filter(p => !mens.includes(p));
+  const html = `<div class="rep-barra"><button class="btn" onclick="print()">🖨️ Imprimir o guardar PDF</button><button class="btn cl" data-act="rep-cerrar">Cerrar</button></div>
+  <article class="rep alma-rep"><header class="alma-portada"><small>PROPUESTA COMERCIAL</small><h1>Alma Studio</h1><p>${esc(M.eslogan)}</p>${x ? `<p class="para">Preparada para <b>${esc(x.cliente)}</b> · ${fLarga(hoy())}</p>` : ""}</header>
+    <h2>Quiénes somos</h2><p>${esc(M.mision)}</p><p><b>Lo que nos hace diferentes:</b> ${esc(M.diferencial)}</p>
+    <h2>Nuestros valores</h2><ul>${lineas(M.valores).map(v => `<li>${esc(v)}</li>`).join("")}</ul>
+    <h2>Planes mensuales</h2><div class="rep-planes">${mens.map(p => `<div class="${x?.plan === p.n ? "elegido" : ""}"><h3>${esc(p.n)}</h3><b>${dinero(+p.precio, p.mon)}/mes</b><ul>${lineas(p.incluye).map(i => `<li>${esc(i)}</li>`).join("")}</ul></div>`).join("")}</div>
+    <h2>Servicios adicionales</h2><table>${extras.map(p => `<tr><td><b>${esc(p.n)}</b><br><small>${esc(lineas(p.incluye).slice(0, 2).join(" · "))}</small></td><td>${dinero(+p.precio, p.mon)}${p.tipo === "Mensual" ? "/mes" : p.tipo === "Por hora" ? "/hora" : ""}</td></tr>`).join("")}</table>
+    <h2>Cómo trabajamos</h2><ol><li>Reunión de diagnóstico y brief</li><li>Estrategia y calendario del primer mes</li><li>Producción y publicación</li><li>Reporte mensual con resultados y mejoras</li></ol>
+    <p><b>Condiciones:</b> pago mensual por anticipado, contrato mínimo de 3 meses en planes mensuales. Propuesta válida por 15 días.</p>
+    ${M.contacto ? `<p><b>Contacto:</b> ${esc(M.contacto)}</p>` : ""}<p class="rep-pie">Alma Studio · ${esc(M.redes || "")}</p></article>`;
+  let r = document.getElementById("reporte"); if (!r) { r = document.createElement("div"); r.id = "reporte"; document.body.append(r); }
+  r.innerHTML = html; r.hidden = false; document.body.classList.add("con-reporte"); scrollTo(0, 0);
+}
+function eventosAlma() {
+  const ev = [];
+  col("almatareas").forEach(t => { if (!t.fecha || t.hecha) return; const ini = t.hora ? new Date(`${t.fecha}T${t.hora}`) : fecha(t.fecha), fin = new Date(ini); if (t.hora) fin.setHours(fin.getHours() + 1); else fin.setDate(fin.getDate() + 1);
+    ev.push({id: `x|almatareas|${t.id}|fecha`, title: `✨ ${t.t}${t.cliente ? " · " + t.cliente : ""}`, start: ini, end: fin, allDay: !t.hora, backgroundColor: PAL.vi, textColor: PAL.cr}); });
+  col("agencia").forEach(c => { if (!c.seguimiento || c.estado === "Terminado") return; const f2 = fecha(c.seguimiento); f2.setDate(f2.getDate() + 1); ev.push({id: `x|agencia|${c.id}|seguimiento`, title: `📞 ${c.cliente}: ${c.siguiente || "seguimiento"}`, start: fecha(c.seguimiento), end: f2, allDay: true, backgroundColor: PAL.ro, textColor: PAL.ma}); });
+  return ev;
+}
+function finanzasAlma(quiero) { col("almapagos").forEach(p => { if (p.estado === "Pagado" && +p.m > 0) quiero.set("alma:" + p.id, {tipo: "ingreso", c: `Alma Studio: ${p.concepto}${p.cliente ? " (" + p.cliente + ")" : ""}`, m: +p.m, mon: p.mon || monBase(), cat: "Agencia", d: p.fecha || hoy()}); }); }
+Object.assign(ACT, {
+  "alma-cli": el => { ui.almaCli = el.dataset.id; scrollTo(0, 0); },
+  "alma-cli-x": () => { ui.almaCli = null; },
+  "alma-etapa": el => { const x = porId(col("agencia"), ui.almaCli); if (x) { const antes = x.estado; x.estado = el.dataset.id; if (x.estado === "Activo" && antes !== "Activo") { x.inicio ||= hoy(); fiesta(); } } },
+  "alma-onb": el => { const x = porId(col("agencia"), ui.almaCli); if (x) { x.onb ||= {}; x.onb[el.dataset.id] = !x.onb[el.dataset.id]; } },
+  "alma-t": el => { const t = porId(col("almatareas"), el.dataset.id); if (t) t.hecha = !t.hecha; },
+  "alma-tf": el => { ui.almaTF = el.dataset.id; },
+  "alma-pagado": el => { const p = porId(col("almapagos"), el.dataset.id); if (p) { p.estado = p.estado === "Pagado" ? "Pendiente" : "Pagado"; if (p.estado === "Pagado") { p.fecha ||= hoy(); aviso("¡Cobrado! Pasó a Finanzas 💸"); } } },
+  "alma-lanz": el => { const A = almaC(); A.lanz[el.dataset.id] = !A.lanz[el.dataset.id]; if (A.lanz[el.dataset.id]) fiesta(30); },
+  "alma-plan-ed": el => { ui.almaPlanEd = el.dataset.id; setTimeout(() => document.querySelector("[data-form=alma-plan]")?.scrollIntoView({behavior: "smooth"}), 50); },
+  "alma-plan-nuevo": () => { ui.almaPlanEd = "nuevo"; setTimeout(() => document.querySelector("[data-form=alma-plan]")?.scrollIntoView({behavior: "smooth"}), 50); },
+  "alma-plan-cerrar": () => { ui.almaPlanEd = null; },
+  "alma-plan-x": el => doble(el, "¿Seguro?", () => { const A = almaC(); A.planes = A.planes.filter(p => p.id !== el.dataset.id); ui.almaPlanEd = null; guardar(); pintar(); }),
+  "alma-propuesta": el => { propuestaAlma(el.dataset.id ? porId(col("agencia"), el.dataset.id) : null); return false; },
+  "alma-cobros-mes": () => { const mes = hoy().slice(0, 7); let n = 0; col("agencia").filter(c => c.estado === "Activo").forEach(c => { const m = +c.fee || planDe(almaC().planes.find(p => p.n === c.plan)?.id)?.precio; if (!m) return;
+      if (col("almapagos").some(p => p.cliente === c.cliente && (p.fecha || "").startsWith(mes) && p.concepto.startsWith("Mensualidad"))) return;
+      col("almapagos").push({id: uid(), concepto: `Mensualidad ${fecha(hoy()).toLocaleDateString("es", {month: "long"})}`, cliente: c.cliente, m, mon: +c.fee ? c.mon || monBase() : almaC().planes.find(p => p.n === c.plan)?.mon, fecha: `${mes}-05`, estado: "Pendiente"}); n++; });
+    aviso(n ? `${n} cobro${n > 1 ? "s" : ""} creado${n > 1 ? "s" : ""}` : "No hay clientes activos con fee o ya están creados"); }
+});
+Object.assign(FORM, {
+  "alma-marca": d => { Object.assign(almaC().marca, d); aviso("Identidad guardada ✨"); },
+  "alma-meta": d => { almaC().meta = {mrr: +d.mrr || 0, mon: d.mon, clientes: +d.clientes || 0}; aviso("Metas guardadas"); },
+  "alma-plan": (d, f) => { const A = almaC(), id = f.dataset.id, v = {n: d.n.trim(), lema: d.lema.trim(), precio: +d.precio || 0, mon: d.mon, tipo: d.tipo, incluye: d.incluye, ideal: d.ideal.trim()};
+    if (id) Object.assign(planDe(id), v); else A.planes.push({id: "ex-" + uid(), ...v}); ui.almaPlanEd = null; aviso("Guardado ✓"); },
+  "alma-t": d => { col("almatareas").push({id: uid(), creado: hoy(), t: d.t.trim(), cliente: d.cliente || "", fecha: d.fecha || "", hora: "", tipo: "", hecha: false}); }
+});
+MONTAR.agencia = () => {
+  if (window.Sortable) document.querySelectorAll("[data-alma-etapa]").forEach(l => Sortable.create(l, {group: "alma", animation: 160, ghostClass: "fantasma", delay: 120, delayOnTouchOnly: true,
+    onEnd: ev => { const x = porId(col("agencia"), ev.item.dataset.id), e = ev.to.dataset.almaEtapa; if (x && x.estado !== e) { const antes = x.estado; x.estado = e; if (e === "Activo" && antes !== "Activo") { x.inicio ||= hoy(); fiesta(); } guardar(); pintar(); } }}));
+  if (document.getElementById("ch-alma") && window.Chart) { const ms = Array.from({length: 6}, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 5 + i); return d.toISOString().slice(0, 7); });
+    graf("ch-alma", {type: "bar", data: {labels: ms.map(m => fecha(m + "-01").toLocaleDateString("es", {month: "short"})), datasets: [{label: "Cobrado", data: ms.map(m => col("almapagos").filter(p => p.estado === "Pagado" && (p.fecha || "").startsWith(m)).reduce((s, p) => s + conv(p.m, p.mon), 0)), backgroundColor: PAL.ro, borderColor: PAL.ma, borderWidth: 2, borderRadius: 8}]}, options: {maintainAspectRatio: false, plugins: {legend: {display: false}}}}); }
+};
+{ let ch = false; col("agencia").forEach(c => { if (c.estado === "Prospecto") { c.estado = "Lead"; ch = true; } if (c.tareas && !c._migT) { lineas(c.tareas).forEach(t => col("almatareas").push({id: uid(), t, cliente: c.cliente, fecha: "", hora: "", tipo: "", hecha: false})); c._migT = 1; ch = true; } });
+  (db.listas.agencia || []).forEach(x => { if (!x.hecha && !x._mig) { col("almatareas").push({id: uid(), t: x.t, cliente: "", fecha: "", hora: "", tipo: "", hecha: false}); x._mig = 1; ch = true; } });
+  if (!db.alma) { almaC(); ch = true; } if (ch) guardar(); }
+if (!CATS_G.includes("Agencia")) CATS_G.splice(CATS_G.length - 1, 0, "Agencia");
+VISTAS.agencia = vAlma;
+SECC.find(s => s[0] === "agencia")[1] = "Alma Studio";
 
 { const h = decodeURIComponent(location.hash.slice(1)), g = localStorage.getItem("hub:vista"); actual = h in VISTAS ? h : g in VISTAS ? g : "inicio"; }
 pintar();
