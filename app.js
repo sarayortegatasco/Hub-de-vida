@@ -661,7 +661,7 @@ const PILARES = ["Marketing digital", "IA", "Tecnología", "Marca personal y UGC
 const num = n => (+n || 0).toLocaleString("es");
 const corto = n => { n = +n || 0; return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(".", ",") + " M" : n >= 1e4 ? Math.round(n / 1e3) + " k" : num(n); };
 const chip = (t, c = "") => t ? `<span class="chip ${c}">${esc(t)}</span>` : "";
-const estrellas = n => `<span class="estrellas" aria-label="${n || 0} de 5">${"★".repeat(n || 0)}<i>${"★".repeat(5 - (n || 0))}</i></span>`;
+const estrellas = n => { n = Math.round((+n || 0) * 2) / 2; const e = Math.floor(n), m = n - e ? 1 : 0; return `<span class="estrellas" aria-label="${String(n).replace(".", ",")} de 5">${"★".repeat(e)}${m ? `<b class="media-e">★</b>` : ""}<i>${"★".repeat(5 - e - m)}</i>${m ? `<small class="est-num">${String(n).replace(".", ",")}</small>` : ""}</span>`; };
 const lineas = s => String(s || "").split("\n").map(x => x.trim()).filter(Boolean);
 const cuenta = (n, f = "num") => `<span class="num" data-cuenta="${+n || 0}" data-f="${f}">${f === "dinero" ? dinero(+n || 0) : f === "corto" ? corto(n) : f === "pct" ? (+n || 0) + "%" : num(n)}</span>`;
 const subtabs = (s, ls) => { const a = ui.sub[s] || ls[0]; return `<nav class="subtabs" aria-label="Apartados">${ls.map(x => `<button class="${x === a ? "on" : ""}" data-act="sub" data-s="${s}" data-id="${x}">${x}</button>`).join("")}</nav>`; };
@@ -763,7 +763,7 @@ const palabras = s => (String(s || "").trim().match(/\S+/g) || []).length;
 /* ---------- motor genérico ---------- */
 function campoHTML(k, v) {
   const full = k.full || k.t === "area" ? " full" : "", req = k.req ? "required" : "", ph = k.ph ? `placeholder="${esc(k.ph)}"` : "";
-  if (k.t === "stars") return `<div class="campo${full}">${k.l}<span class="estrellas-in">${[5, 4, 3, 2, 1].map(n => `<input type="radio" name="${k.n}" value="${n}" id="st-${k.n}-${n}" ${+v === n ? "checked" : ""}><label for="st-${k.n}-${n}" title="${n} estrellas">★</label>`).join("")}</span></div>`;
+  if (k.t === "stars") return `<div class="campo${full}">${k.l}<span class="estrellas-in">${[5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1, .5].map(n => { const id = `st-${k.n}-${String(n).replace(".", "-")}`; return `<input type="radio" name="${k.n}" value="${n}" id="${id}" ${+v === n ? "checked" : ""}><label for="${id}" class="${n % 1 ? "mi" : "md"}" title="${String(n).replace(".", ",")} estrellas"><span>★</span></label>`; }).join("")}<output class="est-val">${+v ? String(+v).replace(".", ",") : ""}</output></span></div>`;
   if (k.t === "img") return `<div class="campo campo-img full">${k.l}<div class="img-in"><div class="img-prev">${v ? `<img src="${esc(v)}" alt="">` : `<span class="img-vacia">🖼️</span>`}</div><div class="fila-btn"><label class="btn ro mini">${v ? "Cambiar imagen" : "Subir imagen"}<input type="file" accept="image/*" data-img-campo hidden></label>${v ? `<button type="button" class="btn cl mini" data-act="img-quitar">Quitar</button>` : ""}</div></div><input type="hidden" name="${k.n}" value="${esc(v)}"></div>`;
   if (k.t === "check") return `<label class="campo campo-check${full}"><input type="checkbox" class="check" name="${k.n}" ${v ? "checked" : ""}> ${k.l}</label>`;
   const lab = `<label class="campo${full}">${k.l}`;
@@ -1107,7 +1107,7 @@ function vLibro() {
 function vLecturas() {
   const ls = col("libros"), año = hoy().slice(0, 4), leidos = ls.filter(l => l.estado === "Leído" && (l.fin || "").startsWith(año));
   const meta = db.metaLectura || 12, pags = ls.filter(l => l.estado === "Leído").reduce((s, l) => s + (+l.paginas || 0), 0);
-  const media = ls.filter(l => l.estrellas).length ? (ls.reduce((s, l) => s + (+l.estrellas || 0), 0) / ls.filter(l => l.estrellas).length).toFixed(1) : "—";
+  const media = ls.filter(l => l.estrellas).length ? (ls.reduce((s, l) => s + (+l.estrellas || 0), 0) / ls.filter(l => l.estrellas).length).toFixed(1).replace(".", ",") : "—";
   return `<div class="cifras">
     <div class="cifra"><small><b>Leídos en ${año}</b></small><span class="num">${leidos.length} / ${meta}</span><div class="barra-p" style="margin-top:6px"><div style="width:${Math.min(100, pct(leidos.length, meta))}%"></div></div></div>
     <div class="cifra"><small><b>Páginas leídas</b></small>${cuenta(pags)}</div>
@@ -1959,7 +1959,7 @@ const lomoCol = r => { const i = COL_LOMO.indexOf(r.color); if (i >= 0) return i
 function lomo(r) {
   const pg = +r.paginas || 280, h = Math.round(Math.max(160, Math.min(250, 150 + pg / 6))), w = Math.round(Math.max(30, Math.min(60, 24 + pg / 18)));
   return `<button class="lomo lc${lomoCol(r)} d${(r.titulo || "").length % 3}" style="--h:${h}px;--w:${w}px" data-act="reg-abrir" data-c="libros" data-id="${r.id}" title="${esc(r.titulo)}${r.autor ? " · " + esc(r.autor) : ""}">
-    <span class="lomo-t">${esc(r.titulo)}</span>${r.autor ? `<small>${esc(r.autor.split(" ").slice(-1)[0])}</small>` : ""}${r.estrellas ? `<i class="lomo-e">${"★".repeat(r.estrellas)}</i>` : ""}</button>`;
+    <span class="lomo-t">${esc(r.titulo)}</span>${r.autor ? `<small>${esc(r.autor.split(" ").slice(-1)[0])}</small>` : ""}${r.estrellas ? `<i class="lomo-e">${"★".repeat(Math.floor(r.estrellas))}${r.estrellas % 1 ? "½" : ""}</i>` : ""}</button>`;
 }
 function portada(r) {
   const p = r.paginas ? pct(+r.pagina || 0, +r.paginas) : 0;
@@ -4359,6 +4359,7 @@ Object.assign(FORM, { "inv-calc": d => { ui.calc = {ini: +d.ini || 0, mes: +d.me
 // Inicio: una frase del resumen en la tarjeta de dinero
 { const vi = VISTAS.inicio; VISTAS.inicio = (...a) => { const h = vi(...a); try { const f = resumenMes(hoy().slice(0, 7))[0]; return h.replace(/(<section class="t s6 cr"><h2>Este mes[\s\S]*?<\/h2>)/, `$1<p class="fin-frase">${f}</p>`); } catch { return h; } }; }
 
+document.addEventListener("change", e => { const i = e.target; if (i.closest?.(".estrellas-in")) { const o = i.closest(".estrellas-in").querySelector(".est-val"); if (o) o.textContent = String(+i.value).replace(".", ","); } });
 { const h = decodeURIComponent(location.hash.slice(1)), g = localStorage.getItem("hub:vista"); actual = h in VISTAS ? h : g in VISTAS ? g : "inicio"; }
 pintar();
 iniciarSync();
