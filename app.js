@@ -63,11 +63,11 @@ const SECC = [
   ["inicio", "Inicio", "☀"], ["agenda", "Agenda", "📅"], ["habitos", "Hábitos", "✔"], ["diario", "Agradecimiento", "🙏"], ["revision", "Mi revisión", "📊"],
   ["redes", "Redes y marca", "📱"], ["colabs", "UGC y marcas", "🤝"], ["agencia", "Agencia", "🚀"], ["negocio", "Negocio", "💼"],
   ["uni", "Universidad", "🏫"], ["vol", "Voluntariados", "🌍"], ["metas", "Metas 2027", "🎯"], ["libro", "Mi libro", "✍"], ["cursos", "Cursos", "🎓"], ["lecturas", "Lecturas", "📚"],
-  ["finanzas", "Finanzas", "💶"], ["salud", "Salud", "🩺"], ["ciclo", "Ciclo", "🌸"], ["casa", "Casa", "🏡"], ["viajes", "Viajes", "✈"],
+  ["finanzas", "Finanzas", "💶"], ["salud", "Salud", "🩺"], ["ciclo", "Ciclo", "🌸"], ["casa", "Casa", "🏡"], ["viajes", "Viajes", "✈"], ["gym", "Gimnasio", "💪"],
   ["ajustes", "Ajustes", "⚙"]
 ];
 const GRUPOS = [["Mi día", ["inicio", "agenda", "habitos", "diario", "revision"]], ["Mi marca", ["redes", "colabs", "agencia", "negocio"]],
-  ["Crecer", ["uni", "vol", "metas", "libro", "cursos", "lecturas"]], ["Mi vida", ["finanzas", "salud", "ciclo", "casa", "viajes"]]];
+  ["Crecer", ["uni", "vol", "metas", "libro", "cursos", "lecturas"]], ["Mi vida", ["finanzas", "salud", "ciclo", "gym", "casa", "viajes"]]];
 
 /* ---------- piezas comunes ---------- */
 const check = (act, id, on, extra = "") => `<input type="checkbox" class="check" data-act="${act}" data-id="${id}" ${extra} ${on ? "checked" : ""} aria-label="Hecho">`;
@@ -1172,7 +1172,7 @@ function vViajesAnt() {
 function inicioExtra() {
   const g = tieneGratitud(db.diario[hoy()]);
   const tarjetaG = `<section class="t s12 ${g ? "cr" : "ro"} g-inicio"><h2>${g ? "✓ Hoy ya agradeciste 💛" : "🙏 ¿Qué agradeces hoy?"} <button class="btn ${g ? "cl" : ""} mini" data-act="ir" data-id="diario">${g ? "Ver" : "Escribir"}</button></h2>${g ? `<p>${esc([db.diario[hoy()].g1, db.diario[hoy()].g2, db.diario[hoy()].g3].filter(Boolean).join(" · ") || "")}</p>` : `<p>${PREGUNTAS[new Date().getDate() % PREGUNTAS.length]}</p>`}<p class="sub">🔥 ${rachaGratitud()} días seguidos</p></section>`;
-  return revInicio() + tarjetaG + uniInicio() + volInicio() + viajesInicio() + cicloInicio() + inicioExtra2();
+  return revInicio() + tarjetaG + uniInicio() + volInicio() + viajesInicio() + gymInicio() + cicloInicio() + inicioExtra2();
 }
 function inicioExtra2() {
   const cont = col("contenido").filter(c => c.fecha >= hoy() && c.estado !== "Publicado").sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(0, 3);
@@ -3027,6 +3027,259 @@ function finanzasViajes(quiero) {
   col("vgastos").forEach(g => { const v = porId(col("viajes"), g.viaje); if (!v || v.aFinanzas === false || !(+g.m > 0)) return;
     quiero.set("viaje:" + g.id, {tipo: "gasto", c: `${nombreV(v)}: ${g.c}`, m: +g.m, mon: g.mon || monBase(), cat: "Viajes", d: g.fecha || v.inicio || hoy()}); });
 }
+
+/* =========================================================
+   v10: GIMNASIO EN CASA (rutinas por zona, equipo y tiempo)
+   ========================================================= */
+const EQUIPO = {silla: "🪑 Silla o sofá", pared: "🧱 Pared", toalla: "🧻 Toalla", peso: "🎒 Botellas o mochila con libros", mancuernas: "🏋 Mancuernas", banda: "➰ Banda elástica", mat: "🧘 Tapete o colchoneta", escalon: "🪜 Escalón o escalera"};
+const ZONAS = {gluteos: "🍑 Glúteos", piernas: "🦵 Piernas", core: "🔥 Abdomen y core", espalda: "🧍 Espalda y postura", pecho: "💪 Pecho", brazos: "💪 Brazos", hombros: "🤸 Hombros", cardio: "❤️ Cardio", movilidad: "🧘 Movilidad"};
+// [id, nombre, zonas, equipo (o ""), nivel 1-3, cómo hacerlo, unilateral]
+const EJ = [
+  ["sentadilla", "Sentadilla", "piernas gluteos", "", 1, "Pies al ancho de caderas, baja como si te sentaras atrás, rodillas en línea con los pies, pecho arriba. ~12-15 reps."],
+  ["sent-sumo", "Sentadilla sumo", "gluteos piernas", "", 1, "Pies más abiertos y puntas hacia fuera. Baja recto y aprieta glúteos al subir."],
+  ["sent-pulso", "Sentadilla con pulsos", "piernas gluteos", "", 2, "Quédate abajo en sentadilla y haz rebotes cortos sin subir del todo."],
+  ["sent-salto", "Sentadilla con salto", "piernas cardio gluteos", "", 3, "Sentadilla y salta explosivo; aterriza suave con rodillas flexionadas."],
+  ["sent-peso", "Sentadilla goblet con peso", "piernas gluteos", "peso", 2, "Sostén la botella o mochila pegada al pecho y haz sentadillas controladas."],
+  ["sent-silla", "Sentarse y levantarse de la silla", "piernas gluteos", "silla", 1, "Siéntate apenas tocando la silla y levántate empujando con talones. Ideal para empezar."],
+  ["zancada", "Zancada atrás alternada", "piernas gluteos", "", 1, "Da un paso atrás y baja la rodilla casi al piso; vuelve y cambia de pierna.", 0],
+  ["zancada-lat", "Zancada lateral", "piernas gluteos", "", 2, "Paso amplio al lado, flexiona esa rodilla y lleva la cadera atrás. Alterna."],
+  ["bulgara", "Sentadilla búlgara", "gluteos piernas", "silla", 2, "Pie de atrás sobre la silla; baja recto con el peso en la pierna de adelante.", 1],
+  ["puente", "Puente de glúteo", "gluteos core", "", 1, "Boca arriba, rodillas dobladas; sube la cadera apretando glúteos 1 segundo arriba."],
+  ["puente-1", "Puente a una pierna", "gluteos core", "", 2, "Como el puente, pero con una pierna estirada al aire.", 1],
+  ["hip-thrust", "Hip thrust en el sofá", "gluteos", "silla", 2, "Espalda alta apoyada en el borde del sofá; sube la cadera hasta quedar recta. Con peso en la cadera si puedes."],
+  ["patada", "Patada de glúteo en cuadrupedia", "gluteos", "", 1, "En cuatro apoyos, lleva una pierna doblada hacia el techo sin arquear la espalda.", 1],
+  ["fire", "Abducción en cuadrupedia (fire hydrant)", "gluteos", "", 1, "En cuatro apoyos, abre la rodilla hacia el lado manteniéndola doblada.", 1],
+  ["clam", "Almeja (clamshell)", "gluteos", "", 1, "De lado, rodillas dobladas; abre la rodilla de arriba sin mover la cadera. Con banda, mejor.", 1],
+  ["abd-lat", "Elevación lateral de pierna", "gluteos piernas", "", 1, "Acostada de lado, sube la pierna de arriba recta y baja lento.", 1],
+  ["banda-camina", "Caminata lateral con banda", "gluteos", "banda", 1, "Banda sobre las rodillas o tobillos; semisentadilla y pasos laterales sin juntar pies."],
+  ["peso-muerto", "Peso muerto rumano", "gluteos piernas espalda", "peso", 2, "Rodillas suaves, lleva la cadera atrás bajando el peso por las piernas con la espalda recta."],
+  ["pm-1", "Peso muerto a una pierna", "gluteos piernas core", "", 2, "Inclina el torso mientras una pierna va atrás recta, como una T. Equilibrio y glúteo.", 1],
+  ["step-up", "Subir al escalón", "piernas gluteos cardio", "escalon", 1, "Sube con un pie empujando con el talón y baja controlado. Alterna."],
+  ["gemelos", "Elevación de talones", "piernas", "", 1, "De pie (si puedes, en el borde de un escalón), sube en puntas y baja lento."],
+  ["pared-sent", "Sentadilla isométrica en la pared", "piernas gluteos", "pared", 1, "Espalda en la pared, rodillas a 90°. Aguanta."],
+  ["plancha", "Plancha", "core hombros", "", 1, "Antebrazos bajo los hombros, cuerpo recto, aprieta abdomen y glúteos."],
+  ["plancha-lat", "Plancha lateral", "core", "", 2, "Sobre un antebrazo, cadera arriba en línea. Cambia de lado a la mitad.", 1],
+  ["plancha-toque", "Plancha con toque de hombro", "core hombros", "", 2, "En plancha alta, toca el hombro contrario sin balancear la cadera."],
+  ["escalador", "Escaladores", "core cardio", "", 2, "En plancha alta, lleva rodillas al pecho alternando rápido."],
+  ["dead-bug", "Bicho muerto (dead bug)", "core", "", 1, "Boca arriba, brazos y rodillas arriba; estira brazo y pierna contrarios sin despegar la espalda baja."],
+  ["crunch", "Crunch abdominal", "core", "", 1, "Rodillas dobladas, despega hombros del piso exhalando. Cuello relajado."],
+  ["bici", "Bicicleta abdominal", "core", "", 2, "Codo hacia la rodilla contraria alternando, lento y controlado."],
+  ["piernas-elev", "Elevación de piernas", "core", "", 2, "Boca arriba, piernas rectas; súbelas y bájalas sin tocar el piso. Manos bajo la cadera."],
+  ["hollow", "Hollow hold", "core", "", 3, "Boca arriba, espalda baja pegada, hombros y piernas despegados. Aguanta."],
+  ["superman", "Superman", "espalda gluteos", "", 1, "Boca abajo, sube brazos y piernas a la vez, aguanta 2 segundos y baja."],
+  ["ytw", "Y-T-W boca abajo", "espalda hombros", "", 1, "Boca abajo, sube los brazos formando Y, luego T, luego W apretando omóplatos."],
+  ["bird-dog", "Bird dog", "core espalda", "", 1, "En cuatro apoyos, estira brazo y pierna contrarios; alterna sin mover la cadera."],
+  ["remo-toalla", "Remo con toalla en la puerta", "espalda brazos", "toalla", 1, "Toalla alrededor de la manija de una puerta firme; inclínate atrás y tira llevando codos atrás."],
+  ["remo-peso", "Remo inclinada con peso", "espalda brazos", "peso", 1, "Torso inclinado y espalda recta; sube las botellas o mochila hacia la cadera."],
+  ["remo-banda", "Remo con banda", "espalda brazos", "banda", 1, "Banda anclada o en los pies; tira llevando los codos atrás y abre el pecho."],
+  ["face-pull", "Apertura con banda (pull apart)", "espalda hombros", "banda", 1, "Banda frente al pecho con brazos rectos; ábrela juntando omóplatos."],
+  ["angel", "Ángeles en la pared", "espalda hombros movilidad", "pared", 1, "Espalda en la pared, brazos en W; súbelos y bájalos sin despegar."],
+  ["flexion-pared", "Flexiones en la pared", "pecho brazos", "pared", 1, "Manos en la pared, cuerpo recto; acerca el pecho y empuja."],
+  ["flexion-rod", "Flexiones con rodillas", "pecho brazos core", "", 1, "Rodillas apoyadas, cuerpo recto de rodillas a cabeza; baja el pecho."],
+  ["flexion", "Flexiones", "pecho brazos core", "", 3, "Plancha alta, codos a 45°, baja el pecho casi al piso."],
+  ["flexion-inc", "Flexiones inclinadas en la silla", "pecho brazos", "silla", 1, "Manos en el borde de la silla o sofá firme; baja el pecho."],
+  ["fondos", "Fondos de tríceps en la silla", "brazos", "silla", 1, "Manos en el borde, baja doblando codos hacia atrás y sube."],
+  ["biceps-peso", "Curl de bíceps", "brazos", "peso", 1, "Codos pegados al cuerpo, sube las botellas o mancuernas y baja lento."],
+  ["biceps-banda", "Curl de bíceps con banda", "brazos", "banda", 1, "Pisa la banda y sube las manos sin mover los codos."],
+  ["press-hombro", "Press de hombros", "hombros brazos", "peso", 1, "Botellas a la altura de los hombros; empuja arriba sin arquear la espalda."],
+  ["elev-lat", "Elevaciones laterales", "hombros", "peso", 1, "Brazos a los lados con codos suaves; sube hasta la altura de los hombros."],
+  ["pike", "Flexión pica", "hombros brazos", "", 3, "Cadera arriba en V invertida, dobla codos llevando la cabeza al piso."],
+  ["circulos", "Círculos de brazos", "hombros movilidad", "", 1, "Brazos estirados a los lados, círculos pequeños hacia adelante y luego atrás."],
+  ["triceps-ext", "Extensión de tríceps", "brazos", "peso", 1, "Una botella con ambas manos detrás de la cabeza; estira los brazos arriba."],
+  ["jacks", "Jumping jacks", "cardio", "", 1, "Salta abriendo piernas y brazos; versión suave: paso lateral sin saltar."],
+  ["rodillas", "Rodillas al pecho", "cardio core", "", 2, "Corre en el sitio subiendo rodillas a la altura de la cadera."],
+  ["talones", "Talones al glúteo", "cardio piernas", "", 1, "Trota en el sitio llevando talones a los glúteos."],
+  ["burpee", "Burpee", "cardio piernas pecho", "", 3, "Baja, pies atrás a plancha, vuelve y salta. Versión suave: sin salto y caminando los pies."],
+  ["skater", "Saltos de patinador", "cardio piernas gluteos", "", 2, "Salta de lado a lado aterrizando en una pierna."],
+  ["boxeo", "Golpes de boxeo", "cardio hombros core", "", 1, "Postura de guardia, golpes rápidos al frente girando el torso."],
+  ["gato", "Gato-vaca", "movilidad espalda", "", 1, "En cuatro apoyos, arquea y redondea la espalda con la respiración."],
+  ["cadera-circ", "Círculos de cadera", "movilidad", "", 1, "De pie, manos en la cintura, círculos amplios en ambos sentidos."],
+  ["mundo", "El estiramiento más grande del mundo", "movilidad piernas", "", 1, "Zancada adelante, mano al piso por dentro del pie y gira el torso abriendo el brazo al techo.", 1],
+  ["perro", "Perro boca abajo", "movilidad piernas hombros", "", 1, "Cadera arriba en V invertida, talones hacia el piso, pedalea suave."],
+  ["cobra", "Cobra", "movilidad espalda core", "", 1, "Boca abajo, empuja el pecho arriba con las manos, hombros lejos de las orejas."],
+  ["nino", "Postura del niño", "movilidad espalda", "", 1, "Rodillas abiertas, glúteos a los talones y brazos largos al frente. Respira."],
+  ["isquio", "Estiramiento de isquiotibiales", "movilidad piernas", "", 1, "Sentada con una pierna estirada, inclínate desde la cadera hacia el pie.", 1],
+  ["paloma", "Paloma (glúteo)", "movilidad gluteos", "", 1, "Una pierna doblada al frente y la otra estirada atrás; inclínate suave.", 1],
+  ["cuadriceps", "Estiramiento de cuádriceps", "movilidad piernas", "", 1, "De pie, lleva el talón al glúteo sosteniendo el pie.", 1],
+  ["pecho-est", "Estiramiento de pecho en la pared", "movilidad pecho hombros", "pared", 1, "Antebrazo en la pared y gira el cuerpo hacia el lado contrario.", 1],
+  ["torsion", "Torsión acostada", "movilidad espalda", "", 1, "Boca arriba, rodillas a un lado y mirada al otro.", 1],
+  ["cuello", "Movilidad de cuello y hombros", "movilidad hombros", "", 1, "Inclina la cabeza a cada lado y haz círculos de hombros hacia atrás."]
+].map(([id, n, z, eq, niv, como, uni]) => ({id, n, z: z.split(" "), eq, niv, como, uni: !!uni}));
+const EJ_ID = Object.fromEntries(EJ.map(e => [e.id, e]));
+const FOCOS = {"Glúteos y piernas": {gluteos: 4, piernas: 3, core: 1}, "Abdomen y core": {core: 5, gluteos: 1, cardio: 1}, "Espalda y postura": {espalda: 5, hombros: 2, core: 2},
+  "Brazos y hombros": {brazos: 4, hombros: 4, pecho: 2}, "Pecho y brazos": {pecho: 4, brazos: 4, core: 1}, "Cuerpo completo": {piernas: 2, gluteos: 2, core: 2, espalda: 2, pecho: 1, brazos: 1, hombros: 1, cardio: 1},
+  "Cardio y resistencia": {cardio: 5, piernas: 1, core: 1}, "Movilidad y estiramiento": {movilidad: 6}};
+const NIVELES = {Principiante: {w: 30, r: 20, niv: 1}, Intermedio: {w: 40, r: 20, niv: 2}, Avanzada: {w: 45, r: 15, niv: 3}};
+// Rutinas clave (curadas)
+const RUTINAS = [
+  {id: "r-gluteo", n: "Glúteos de acero sin equipo", min: 20, foco: "Glúteos y piernas", ej: ["puente", "sentadilla", "patada", "fire", "zancada", "sent-sumo", "puente-1", "abd-lat"]},
+  {id: "r-gluteo-sofa", n: "Glúteo con sofá", min: 25, foco: "Glúteos y piernas", ej: ["hip-thrust", "bulgara", "sent-silla", "clam", "puente-1", "zancada-lat"]},
+  {id: "r-abs10", n: "Abdomen exprés", min: 10, foco: "Abdomen y core", ej: ["dead-bug", "crunch", "plancha", "bici", "plancha-lat"]},
+  {id: "r-core", n: "Core fuerte y cintura", min: 20, foco: "Abdomen y core", ej: ["plancha", "dead-bug", "bici", "plancha-lat", "escalador", "piernas-elev", "bird-dog", "hollow"]},
+  {id: "r-postura", n: "Postura para días de estudio", min: 15, foco: "Espalda y postura", ej: ["gato", "ytw", "superman", "bird-dog", "angel", "remo-toalla", "cobra"]},
+  {id: "r-brazos", n: "Brazos y hombros con botellas", min: 20, foco: "Brazos y hombros", ej: ["press-hombro", "biceps-peso", "fondos", "elev-lat", "remo-peso", "triceps-ext", "flexion-inc"]},
+  {id: "r-hiit", n: "Cardio quema en 15", min: 15, foco: "Cardio y resistencia", ej: ["jacks", "sentadilla", "escalador", "skater", "rodillas", "boxeo"]},
+  {id: "r-full", n: "Cuerpo completo 30", min: 30, foco: "Cuerpo completo", ej: ["sentadilla", "flexion-rod", "puente", "remo-toalla", "zancada", "plancha", "superman", "jacks"]},
+  {id: "r-dormir", n: "Estiramiento para dormir", min: 10, foco: "Movilidad y estiramiento", ej: ["nino", "gato", "torsion", "paloma", "isquio", "cuello"], suave: 1},
+  {id: "r-periodo", n: "Suave para días de periodo", min: 15, foco: "Movilidad y estiramiento", ej: ["cadera-circ", "gato", "puente", "bird-dog", "nino", "paloma", "torsion"], suave: 1},
+  {id: "r-viaje", n: "Rutina de hotel o viaje", min: 15, foco: "Cuerpo completo", ej: ["sentadilla", "flexion-rod", "zancada", "plancha", "puente", "jacks"]}
+];
+const gymC = () => db.gym ||= {foco: ["Glúteos y piernas", "Abdomen y core"], equipo: ["silla", "pared", "toalla", "peso", "mat"], min: 20, nivel: "Principiante", dias: [1, 3, 5], ciclo: true, variante: 0};
+Object.assign(DEF, {entrenos: {uno: "entreno", tit: "nombre", campos: [F("nombre", "Rutina", "text", {req: 1}), F("fecha", "Fecha", "date", {def: hoy}), F("min", "Minutos", "num"),
+  F("foco", "Enfoque", "sel", {o: Object.keys(FOCOS)}), F("sensacion", "¿Cómo te sentiste?", "sel", {o: ["😫 Muy duro", "😮‍💨 Duro", "🙂 Bien", "😄 Genial", "🔥 Me sobró energía"]}), F("nota", "Notas", "area", {rows: 2})]}});
+const azar = s => { let h = 1779033703 ^ s.length; for (let i = 0; i < s.length; i++) { h = Math.imul(h ^ s.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; } return () => { h = Math.imul(h ^ h >>> 16, 2246822507); h = Math.imul(h ^ h >>> 13, 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; }; };
+const puedo = (e, G) => !e.eq || G.equipo.includes(e.eq) || (e.eq === "peso" && G.equipo.includes("mancuernas"));
+function faseGym() {
+  const G = gymC(); if (!G.ciclo || typeof cicS !== "function") return null;
+  try { const S = cicS(); if (!S.ps?.length) return null; const F0 = faseDe(hoy(), S); if (!F0) return null;
+    return {men: ["🌸", "Estás en tu periodo: hoy mejor algo suave, movilidad o fuerza ligera. Escucha a tu cuerpo.", -1], fol: ["🌱", "Fase folicular: buena energía para subir intensidad y probar algo nuevo.", 1], ovu: ["⚡", "Ovulación: sueles tener más fuerza; buen día para un reto, cuidando las rodillas.", 1], fer: ["⚡", "Energía alta por estos días: aprovecha para entrenar fuerte.", 1], lut: ["🍂", "Fase lútea: fuerza moderada y más descanso entre series; es normal sentirte más cansada.", 0]}[F0.f] || null; } catch { return null; }
+}
+function focoDeHoy(d = hoy()) {
+  const G = gymC(), dow = fecha(d).getDay(), dias = [...G.dias].sort(), i = dias.indexOf(dow);
+  if (i < 0) return null; const ciclo = [...G.foco, ...(G.foco.length < 3 ? ["Cuerpo completo"] : [])]; return ciclo[i % ciclo.length] || "Cuerpo completo";
+}
+function generar(foco, min, variante = 0) {
+  const G = gymC(), base = NIVELES[G.nivel] || NIVELES.Principiante, fz = faseGym(), ajuste = fz ? fz[2] : 0;
+  const niv = Math.max(1, Math.min(3, base.niv + (ajuste < 0 ? -1 : 0))), w = base.w + (ajuste < 0 ? -5 : 0), r = base.r + (ajuste < 0 ? 10 : ajuste === 0 && fz ? 5 : 0);
+  const rnd = azar(`${hoy()}|${foco}|${min}|${variante}|${G.nivel}`), pesos = FOCOS[foco] || FOCOS["Cuerpo completo"];
+  const ok = EJ.filter(e => puedo(e, G) && e.niv <= niv);
+  const elegir = (lista, n, peso) => { const pool = lista.map(e => ({e, p: peso(e) * (0.5 + rnd())})).filter(x => x.p > 0).sort((a, b) => b.p - a.p), out = [], prim = {};
+    for (const {e} of pool) { if (out.length >= n) break; if ((prim[e.z[0]] || 0) >= Math.ceil(n / 2)) continue; out.push(e); prim[e.z[0]] = (prim[e.z[0]] || 0) + 1; } return out; };
+  const esMov = foco === "Movilidad y estiramiento";
+  const cal = elegir(ok.filter(e => e.z.includes("movilidad") || (e.z.includes("cardio") && e.niv === 1)), min <= 10 ? 2 : 3, e => 1 + (e.z.includes("cardio") ? 1 : 0));
+  const nEj = esMov ? Math.min(10, Math.max(5, Math.round(min / 1.5))) : min <= 10 ? 4 : min <= 20 ? 5 : min < 45 ? 6 : 8;
+  const princ = elegir(ok.filter(e => esMov ? e.z.includes("movilidad") : !e.z.every(z => z === "movilidad") && !cal.includes(e)), nEj, e => e.z.reduce((s, z, i) => s + (pesos[z] || 0) / (i + 1), 0));
+  const vc = elegir(ok.filter(e => e.z.includes("movilidad") && !cal.includes(e) && !princ.includes(e)), esMov ? 0 : min <= 10 ? 2 : 3, e => e.z.some(z => pesos[z]) ? 2 : 1);
+  return armar({nombre: `${foco} · ${min} min`, foco, cal, princ, vc, min, w: esMov ? Math.max(40, Math.min(90, Math.round(((min * 60 - cal.length * 40) / (princ.length * 2) - 5) / 5) * 5)) : w, r: esMov ? 5 : r, fz});
+}
+function armar({nombre, foco, cal, princ, vc, min, w, r, fz, id}) {
+  const calSeg = cal.length * 40, vcSeg = vc.length * 40, bloque = princ.length * (w + r), resto = Math.max(bloque, min * 60 - calSeg - vcSeg);
+  const rondas = Math.max(1, Math.min(foco === "Movilidad y estiramiento" ? 2 : 6, Math.round((resto + 45) / (bloque + 45))));
+  const pasos = [];
+  cal.forEach(e => pasos.push({e: e.id, seg: 40, bloque: "Calentamiento"}));
+  for (let k = 0; k < rondas; k++) { princ.forEach((e, i) => { pasos.push({e: e.id, seg: w, bloque: `Ronda ${k + 1} de ${rondas}`}); if (r && !(i === princ.length - 1)) pasos.push({descanso: 1, seg: r, bloque: `Ronda ${k + 1} de ${rondas}`}); });
+    if (k < rondas - 1) pasos.push({descanso: 1, seg: 45, bloque: "Descanso entre rondas"}); }
+  vc.forEach(e => pasos.push({e: e.id, seg: 40, bloque: "Vuelta a la calma"}));
+  const total = Math.round(pasos.reduce((s, p) => s + p.seg, 0) / 60);
+  return {id, nombre, foco, cal, princ, vc, rondas, w, r, pasos, total, fz};
+}
+function rutinaClave(R) {
+  const G = gymC(), base = NIVELES[G.nivel] || NIVELES.Principiante, es = R.ej.map(i => EJ_ID[i]).filter(Boolean), falta = es.filter(e => !puedo(e, G));
+  const sust = es.map(e => puedo(e, G) ? e : EJ.find(x => x !== e && puedo(x, G) && x.z[0] === e.z[0] && !R.ej.includes(x.id)) || null).filter(Boolean);
+  return {...armar({id: R.id, nombre: R.n, foco: R.foco, cal: R.suave ? [] : [EJ_ID["cadera-circ"], EJ_ID.circulos, EJ_ID.jacks], princ: sust, vc: R.suave ? [] : [EJ_ID.nino, EJ_ID.isquio], min: R.min, w: R.suave ? 45 : base.w, r: R.suave ? 5 : base.r}), falta};
+}
+const listaEj = (titulo, es, extra = "") => es.length ? `<h3>${titulo}${extra}</h3><ol class="ej-lista">${es.map(e => `<li><button class="enlace-n" data-act="gym-ej" data-id="${e.id}"><b>${esc(e.n)}</b>${e.uni ? ` <span class="sub">(cada lado)</span>` : ""}</button><span class="chips">${e.z.slice(0, 2).map(z => `<span class="chip mini-c">${ZONAS[z].split(" ")[0]}</span>`).join("")}</span></li>`).join("")}</ol>` : "";
+function tarjetaRutina(R, {principal = false} = {}) {
+  return `<div class="rutina ${principal ? "principal" : ""}">
+    ${R.fz ? `<p class="aviso-ciclo">${R.fz[0]} ${R.fz[1]}</p>` : ""}
+    <div class="rut-meta">${chip(`⏱ ${R.total} min`, "am")}${chip(`${R.rondas} ronda${R.rondas > 1 ? "s" : ""}`, "ro")}${chip(`${R.w}" trabajo · ${R.r}" descanso`)}</div>
+    ${listaEj("Calentamiento", R.cal)}${listaEj("Circuito", R.princ, R.rondas > 1 ? ` <span class="sub">× ${R.rondas}</span>` : "")}${listaEj("Vuelta a la calma", R.vc)}
+    ${R.falta?.length ? `<p class="sub">Cambié ${R.falta.map(e => esc(e.n)).join(", ")} por ejercicios con tu equipo.</p>` : ""}
+    <div class="fila-btn" style="margin-top:12px"><button class="btn ro" data-act="gym-play" data-id="${R.id || ""}">▶ Empezar con temporizador</button>
+      ${principal ? `<button class="btn cl mini" data-act="gym-otra">🔀 Otra opción</button>` : ""}<button class="btn cl mini" data-act="gym-hecho" data-id="${R.id || ""}">✓ Ya la hice</button></div></div>`;
+}
+let rutinaActual = null;
+function vGym() {
+  const G = gymC(), S = ["Hoy", "Rutinas clave", "Mi progreso", "Ejercicios", "Configurar"], s = subDe("gym", S), log = col("entrenos");
+  const lun = masDias(hoy(), -((fecha(hoy()).getDay() + 6) % 7)), semana = log.filter(x => x.fecha >= lun).length, meta = G.dias.length || 3;
+  let racha = 0; for (let k = 1; k < 60; k++) { const a = masDias(lun, -7 * k), b = masDias(lun, -7 * (k - 1)); if (log.filter(x => x.fecha >= a && x.fecha < b).length >= meta) racha++; else break; } if (semana >= meta) racha++;
+  const hero = `<section class="hero hero-gym"><div><h2>Gimnasio en casa 💪</h2><p>${semana}/${meta} entrenos esta semana${racha ? ` · racha de ${racha} semana${racha > 1 ? "s" : ""} 🔥` : ""}</p>
+    <div class="barra-p" style="margin-top:10px"><div style="width:${Math.min(100, pct(semana, meta))}%"></div></div></div>
+    <div class="semana-gym">${[1, 2, 3, 4, 5, 6, 0].map(d => { const f = masDias(lun, (d + 6) % 7), hecho = log.some(x => x.fecha === f), plan = G.dias.includes(d); return `<span class="${hecho ? "hecho" : plan ? "plan" : ""} ${f === hoy() ? "hoy" : ""}" title="${focoDeHoy(f) || "Descanso"}">${"DLMXJVS"[d]}</span>`; }).join("")}</div></section>`;
+  let c = "";
+  if (s === "Hoy") {
+    const fh = focoDeHoy(), foco = ui.gymFoco || fh || G.foco[0] || "Cuerpo completo", min = ui.gymMin || G.min;
+    rutinaActual = generar(foco, min, G.variante || 0);
+    c = `<section class="t s8"><h2>${fh ? "Hoy toca" : "Hoy es día de descanso, pero si quieres:"} ${esc(foco)}</h2>
+      <div class="chips" style="margin-bottom:8px">${Object.keys(FOCOS).map(f => `<button class="chip ${f === foco ? "vi" : ""}" data-act="gym-foco" data-id="${f}">${f}</button>`).join("")}</div>
+      <div class="chips" style="margin-bottom:12px">${[10, 15, 20, 30, 45].map(m => `<button class="chip ${m === min ? "ro" : ""}" data-act="gym-min" data-id="${m}">⏱ ${m} min</button>`).join("")}</div>
+      ${tarjetaRutina(rutinaActual, {principal: true})}</section>
+    <section class="t s4 am"><h2>Tu semana</h2><ul class="lista">${[1, 2, 3, 4, 5, 6, 0].map(d => { const f = masDias(lun, (d + 6) % 7), fo = focoDeHoy(f), h = log.filter(x => x.fecha === f); return `<li class="${f === hoy() ? "hoy-l" : ""}"><span class="chip">${fecha(f).toLocaleDateString("es", {weekday: "short"})}</span><span class="txt">${h.length ? "✓ " + esc(h[0].nombre) : fo ? esc(fo) : `<span class="sub">Descanso</span>`}</span></li>`; }).join("")}</ul>
+      <p class="sub">Tus días y enfoques se cambian en «Configurar».</p></section>`;
+  } else if (s === "Rutinas clave") {
+    c = `<section class="t s12"><h2>Rutinas clave</h2><p class="sub">Adaptadas a tu equipo (${G.equipo.map(k => EQUIPO[k]?.split(" ")[0]).join(" ") || "solo tu cuerpo"}) y a tu nivel ${G.nivel.toLowerCase()}.</p>
+      <div class="rutinas-g">${RUTINAS.map(R => { const x = rutinaClave(R); return `<details class="rut-card"><summary><b>${esc(R.n)}</b><span class="chips">${chip(`${x.total} min`, "am")}${chip(R.foco.split(" ")[0])}</span></summary>${tarjetaRutina(x)}</details>`; }).join("")}</div></section>`;
+  } else if (s === "Mi progreso") {
+    const zonas = {}; log.forEach(x => Object.keys(FOCOS[x.foco] || {}).forEach(z => zonas[z] = (zonas[z] || 0) + 1));
+    const minTot = log.reduce((s2, x) => s2 + (+x.min || 0), 0);
+    c = `<section class="t s12 am"><div class="rev-cifras">${[[log.length, "entrenos"], [minTot, "minutos"], [racha, "semanas de racha"], [log.filter(x => x.fecha.startsWith(hoy().slice(0, 7))).length, "este mes"]].map(([n, t]) => `<div><span class="num">${num(n)}</span><small>${t}</small></div>`).join("")}</div></section>
+      <section class="t s7"><h2>Minutos por semana</h2><div class="fig" style="min-height:220px"><canvas id="ch-gym"></canvas></div></section>
+      <section class="t s5"><h2>Zonas que más trabajas</h2>${Object.keys(zonas).length ? Object.entries(zonas).sort((a, b) => b[1] - a[1]).map(([z, n]) => `<div class="cat-fila"><div class="top"><span>${ZONAS[z]}</span><span>${n}</span></div><div class="barra-p"><div style="width:${pct(n, log.length)}%"></div></div></div>`).join("") : `<p class="vacio">Cuando completes rutinas verás aquí tu equilibrio.</p>`}</section>
+      <section class="t s12"><h2>Historial ${btnNuevo("entrenos", "+ Registrar", "mini")}</h2><ul class="lista">${[...log].sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 40).map(x => `<li><span class="chip">${fCorta(x.fecha)}</span><span class="txt"><b>${esc(x.nombre)}</b> <span class="sub">· ${x.min || "?"} min${x.sensacion ? " · " + esc(x.sensacion) : ""}</span></span><button class="x" data-act="reg-abrir" data-c="entrenos" data-id="${x.id}">✎</button></li>`).join("") || `<li class="vacio">Aún no hay entrenos</li>`}</ul></section>`;
+  } else if (s === "Ejercicios") {
+    const z = ui.gymZona || "Todas", es = EJ.filter(e => z === "Todas" || e.z.includes(z));
+    c = `<section class="t s12"><h2>Biblioteca de ejercicios <span class="sub">(${EJ.length})</span></h2>
+      <div class="chips" style="margin-bottom:10px">${["Todas", ...Object.keys(ZONAS)].map(k => `<button class="chip ${k === z ? "vi" : ""}" data-act="gym-zona" data-id="${k}">${k === "Todas" ? "Todas" : ZONAS[k]}</button>`).join("")}</div>
+      <div class="ej-grid">${es.map(e => `<div class="ej-card ${puedo(e, G) ? "" : "no"}"><b>${esc(e.n)}</b><span class="chips">${e.z.map(x => `<span class="chip mini-c">${ZONAS[x]}</span>`).join("")}${chip(["", "Fácil", "Media", "Difícil"][e.niv], e.niv === 3 ? "vi" : e.niv === 2 ? "ro" : "am")}${e.eq ? chip(EQUIPO[e.eq]) : ""}</span><p>${esc(e.como)}</p>
+        <a class="enlace" href="https://www.youtube.com/results?search_query=${encodeURIComponent("cómo hacer " + e.n + " ejercicio")}" target="_blank" rel="noopener">Ver un video de ejemplo ↗</a></div>`).join("")}</div></section>`;
+  } else {
+    c = `<section class="t s12"><h2>Configura tus rutinas</h2><form class="f fg" data-form="gym-conf">
+      <fieldset class="full"><legend>¿Qué quieres fortalecer? (elige las que quieras)</legend><div class="chips-check">${Object.keys(FOCOS).map(f => `<label><input type="checkbox" name="foco" value="${f}" ${G.foco.includes(f) ? "checked" : ""}> ${f}</label>`).join("")}</div></fieldset>
+      <fieldset class="full"><legend>¿Qué tienes en casa?</legend><div class="chips-check">${Object.entries(EQUIPO).map(([k, t]) => `<label><input type="checkbox" name="equipo" value="${k}" ${G.equipo.includes(k) ? "checked" : ""}> ${t}</label>`).join("")}</div><p class="sub">Sin nada también funciona: hay ${EJ.filter(e => !e.eq).length} ejercicios solo con tu cuerpo.</p></fieldset>
+      <fieldset class="full"><legend>¿Qué días entrenas?</legend><div class="chips-check">${[1, 2, 3, 4, 5, 6, 0].map(d => `<label><input type="checkbox" name="dias" value="${d}" ${G.dias.includes(d) ? "checked" : ""}> ${["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"][d]}</label>`).join("")}</div></fieldset>
+      <label class="campo">Tiempo habitual<select name="min">${[10, 15, 20, 30, 45, 60].map(m => `<option value="${m}" ${m === G.min ? "selected" : ""}>${m} minutos</option>`).join("")}</select></label>
+      <label class="campo">Nivel<select name="nivel">${Object.keys(NIVELES).map(n => `<option ${n === G.nivel ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+      <label class="check-l full"><input type="checkbox" name="ciclo" ${G.ciclo ? "checked" : ""}> Adaptar la intensidad a la fase de mi ciclo</label>
+      <div class="fila-btn full"><button class="btn am">Guardar</button></div></form></section>`;
+  }
+  return hero + subtabs("gym", S) + c;
+}
+function gymInicio() {
+  const fh = focoDeHoy(), hecho = col("entrenos").some(x => x.fecha === hoy());
+  if (!fh && !hecho) return "";
+  return `<section class="t s12 gym-ini"><h2>💪 ${hecho ? "¡Entreno de hoy completado!" : `Hoy toca: ${esc(fh)} · ${gymC().min} min`} ${hecho ? "" : `<button class="btn ro mini" data-act="ir" data-id="gym">Entrenar</button>`}</h2></section>`;
+}
+
+/* --- reproductor con temporizador --- */
+let gymRun = null, gymInt = null, gymAudio = null;
+const pitido = (f = 880, d = .12) => { try { gymAudio ||= new (window.AudioContext || window.webkitAudioContext)(); const o = gymAudio.createOscillator(), g = gymAudio.createGain(); o.frequency.value = f; g.gain.value = .15; o.connect(g); g.connect(gymAudio.destination); o.start(); o.stop(gymAudio.currentTime + d); } catch {} };
+function gymPaso() {
+  const R = gymRun; if (!R) return; const p = R.r.pasos[R.i]; if (!p) return gymFin();
+  const quedan = Math.ceil(R.resta), el = document.getElementById("gym-t"); if (!el) return;
+  el.textContent = quedan; document.getElementById("gym-barra").style.width = `${100 - 100 * R.resta / p.seg}%`;
+}
+function gymTick() {
+  const R = gymRun; if (!R || R.pausa) return; R.resta -= .25;
+  if (R.resta <= 3 && R.resta > 0 && Math.abs(R.resta - Math.round(R.resta)) < .01) pitido(660);
+  if (R.resta <= 0) { R.i++; pitido(990, .25); navigator.vibrate?.(200); if (R.i >= R.r.pasos.length) return gymFin(); R.resta = R.r.pasos[R.i].seg; pintarPantalla(); return; }
+  gymPaso();
+}
+function gymFin() {
+  clearInterval(gymInt); gymInt = null; const R = gymRun; if (!R) return; R.fin = true; try { R.wake?.release(); } catch {}
+  col("entrenos").push({id: uid(), creado: hoy(), nombre: R.r.nombre, fecha: hoy(), min: R.r.total, foco: R.r.foco, sensacion: "", nota: ""}); R.log = col("entrenos").slice(-1)[0].id; guardar(); fiesta?.(); pintarPantalla();
+}
+{ const ph = pantallaHTML; pantallaHTML = () => { const p = pantalla; if (p?.modo !== "gym") return ph(); const R = gymRun; if (!R) return "";
+  const cerrar = `<button class="btn cl mini" data-act="gym-salir">✕ Salir</button>`;
+  if (R.fin) return `<div class="pantalla tema-noche pt-gym"><div class="pt-barra">${cerrar}</div><div class="gym-fin"><h1>¡Lo lograste! 🎉</h1><p>${esc(R.r.nombre)} · ${R.r.total} min</p><p>¿Cómo te sentiste?</p>
+    <div class="fila-btn" style="justify-content:center">${DEF.entrenos.campos.find(k => k.n === "sensacion").o.map(x => `<button class="btn cl" data-act="gym-sens" data-id="${x}">${x}</button>`).join("")}</div></div></div>`;
+  const pas = R.r.pasos, x = pas[R.i], e = x.e && EJ_ID[x.e], sig = pas.slice(R.i + 1).find(q => q.e), sigE = sig && EJ_ID[sig.e];
+  return `<div class="pantalla tema-noche pt-gym ${x.descanso ? "descanso" : ""}"><div class="pt-barra">${cerrar}<span class="sp"></span><span class="chip">${esc(x.bloque)}</span><span class="chip">${R.i + 1}/${pas.length}</span></div>
+    <div class="gym-cuerpo"><small>${x.descanso ? "Descansa y respira" : "Ahora"}</small><h1>${x.descanso ? "Descanso" : esc(e.n)}</h1>${e?.uni ? `<p class="sub">Cambia de lado a la mitad</p>` : ""}
+      <div class="gym-reloj"><span id="gym-t">${Math.ceil(R.resta)}</span><small>seg</small></div><div class="barra-p gym-b"><div id="gym-barra" style="width:${100 - 100 * R.resta / x.seg}%"></div></div>
+      ${e ? `<p class="gym-como">${esc(e.como)}</p>` : ""}${sigE ? `<p class="gym-sig">Después: <b>${esc(sigE.n)}</b></p>` : ""}
+      <div class="fila-btn gym-ctrl"><button class="btn cl" data-act="gym-ant">⏮</button><button class="btn am grande" data-act="gym-pausa">${R.pausa ? "▶ Seguir" : "⏸ Pausa"}</button><button class="btn cl" data-act="gym-sig">⏭</button></div></div></div>`; }; }
+Object.assign(ACT, {
+  "gym-foco": el => { ui.gymFoco = el.dataset.id; },
+  "gym-min": el => { ui.gymMin = +el.dataset.id; },
+  "gym-zona": el => { ui.gymZona = el.dataset.id; },
+  "gym-otra": () => { gymC().variante = (gymC().variante || 0) + 1; },
+  "gym-ej": el => { const e = EJ_ID[el.dataset.id]; if (e) aviso(`${e.n}: ${e.como}`); return false; },
+  "gym-play": el => { const R = el.dataset.id ? rutinaClave(RUTINAS.find(x => x.id === el.dataset.id)) : rutinaActual; if (!R) return false;
+    gymRun = {r: R, i: 0, resta: R.pasos[0].seg, pausa: false}; navigator.wakeLock?.request("screen").then(w => gymRun && (gymRun.wake = w)).catch(() => {});
+    pitido(990, .2); clearInterval(gymInt); gymInt = setInterval(gymTick, 250); pantalla = {modo: "gym", forzar: true}; pintarPantalla(); return false; },
+  "gym-pausa": () => { if (gymRun) gymRun.pausa = !gymRun.pausa; pantalla.forzar = true; pintarPantalla(); return false; },
+  "gym-sig": () => { if (!gymRun) return false; gymRun.i++; if (gymRun.i >= gymRun.r.pasos.length) gymFin(); else { gymRun.resta = gymRun.r.pasos[gymRun.i].seg; pintarPantalla(); } return false; },
+  "gym-ant": () => { if (!gymRun) return false; gymRun.i = Math.max(0, gymRun.i - 1); gymRun.resta = gymRun.r.pasos[gymRun.i].seg; pintarPantalla(); return false; },
+  "gym-salir": () => { clearInterval(gymInt); gymInt = null; try { gymRun?.wake?.release(); } catch {} gymRun = null; pantalla = null; pantallaFull(false); pintar(); return false; },
+  "gym-sens": el => { const x = gymRun && porId(col("entrenos"), gymRun.log); if (x) x.sensacion = el.dataset.id; gymRun = null; pantalla = null; aviso("Entreno guardado 💪"); },
+  "gym-hecho": el => { const R = el.dataset.id ? rutinaClave(RUTINAS.find(x => x.id === el.dataset.id)) : rutinaActual; if (!R) return; col("entrenos").push({id: uid(), creado: hoy(), nombre: R.nombre, fecha: hoy(), min: R.total, foco: R.foco, sensacion: "", nota: ""}); aviso("Entreno registrado 💪"); fiesta?.(); }
+});
+FORM["gym-conf"] = (d, f) => { const G = gymC(), fd = new FormData(f);
+  G.foco = fd.getAll("foco"); if (!G.foco.length) G.foco = ["Cuerpo completo"]; G.equipo = fd.getAll("equipo"); G.dias = fd.getAll("dias").map(Number); G.min = +d.min || 20; G.nivel = d.nivel; G.ciclo = !!d.ciclo; aviso("Rutinas actualizadas ✓"); };
+MONTAR.gym = () => { if (subDe("gym", ["Hoy", "Rutinas clave", "Mi progreso", "Ejercicios", "Configurar"]) !== "Mi progreso" || !window.Chart) return;
+  const lun = masDias(hoy(), -((fecha(hoy()).getDay() + 6) % 7)), sem = Array.from({length: 8}, (_, i) => masDias(lun, -7 * (7 - i)));
+  graf("ch-gym", {type: "bar", data: {labels: sem.map(s => fCorta(s)), datasets: [{label: "Minutos", data: sem.map(s => col("entrenos").filter(x => x.fecha >= s && x.fecha < masDias(s, 7)).reduce((t, x) => t + (+x.min || 0), 0)), backgroundColor: PAL.ro, borderColor: PAL.ma, borderWidth: 2, borderRadius: 8}]}, options: {maintainAspectRatio: false, plugins: {legend: {display: false}}}}); };
+VISTAS.gym = vGym;
 
 { const h = decodeURIComponent(location.hash.slice(1)), g = localStorage.getItem("hub:vista"); actual = h in VISTAS ? h : g in VISTAS ? g : "inicio"; }
 pintar();

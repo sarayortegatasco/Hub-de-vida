@@ -775,3 +775,38 @@ textarea[data-maleta-pl]{width:100%;border:2px solid var(--ma);border-radius:12p
 @media (max-width:700px){.v-cab{grid-template-columns:1fr}.mapa{height:300px}.reserva{grid-template-columns:auto 1fr}.r-acc{grid-column:1/-1;flex-direction:row;flex-wrap:wrap}}
 .dark .tv,.dark .itin-dia,.dark .reserva{background:transparent}
 .v-stats .num{font-size:1.25rem!important;overflow-wrap:anywhere}
+
+/* ===== v10 Gimnasio ===== */
+.hero-gym{background:linear-gradient(135deg,var(--vi),var(--ma))}
+.semana-gym{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.semana-gym span{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;border:2px solid rgba(255,254,247,.4);font-weight:800}
+.semana-gym .plan{border-color:var(--am);color:var(--am)}.semana-gym .hecho{background:var(--ro);border-color:var(--ro);color:var(--ma)}.semana-gym .hoy{outline:3px solid var(--am);outline-offset:2px}
+.rutina{border:2px solid var(--ma);border-radius:16px;padding:14px;background:var(--cr)}
+.rutina h3{margin:10px 0 4px;font-size:1rem}
+.rut-meta{display:flex;gap:6px;flex-wrap:wrap}
+.aviso-ciclo{background:var(--ro2);border-radius:12px;padding:8px 12px;margin-bottom:10px;font-weight:700}
+.ej-lista{padding-left:22px;display:flex;flex-direction:column;gap:4px}
+.ej-lista li{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.ej-lista li::marker{font-weight:800;color:var(--vi)}
+.chip.mini-c{font-size:.75rem;padding:1px 6px}
+.rutinas-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;align-items:start}
+.rut-card{border:2px solid var(--ma);border-radius:16px;padding:12px;background:var(--am2)}
+.rut-card summary{cursor:pointer;display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.rut-card .rutina{margin-top:10px}
+.ej-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.ej-card{border:2px solid var(--ma);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:6px;background:var(--cr)}
+.ej-card.no{opacity:.5}.ej-card p{font-size:.92rem}
+.chips-check{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.chips-check label{border:2px solid var(--ma);border-radius:999px;padding:5px 12px;display:flex;gap:6px;align-items:center;cursor:pointer;background:var(--cr)}
+.chips-check label:has(input:checked){background:var(--ro)}
+fieldset{border:0;padding:0}legend{font-weight:800;margin-bottom:2px}
+.lista .hoy-l{background:var(--ro2);border-radius:10px}
+.pt-gym .gym-cuerpo,.pt-gym .gym-fin{max-width:640px;margin:0 auto;text-align:center;padding:24px 16px;display:flex;flex-direction:column;gap:12px;align-items:center}
+.pt-gym h1{font-size:clamp(2rem,6vw,3.2rem);line-height:1.1}
+.pt-gym.descanso{background:#1f3a2e}
+.gym-reloj{width:200px;height:200px;border-radius:50%;border:8px solid var(--ro);display:grid;place-items:center;align-content:center}
+.gym-reloj span{font-family:Fredoka;font-size:5rem;line-height:1}.gym-reloj small{color:var(--am2)}
+.pt-gym.descanso .gym-reloj{border-color:var(--am)}
+.gym-b{width:100%;max-width:420px}
+.gym-como{font-size:1.1rem;opacity:.9}.gym-sig{color:var(--am)}
+.gym-ctrl{justify-content:center}.btn.grande{font-size:1.3rem;padding:14px 28px}
