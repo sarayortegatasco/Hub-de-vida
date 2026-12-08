@@ -62,12 +62,12 @@ const ui = {mes: hoy().slice(0, 7), dia: hoy(), area: "Todas", fmes: hoy().slice
 const SECC = [
   ["inicio", "Inicio", "☀"], ["agenda", "Agenda", "📅"], ["habitos", "Hábitos", "✔"], ["diario", "Agradecimiento", "🙏"], ["revision", "Mi revisión", "📊"],
   ["redes", "Redes y marca", "📱"], ["colabs", "UGC y marcas", "🤝"], ["agencia", "Agencia", "🚀"], ["negocio", "Negocio", "💼"],
-  ["uni", "Universidad", "🏫"], ["metas", "Metas 2027", "🎯"], ["libro", "Mi libro", "✍"], ["cursos", "Cursos", "🎓"], ["lecturas", "Lecturas", "📚"],
+  ["uni", "Universidad", "🏫"], ["vol", "Voluntariados", "🌍"], ["metas", "Metas 2027", "🎯"], ["libro", "Mi libro", "✍"], ["cursos", "Cursos", "🎓"], ["lecturas", "Lecturas", "📚"],
   ["finanzas", "Finanzas", "💶"], ["salud", "Salud", "🩺"], ["ciclo", "Ciclo", "🌸"], ["casa", "Casa", "🏡"], ["viajes", "Viajes", "✈"],
   ["ajustes", "Ajustes", "⚙"]
 ];
 const GRUPOS = [["Mi día", ["inicio", "agenda", "habitos", "diario", "revision"]], ["Mi marca", ["redes", "colabs", "agencia", "negocio"]],
-  ["Crecer", ["uni", "metas", "libro", "cursos", "lecturas"]], ["Mi vida", ["finanzas", "salud", "ciclo", "casa", "viajes"]]];
+  ["Crecer", ["uni", "vol", "metas", "libro", "cursos", "lecturas"]], ["Mi vida", ["finanzas", "salud", "ciclo", "casa", "viajes"]]];
 
 /* ---------- piezas comunes ---------- */
 const check = (act, id, on, extra = "") => `<input type="checkbox" class="check" data-act="${act}" data-id="${id}" ${extra} ${on ? "checked" : ""} aria-label="Hecho">`;
@@ -389,7 +389,7 @@ function vincularFinanzas() {
   return cambio;
 }
 function pintar() {
-  try { if (vincularFinanzas()) guardar(); } catch (err) { console.warn(err); }
+  try { let ch = vincularFinanzas(); if (typeof dedupCasa === "function") ch = dedupCasa() | dedupOrgs() | ch; if (ch) guardar(); } catch (err) { console.warn(err); }
   document.getElementById("fecha").textContent = fLarga(hoy());
   document.getElementById("titulo").textContent = SECC.find(s => s[0] === actual)[1];
   const b = id => { const [, n, ic] = SECC.find(s => s[0] === id); return `<button class="${id === actual ? "on" : ""}" data-act="ir" data-id="${id}"><span class="ic">${ic}</span><span>${n}</span></button>`; };
@@ -1170,7 +1170,7 @@ function vViajes() {
 function inicioExtra() {
   const g = tieneGratitud(db.diario[hoy()]);
   const tarjetaG = `<section class="t s12 ${g ? "cr" : "ro"} g-inicio"><h2>${g ? "✓ Hoy ya agradeciste 💛" : "🙏 ¿Qué agradeces hoy?"} <button class="btn ${g ? "cl" : ""} mini" data-act="ir" data-id="diario">${g ? "Ver" : "Escribir"}</button></h2>${g ? `<p>${esc([db.diario[hoy()].g1, db.diario[hoy()].g2, db.diario[hoy()].g3].filter(Boolean).join(" · ") || "")}</p>` : `<p>${PREGUNTAS[new Date().getDate() % PREGUNTAS.length]}</p>`}<p class="sub">🔥 ${rachaGratitud()} días seguidos</p></section>`;
-  return revInicio() + tarjetaG + uniInicio() + cicloInicio() + inicioExtra2();
+  return revInicio() + tarjetaG + uniInicio() + volInicio() + cicloInicio() + inicioExtra2();
 }
 function inicioExtra2() {
   const cont = col("contenido").filter(c => c.fecha >= hoy() && c.estado !== "Publicado").sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(0, 3);
@@ -1207,6 +1207,7 @@ function eventosExtra() {
   col("viajes").forEach(r => { if (!r.inicio) return; const fin = fecha(r.fin || r.inicio); fin.setDate(fin.getDate() + 1);
     ev.push({id: `x|viajes|${r.id}|inicio`, title: `✈ ${r.destino}`, start: fecha(r.inicio), end: fin, allDay: true, backgroundColor: PAL.ma, textColor: PAL.cr}); });
   try { ev.push(...eventosUni()); } catch (err) { console.warn(err); }
+  try { ev.push(...eventosVol()); } catch (err) { console.warn(err); }
   return ev;
 }
 
@@ -2122,7 +2123,16 @@ const CASA_CATS = [
 ];
 const COMPRAR_ALLA = ["Cocina", "Limpieza y lavado"];
 const casaConf = () => { const c = db.casaX ||= {destino: "Puebla, México", viaje: "", items: []}; if (!c.plantilla) { c.plantilla = true;
-  CASA_CATS.forEach(([cat, , , its]) => its.split("|").forEach(t => c.items.push({id: uid(), cat, t, est: 0, donde: COMPRAR_ALLA.includes(cat) ? "alla" : "llevo", cant: "", precio: ""}))); } return c; };
+  CASA_CATS.forEach(([cat, , , its], ci) => its.split("|").forEach((t, ti) => c.items.push({id: `p${ci}-${ti}`, cat, t, est: 0, donde: COMPRAR_ALLA.includes(cat) ? "alla" : "llevo", cant: "", precio: ""}))); } return c; };
+function dedupCasa() {
+  const c = db.casaX; if (!c?.items) return false; const vistos = new Map(), peso = it => (+it.est || 0) * 10 + (it.cant ? 1 : 0) + (it.precio ? 1 : 0) + (it.nota ? 1 : 0);
+  c.items.forEach(it => { const k = it.cat + "|" + it.t, o = vistos.get(k); if (!o || peso(it) > peso(o)) vistos.set(k, it); });
+  if (vistos.size === c.items.length) return false; c.items = c.items.filter(it => vistos.get(it.cat + "|" + it.t) === it); return true;
+}
+function dedupOrgs() {
+  const os = db.c?.volorgs; if (!os) return false; const v = new Map(); os.forEach(o => { if (!v.has(o.nombre) || (o.rol && !v.get(o.nombre).rol)) v.set(o.nombre, o); });
+  if (v.size === os.length) return false; db.c.volorgs = os.filter(o => v.get(o.nombre) === o); return true;
+}
 const esTramite = cat => CASA_CATS.find(x => x[0] === cat)?.[2] === 1;
 const EST_OBJ = ["Falta", "Lo tengo", "En la maleta"], EST_TRA = ["Pendiente", "Listo"];
 const listo = it => esTramite(it.cat) ? it.est >= 1 : it.est >= 1;
@@ -2338,6 +2348,11 @@ function revision(tipo, off = 0) {
   if (tipo === "semana" && off === 0) { const prox = ev.filter(e => !hecha(e) && enR(e.fecha, hoy(), masDias(hoy(), 7))); if (prox.length) act.push(`📅 Esta semana viene: ${prox.map(e => `${esc(e.titulo)} (${fCorta(e.fecha)})`).join(", ")}.`); }
   // casa / intercambio
   if (db.casaX?.items?.length) { const its = db.casaX.items, ok = its.filter(listo).length; cifras.push([pct(ok, its.length) + "%", "listo para el intercambio"]); if (ok < its.length && db.casaX.viaje && db.casaX.viaje >= hoy()) act.push(`🧳 Te faltan ${its.length - ok} cosas para el intercambio y viajas en ${difDias(hoy(), db.casaX.viaje)} días.`); }
+  // voluntariados
+  const vtH = col("voltareas").filter(t => t.hecha && enR(t.hechaEl, a, b)); if (vtH.length) bien.push(`🌍 Completaste ${vtH.length} tarea${vtH.length > 1 ? "s" : ""} de voluntariado.`);
+  col("voltareas").filter(t => !t.hecha && t.fecha && t.fecha < hoy() && enR(t.fecha, a, b)).forEach(t => falta.push(`🌍 «${esc(t.t)}» (${esc(t.org)}) venció el ${fCorta(t.fecha)}.`));
+  const hv = col("volhoras").filter(h => enR(h.fecha, a, b)).reduce((s, h) => s + (+h.horas || 0), 0); if (hv) bien.push(`⏱ Dedicaste ${num(hv)} h a tus voluntariados.`);
+  if (tipo !== "semana") col("volproy").filter(p => p.estado === "En curso" && avanceProy(p) === 0).slice(0, 3).forEach(p => act.push(`🚀 Actualiza el avance de «${esc(p.nombre)}» (${esc(p.org)}).`));
   // salud y agenda
   const citas = col("citas").filter(c => enR(c.fecha, a, b)); if (citas.length) bien.push(`🩺 Fuiste a ${citas.length} cita${citas.length > 1 ? "s" : ""} médica${citas.length > 1 ? "s" : ""}.`);
   const evs = db.eventos.filter(e => enR(e.d, a, b)).length; if (evs) cifras.push([evs, "eventos en tu agenda"]);
@@ -2396,6 +2411,113 @@ Object.assign(VISTAS, {revision: vRevision});
 try { const b0 = db.ajustes.moneda || "COP"; db.movs.forEach(x => { x.mon ||= b0; }); col("colabs").forEach(c => { if (c.tarifa) c.moneda ||= b0; }); col("ventas").forEach(v => { v.moneda ||= b0; }); } catch {}
 setTimeout(() => actualizarTasas(), 2500);
 setTimeout(() => { try { if (!window.__sinRevision && revPendiente() && !pantalla && $modal.hidden) ACT["rev-abrir"]({dataset: {}}); } catch (err) { console.warn(err); } }, 1200);
+
+/* =========================================================
+   v8: Voluntariados (organizaciones, proyectos, tareas, horas)
+   ========================================================= */
+const VOL_COL = {Rosa: PAL.ro, Amarillo: PAL.am, Marino: PAL.ma, Vino: PAL.vi, Lila: "#C8A2D6", Verde: "#9CCFA8", Azul: "#8EC5FF"};
+const volOrgs = () => col("volorgs");
+const orgDe = n => volOrgs().find(o => o.nombre === n);
+const colOrg = n => VOL_COL[orgDe(n)?.color] || PAL.ro;
+const oscuro = c => [PAL.ma, PAL.vi].includes(c);
+Object.assign(DEF, {
+  volorgs: {uno: "organización", tit: "nombre", campos: [
+    F("nombre", "Organización", "text", {req: 1, full: 1}), F("rol", "Mi cargo o rol"), F("area", "Área o comité"),
+    F("desde", "Desde", "date"), F("color", "Color", "sel", {o: Object.keys(VOL_COL)}), F("horasMeta", "Meta de horas al mes", "num"),
+    F("link", "Enlace (web, Drive, Slack…)", "url", {full: 1}), F("contacto", "Contactos clave", "area", {rows: 2}), F("nota", "Notas", "area", {rows: 3})]},
+  volproy: {uno: "proyecto", tit: "nombre", estado: "estado", fin: "Terminado", campos: [
+    F("nombre", "Proyecto", "text", {req: 1, full: 1}), F("org", "Organización", "sel", {o: () => volOrgs().map(o => o.nombre)}),
+    F("estado", "Estado", "sel", {o: ["Idea", "Planeando", "En curso", "En pausa", "Terminado"]}), F("rol", "Mi rol en el proyecto"),
+    F("inicio", "Inicio", "date"), F("fin", "Fecha de entrega", "date"), F("avance", "Avance (%)", "num", {ph: "vacío = se calcula con las tareas"}),
+    F("objetivo", "Objetivo", "area", {rows: 2}), F("equipo", "Equipo", "area", {rows: 2}), F("link", "Enlace", "url", {full: 1}), F("nota", "Notas y logros", "area", {rows: 3})],
+    ficha: r => `<div class="chips">${chip(r.org, "am")}${r.fin ? chip("📅 " + fCorta(r.fin), r.fin < hoy() && r.estado !== "Terminado" ? "vi" : "") : ""}</div><div class="barra-p" style="margin-top:6px"><div style="width:${avanceProy(r)}%"></div></div><small>${avanceProy(r)}% · ${tareasDe(r).filter(t => t.hecha).length}/${tareasDe(r).length} tareas</small>`},
+  voltareas: {uno: "tarea de voluntariado", tit: "t", campos: [F("t", "Tarea", "text", {req: 1, full: 1}), F("org", "Organización", "sel", {o: () => volOrgs().map(o => o.nombre)}),
+    F("fecha", "Fecha límite", "date"), F("prio", "Prioridad", "sel", {o: ["Normal", "Alta"]}), F("hecha", "Hecha", "check"), F("nota", "Notas", "area", {rows: 2})]},
+  volhoras: {uno: "registro de horas", tit: "que", campos: [
+    F("fecha", "Fecha", "date", {def: hoy}), F("org", "Organización", "sel", {o: () => volOrgs().map(o => o.nombre)}), F("horas", "Horas", "num", {req: 1}),
+    F("proyecto", "Proyecto", "sel", {o: () => ["—", ...col("volproy").map(p => p.nombre)]}), F("que", "Qué hice", "text", {full: 1})]}
+});
+const tareasDe = p => col("voltareas").filter(t => t.proy === p.id);
+const avanceProy = p => p.avance !== "" && p.avance != null ? Math.max(0, Math.min(100, +p.avance)) : p.estado === "Terminado" ? 100 : tareasDe(p).length ? pct(tareasDe(p).filter(t => t.hecha).length, tareasDe(p).length) : 0;
+function volSemilla() {
+  if (db.volSemilla) return; db.volSemilla = true;
+  [["RAS Col", "Vino", "IEEE Robotics and Automation Society, Colombia"], ["Space Generation", "Marino", "Space Generation Advisory Council"], ["IEEE México", "Rosa", "IEEE Sección México"]]
+    .forEach(([nombre, color, nota], i) => { if (!orgDe(nombre)) col("volorgs").push({id: "org-" + i, creado: hoy(), nombre, color, nota, rol: "", area: "", desde: "", horasMeta: "", link: "", contacto: ""}); });
+}
+function filaTarea(t) {
+  const p = porId(col("volproy"), t.proy), venc = t.fecha && t.fecha < hoy() && !t.hecha;
+  return `<li class="vt ${t.hecha ? "hecha" : ""}" style="--mc:${colOrg(t.org)}">${check("vt-check", t.id, t.hecha)}
+    <span class="txt">${esc(t.t)}<br><span class="sub">${esc(t.org || "")}${p ? " · " + esc(p.nombre) : ""}${t.fecha ? ` · <b class="${venc ? "nota-baja" : ""}">${venc ? "venció " : ""}${fCorta(t.fecha)}</b>` : ""}${t.prio === "Alta" ? " · 🔥" : ""}</span></span>
+    <button class="x" data-act="vt-borrar" data-id="${t.id}" aria-label="Borrar">✕</button></li>`;
+}
+function vVol() {
+  volSemilla();
+  const f = ui.volOrg || "Todas", orgs = volOrgs(), enF = x => f === "Todas" || x.org === f || x.nombre === f;
+  const ps = col("volproy").filter(enF), ts = col("voltareas").filter(enF), hs = col("volhoras").filter(enF), mes = hoy().slice(0, 7);
+  const pend = ts.filter(t => !t.hecha).sort((a, b) => (a.fecha || "9999").localeCompare(b.fecha || "9999")), hechas = ts.filter(t => t.hecha);
+  const activos = ps.filter(p => ["En curso", "Planeando"].includes(p.estado || "Idea"));
+  const horasMes = hs.filter(h => (h.fecha || "").startsWith(mes)).reduce((s, h) => s + (+h.horas || 0), 0);
+  const avProm = activos.length ? Math.round(activos.reduce((s, p) => s + avanceProy(p), 0) / activos.length) : 0;
+  const org = f !== "Todas" ? orgDe(f) : null;
+  return `
+  <section class="hero hero-vol"><div>
+    <h2>${org ? esc(org.nombre) : "Mis voluntariados"} 🌍</h2><p>${org ? esc([org.rol, org.area].filter(Boolean).join(" · ") || "Toca «Editar» para poner tu cargo") : "RAS Col, Space Generation, IEEE México y las que sumes"}</p>
+    <div class="fila-btn" style="margin-top:14px">${btnNuevo("volproy", "+ Proyecto", "am")}<button class="btn ro" data-act="reg-nuevo" data-c="volhoras" ${org ? `data-k="org" data-v="${esc(org.nombre)}"` : ""}>+ Horas</button>${org ? `<button class="btn cl" data-act="reg-abrir" data-c="volorgs" data-id="${org.id}">✎ Editar</button>${org.link ? `<a class="btn cl" href="${esc(org.link)}" target="_blank" rel="noopener">Abrir enlace ↗</a>` : ""}` : ""}</div></div>
+    <div class="stats">
+      <div class="stat"><span class="num">${activos.length}</span><small>proyectos activos</small></div>
+      <div class="stat"><span class="num">${avProm}%</span><small>avance promedio</small></div>
+      <div class="stat"><span class="num">${pend.length}</span><small>tareas pendientes${pend.filter(t => t.fecha && t.fecha < hoy()).length ? ` · ${pend.filter(t => t.fecha && t.fecha < hoy()).length} vencidas` : ""}</small></div>
+      <div class="stat"><span class="num">${num(horasMes)} h</span><small>horas este mes${org?.horasMeta ? ` de ${org.horasMeta}` : ""}</small></div>
+    </div></section>
+  <div class="chips filtro-casa">${["Todas", ...orgs.map(o => o.nombre)].map(n => `<button class="chip ${n === f ? "vi" : ""}" data-act="vol-f" data-id="${esc(n)}">${n}</button>`).join("")}<button class="chip" data-act="reg-nuevo" data-c="volorgs">+ Organización</button></div>
+  ${f === "Todas" ? `<div class="vol-orgs">${orgs.map(o => { const op = col("volproy").filter(p => p.org === o.nombre), ot = col("voltareas").filter(t => t.org === o.nombre && !t.hecha), act = op.filter(p => p.estado !== "Terminado"), c = VOL_COL[o.color] || PAL.ro;
+      const av = act.length ? Math.round(act.reduce((s, p) => s + avanceProy(p), 0) / act.length) : 0;
+      return `<button class="vol-org" style="--mc:${c};--mt:${oscuro(c) ? PAL.cr : PAL.ma}" data-act="vol-f" data-id="${esc(o.nombre)}"><div class="vo-cab"><b>${esc(o.nombre)}</b><small>${esc(o.rol || "Sin cargo aún")}</small></div>
+        <div class="vo-cuerpo"><div class="anillo" style="--p:${av}"><span>${av}%</span></div><div><p><b>${act.length}</b> proyecto${act.length === 1 ? "" : "s"} activo${act.length === 1 ? "" : "s"}</p><p><b>${ot.length}</b> tarea${ot.length === 1 ? "" : "s"} pendiente${ot.length === 1 ? "" : "s"}</p>${ot[0] ? `<p class="sub">Próxima: ${esc(ot.sort((a, b) => (a.fecha || "9999").localeCompare(b.fecha || "9999"))[0].t)}</p>` : ""}</div></div></button>`; }).join("")}</div>` : ""}
+  <section class="t s6 am"><h2>✅ Mis tareas</h2>
+    <form class="f" data-form="vt-add"><input name="t" placeholder="Nueva tarea" required autocomplete="off">
+      <select name="org" aria-label="Organización">${orgs.map(o => `<option ${o.nombre === f ? "selected" : ""}>${esc(o.nombre)}</option>`).join("")}</select>
+      <select name="proy" aria-label="Proyecto"><option value="">Sin proyecto</option>${col("volproy").filter(p => p.estado !== "Terminado" && enF(p)).map(p => `<option value="${p.id}">${esc(p.nombre)}</option>`).join("")}</select>
+      <input type="date" name="fecha" aria-label="Fecha límite"><select name="prio" aria-label="Prioridad"><option>Normal</option><option>Alta</option></select><button class="btn">+</button></form>
+    <ul class="lista">${pend.map(filaTarea).join("") || `<li class="vacio">Sin tareas pendientes 🎉</li>`}</ul>
+    ${hechas.length ? `<details style="margin-top:10px"><summary><b>Hechas (${hechas.length})</b></summary><ul class="lista">${hechas.slice(-15).reverse().map(filaTarea).join("")}</ul></details>` : ""}</section>
+  <section class="t s6"><h2>📈 Avance de mis proyectos</h2>
+    ${ps.filter(p => p.estado !== "Terminado").length ? ps.filter(p => p.estado !== "Terminado").sort((a, b) => (a.fin || "9999").localeCompare(b.fin || "9999")).map(p => `<button class="vp" data-act="reg-abrir" data-c="volproy" data-id="${p.id}" style="--mc:${colOrg(p.org)}">
+      <div class="top"><b>${esc(p.nombre)}</b><span>${avanceProy(p)}%</span></div><div class="barra-p"><div style="width:${avanceProy(p)}%"></div></div>
+      <small>${esc(p.org || "")} · ${esc(p.estado || "Idea")}${p.rol ? " · " + esc(p.rol) : ""}${p.fin ? ` · entrega ${fCorta(p.fin)}` : ""} · ${tareasDe(p).filter(t => !t.hecha).length} tareas pendientes</small></button>`).join("")
+      : `<p class="vacio">Añade los proyectos en los que estás trabajando.</p>`}</section>
+  <div class="s12x">${tablero("volproy", ps)}</div>
+  <section class="t s6"><h2>⏱ Horas de voluntariado</h2><div class="fig" style="min-height:220px"><canvas id="ch-vol"></canvas></div></section>
+  <section class="t s6"><h2>Registro de horas ${btnNuevo("volhoras", "+ Horas", "mini")}</h2>
+    <ul class="lista">${[...hs].sort((a, b) => (b.fecha || "").localeCompare(a.fecha || "")).slice(0, 10).map(h => `<li><span class="chip">${fCorta(h.fecha)}</span><span class="txt">${esc(h.que || "Voluntariado")}<br><span class="sub">${esc(h.org || "")}${h.proyecto && h.proyecto !== "—" ? " · " + esc(h.proyecto) : ""}</span></span><span class="der">${h.horas} h</span><button class="x" data-act="reg-abrir" data-c="volhoras" data-id="${h.id}">✎</button></li>`).join("") || `<li class="vacio">Registra tus horas: sirven para certificados y tu CV.</li>`}</ul>
+    <p class="sub">Total: <b>${num(hs.reduce((s, h) => s + (+h.horas || 0), 0))} h</b></p></section>`;
+}
+function eventosVol() {
+  const ev = [];
+  col("voltareas").forEach(t => { if (!t.fecha || t.hecha) return; const bg = colOrg(t.org), f2 = fecha(t.fecha); f2.setDate(f2.getDate() + 1);
+    ev.push({id: `x|voltareas|${t.id}`, title: `🌍 ${t.t}`, start: fecha(t.fecha), end: f2, allDay: true, backgroundColor: bg, textColor: oscuro(bg) ? PAL.cr : PAL.ma}); });
+  col("volproy").forEach(p => { if (!p.fin || p.estado === "Terminado") return; const bg = colOrg(p.org), f2 = fecha(p.fin); f2.setDate(f2.getDate() + 1);
+    ev.push({id: `x|volproy|${p.id}|fin`, title: `🚀 Entrega: ${p.nombre}`, start: fecha(p.fin), end: f2, allDay: true, backgroundColor: bg, textColor: oscuro(bg) ? PAL.cr : PAL.ma}); });
+  return ev;
+}
+function volInicio() {
+  const ts = col("voltareas").filter(t => !t.hecha && t.fecha && t.fecha <= masDias(hoy(), 3)).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  return ts.length ? `<section class="t s12"><h2>🌍 Voluntariados <button class="btn mini" data-act="ir" data-id="vol">Ver todo</button></h2><ul class="lista">${ts.slice(0, 4).map(filaTarea).join("")}</ul></section>` : "";
+}
+Object.assign(ACT, {
+  "vol-f": el => { ui.volOrg = el.dataset.id; scrollTo(0, 0); },
+  "vt-check": el => { const t = porId(col("voltareas"), el.dataset.id); if (t) { t.hecha = !t.hecha; t.hechaEl = t.hecha ? hoy() : ""; if (t.hecha) { const p = porId(col("volproy"), t.proy); if (p && tareasDe(p).every(x => x.hecha)) fiesta(); else aviso("¡Tarea hecha! ✓"); } } },
+  "vt-borrar": el => doble(el, "¿Borrar?", () => { db.c.voltareas = col("voltareas").filter(t => t.id !== el.dataset.id); guardar(); pintar(); })
+});
+Object.assign(FORM, {
+  "vt-add": d => { if (d.t.trim()) col("voltareas").push({id: uid(), t: d.t.trim(), org: d.org, proy: d.proy, fecha: d.fecha, prio: d.prio, hecha: false, creado: hoy()}); }
+});
+MONTAR.vol = () => {
+  const meses = ultMeses(6), hs = col("volhoras");
+  graf("ch-vol", {type: "bar", data: {labels: meses.map(etMes), datasets: volOrgs().map(o => ({label: o.nombre, data: meses.map(k => hs.filter(h => h.org === o.nombre && (h.fecha || "").startsWith(k)).reduce((s, h) => s + (+h.horas || 0), 0)), backgroundColor: VOL_COL[o.color] || PAL.ro, borderColor: PAL.ma, borderWidth: 1.5, borderRadius: 6}))},
+    options: {maintainAspectRatio: false, scales: {x: {stacked: true}, y: {stacked: true, beginAtZero: true, ticks: {callback: v => v + " h"}}}}});
+};
+Object.assign(VISTAS, {vol: vVol});
 
 { const h = decodeURIComponent(location.hash.slice(1)), g = localStorage.getItem("hub:vista"); actual = h in VISTAS ? h : g in VISTAS ? g : "inicio"; }
 pintar();

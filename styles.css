@@ -685,3 +685,18 @@ body.en-pantalla{overflow:hidden}
 .rev-frase{font-family:Georgia,serif;font-size:1.25rem;font-style:italic;text-align:center;margin:20px 0}
 .rev-nav b{text-transform:none;display:inline-block}
 .rev-nav b::first-letter{text-transform:uppercase}
+
+/* ---------- v8: voluntariados ---------- */
+.hero-vol{background:linear-gradient(135deg,var(--ma),#2B3A67)}
+.vol-orgs{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:16px}
+.vol-org{text-align:left;border:2px solid var(--ma);border-radius:20px;overflow:hidden;background:#fff;box-shadow:4px 4px 0 var(--ma);padding:0;cursor:pointer;transition:transform .18s;color:var(--ma)}
+.vol-org:hover{transform:translateY(-3px)}
+.vo-cab{background:var(--mc);color:var(--mt);padding:14px 16px;display:flex;flex-direction:column}
+.vo-cab b{font-family:Fredoka,system-ui;font-size:1.3rem}
+.vo-cuerpo{display:flex;gap:14px;align-items:center;padding:14px 16px}
+.vo-cuerpo p{margin:0 0 2px}
+.vt{border-left:5px solid var(--mc);padding-left:8px}
+.vt.hecha .txt{opacity:.55;text-decoration:line-through}
+.vp{display:block;width:100%;text-align:left;background:#fff;border:2px solid var(--ma);border-left:8px solid var(--mc);border-radius:14px;padding:10px 12px;margin-bottom:10px;cursor:pointer;color:var(--ma)}
+.vp .top{display:flex;justify-content:space-between;margin-bottom:6px}
+.vp small{display:block;margin-top:4px;opacity:.75}
