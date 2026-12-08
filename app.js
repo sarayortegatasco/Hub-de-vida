@@ -1172,7 +1172,7 @@ function vViajesAnt() {
 function inicioExtra() {
   const g = tieneGratitud(db.diario[hoy()]);
   const tarjetaG = `<section class="t s12 ${g ? "cr" : "ro"} g-inicio"><h2>${g ? "✓ Hoy ya agradeciste 💛" : "🙏 ¿Qué agradeces hoy?"} <button class="btn ${g ? "cl" : ""} mini" data-act="ir" data-id="diario">${g ? "Ver" : "Escribir"}</button></h2>${g ? `<p>${esc([db.diario[hoy()].g1, db.diario[hoy()].g2, db.diario[hoy()].g3].filter(Boolean).join(" · ") || "")}</p>` : `<p>${PREGUNTAS[new Date().getDate() % PREGUNTAS.length]}</p>`}<p class="sub">🔥 ${rachaGratitud()} días seguidos</p></section>`;
-  return revInicio() + tarjetaG + uniInicio() + volInicio() + viajesInicio() + gymInicio() + cicloInicio() + inicioExtra2();
+  return revInicio() + tarjetaG + uniInicio() + volInicio() + viajesInicio() + gymInicio() + comidasInicio() + cicloInicio() + inicioExtra2();
 }
 function inicioExtra2() {
   const cont = col("contenido").filter(c => c.fecha >= hoy() && c.estado !== "Publicado").sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(0, 3);
@@ -3280,6 +3280,156 @@ MONTAR.gym = () => { if (subDe("gym", ["Hoy", "Rutinas clave", "Mi progreso", "E
   const lun = masDias(hoy(), -((fecha(hoy()).getDay() + 6) % 7)), sem = Array.from({length: 8}, (_, i) => masDias(lun, -7 * (7 - i)));
   graf("ch-gym", {type: "bar", data: {labels: sem.map(s => fCorta(s)), datasets: [{label: "Minutos", data: sem.map(s => col("entrenos").filter(x => x.fecha >= s && x.fecha < masDias(s, 7)).reduce((t, x) => t + (+x.min || 0), 0)), backgroundColor: PAL.ro, borderColor: PAL.ma, borderWidth: 2, borderRadius: 8}]}, options: {maintainAspectRatio: false, plugins: {legend: {display: false}}}}); };
 VISTAS.gym = vGym;
+
+/* =========================================================
+   v11: COMIDAS (recomendaciones de desayuno, almuerzo y cena)
+   ========================================================= */
+// [id, comida (d/a/c, varias), nombre, minutos, etiquetas, ingredientes (separados por ;), cómo]
+// etiquetas: veg (vegetariano), prot (alta proteína), ligero, eco (económico), co (colombiano), mx (mexicano), hierro, dulce, meal (prep para varios días)
+const PLATOS = [
+  ["d-arepa-huevo", "d", "Arepa con huevos pericos", 15, "co prot eco", "arepas;huevos;tomate;cebolla larga;queso", "Sofríe tomate y cebolla, agrega los huevos batidos y revuelve. Sirve con la arepa asada y queso."],
+  ["d-calentado", "d", "Calentado con huevo frito", 15, "co prot eco", "arroz;fríjoles;huevos;cebolla;arepa", "Saltea el arroz con los fríjoles del día anterior y la cebolla; corona con huevo frito."],
+  ["d-avena-noche", "d", "Avena de la noche (overnight oats)", 5, "veg dulce meal eco", "avena en hojuelas;leche o yogur;chía;banano;canela", "Mezcla avena, leche, chía y canela en un frasco; refrigera toda la noche y agrega fruta al servir."],
+  ["d-tostada-aguacate", "d", "Tostadas con aguacate y huevo", 10, "prot veg", "pan integral;aguacate;huevos;limón;sal y pimienta", "Tuesta el pan, unta aguacate con limón y sal, y pon encima un huevo pochado o frito."],
+  ["d-chilaquiles", "d", "Chilaquiles verdes", 20, "mx veg", "totopos o tortillas;salsa verde;crema;queso fresco;cebolla", "Calienta la salsa, mezcla los totopos un minuto y sirve con crema, queso y cebolla."],
+  ["d-molletes", "d", "Molletes", 15, "mx veg eco", "bolillo o pan;fríjoles refritos;queso;pico de gallo", "Unta los fríjoles en el pan, cubre con queso y gratina. Sirve con pico de gallo."],
+  ["d-huevos-ranch", "d", "Huevos rancheros", 15, "mx prot", "tortillas;huevos;salsa roja;fríjoles", "Fríe los huevos, ponlos sobre tortillas calientes y baña con salsa roja."],
+  ["d-yogur-bowl", "d", "Bowl de yogur con granola y fruta", 5, "veg dulce ligero", "yogur griego;granola;fresas;miel", "Sirve el yogur y añade granola, fruta picada y un hilo de miel."],
+  ["d-smoothie", "d", "Batido de proteína con banano y avena", 5, "prot veg dulce", "banano;avena;leche;mantequilla de maní;proteína en polvo (opcional)", "Licúa todo con hielo. Perfecto después del gimnasio."],
+  ["d-pancakes", "d", "Pancakes de banano y avena (sin harina)", 15, "veg dulce eco", "banano;huevos;avena", "Licúa 1 banano, 2 huevos y ½ taza de avena; cocina en sartén a fuego medio."],
+  ["d-omelette", "d", "Omelette de espinaca y queso", 10, "prot ligero veg hierro", "huevos;espinaca;queso;tomate", "Bate los huevos, viértelos en sartén y rellena con espinaca y queso antes de doblar."],
+  ["d-changua", "d", "Changua", 15, "co prot eco ligero", "leche;huevos;cebolla larga;cilantro;pan", "Hierve leche con agua y cebolla, escalfa los huevos dentro y sirve con cilantro y pan."],
+  ["d-arepa-queso", "d", "Arepa de queso con chocolate", 10, "co veg dulce eco", "arepas;queso;chocolate de mesa;leche", "Asa la arepa con queso y acompaña con chocolate caliente."],
+  ["d-tamal", "d", "Tamal con chocolate (fin de semana)", 5, "co", "tamal;chocolate;pan", "Calienta el tamal al vapor y acompáñalo con chocolate."],
+  ["d-sandwich-pavo", "d", "Sándwich de pavo y queso", 7, "prot eco", "pan integral;pavo;queso;tomate;lechuga", "Arma el sándwich y caliéntalo en sartén para que el queso se derrita."],
+  ["d-tostada-mantequilla", "d", "Tostadas con mantequilla de maní y banano", 5, "veg dulce eco", "pan integral;mantequilla de maní;banano;canela", "Unta mantequilla de maní, agrega banano en rodajas y canela."],
+  ["d-burrito-desayuno", "d", "Burrito de desayuno", 15, "mx prot meal", "tortillas de harina;huevos;fríjoles;queso;aguacate", "Revuelve los huevos, rellena las tortillas con todo y enrolla. Se pueden congelar."],
+  ["d-chia", "d", "Pudín de chía con mango", 5, "veg dulce ligero meal", "chía;leche de coco o leche;mango;vainilla", "Mezcla 3 cdas de chía con 1 taza de leche y vainilla; refrigera y sirve con mango."],
+  ["a-bandeja-light", "a", "Bandeja ligera: arroz, fríjoles, carne molida y aguacate", 35, "co prot", "arroz;fríjoles;carne molida;aguacate;plátano maduro", "Cocina la carne con hogao, sirve con arroz, fríjoles, plátano y aguacate."],
+  ["a-pollo-plancha", "a c", "Pollo a la plancha con ensalada y papa", 25, "prot ligero eco", "pechuga de pollo;papa;lechuga;tomate;limón", "Adoba el pollo con ajo, sal y limón; ásalo. Sirve con papa cocida y ensalada."],
+  ["a-ajiaco", "a", "Ajiaco express", 45, "co prot meal", "pechuga de pollo;papa criolla;papa pastusa;mazorca;guascas;crema;alcaparras", "Cocina el pollo con las papas y mazorca 35 min, desmecha y añade guascas. Sirve con crema y alcaparras."],
+  ["a-sancocho", "a", "Sancocho de pollo", 60, "co prot meal", "pollo;yuca;papa;plátano verde;mazorca;cilantro", "Hierve todo con cebolla y ajo hasta que ablande; termina con cilantro."],
+  ["a-lentejas", "a", "Lentejas con arroz y plátano", 35, "veg hierro eco meal", "lentejas;arroz;tomate;cebolla;zanahoria;plátano maduro", "Cocina las lentejas con hogao y zanahoria. Sirve con arroz y plátano. Rico en hierro."],
+  ["a-pasta-atun", "a c", "Pasta con atún y tomate", 20, "prot eco", "pasta;atún en lata;tomate;ajo;cebolla", "Cocina la pasta; sofríe ajo, cebolla y tomate, agrega el atún y mezcla."],
+  ["a-pasta-pesto", "a c", "Pasta al pesto con pollo", 20, "prot", "pasta;pesto;pechuga de pollo;queso parmesano", "Saltea el pollo en cubos, mezcla con la pasta y el pesto, termina con queso."],
+  ["a-bowl-burrito", "a", "Burrito bowl", 25, "mx prot meal", "arroz;fríjoles negros;pollo o carne;maíz;pico de gallo;aguacate", "Sirve arroz, fríjoles, proteína, maíz, pico de gallo y aguacate en un bowl."],
+  ["a-tacos-pollo", "a c", "Tacos de pollo al pastor casero", 25, "mx prot", "tortillas de maíz;pollo;piña;achiote o adobo;cebolla;cilantro", "Adoba el pollo con achiote, ásalo con piña y sirve en tortillas con cebolla y cilantro."],
+  ["a-mole", "a", "Pollo con mole poblano", 40, "mx prot", "pollo;pasta de mole;caldo;arroz;ajonjolí", "Disuelve la pasta de mole en caldo, agrega el pollo cocido y sirve con arroz y ajonjolí. ¡Típico de Puebla!"],
+  ["a-chiles-rellenos", "a", "Chiles rellenos de queso", 40, "mx veg", "chiles poblanos;queso oaxaca;huevos;salsa de tomate", "Asa y pela los chiles, rellena con queso, capea con huevo y fríe; sirve en salsa."],
+  ["a-pozole", "a", "Pozole rojo", 60, "mx prot meal", "maíz pozolero;cerdo o pollo;chile guajillo;lechuga;rábano;orégano", "Cuece el maíz con la carne, agrega el chile licuado y sirve con lechuga, rábano y orégano."],
+  ["a-arroz-pollo", "a", "Arroz con pollo", 40, "co prot eco meal", "arroz;pollo;zanahoria;arveja;pimentón;caldo", "Sofríe verduras, agrega pollo desmechado, arroz y caldo; cocina tapado."],
+  ["a-salmon", "a c", "Salmón al horno con verduras", 25, "prot ligero hierro", "salmón;brócoli;zanahoria;limón;aceite de oliva", "Hornea el salmón y las verduras con aceite, sal y limón a 200 °C por 15-18 min."],
+  ["a-carne-asada", "a", "Carne asada con arepa y ensalada", 25, "co prot hierro", "carne de res;arepa;tomate;cebolla;aguacate", "Asa la carne adobada con sal y comino; sirve con arepa y ensalada de tomate y cebolla."],
+  ["a-garbanzos", "a c", "Garbanzos guisados con espinaca", 25, "veg hierro eco meal", "garbanzos;espinaca;tomate;cebolla;comino;pimentón", "Sofríe cebolla y tomate con especias, agrega garbanzos cocidos y espinaca."],
+  ["a-quinoa-bowl", "a", "Bowl de quinoa, pollo y verduras", 25, "prot ligero meal", "quinoa;pechuga de pollo;pepino;tomate cherry;aguacate;limón", "Cocina la quinoa, añade pollo a la plancha y verduras picadas con limón."],
+  ["a-wrap", "a c", "Wrap de pollo y verduras", 15, "prot ligero", "tortillas de harina;pollo;lechuga;tomate;yogur o salsa", "Rellena la tortilla con pollo, verduras y salsa de yogur; enrolla."],
+  ["a-patacon", "a", "Patacón con hogao y carne desmechada", 35, "co prot", "plátano verde;carne desmechada;tomate;cebolla larga;queso", "Fríe y aplasta los patacones; cúbrelos con carne, hogao y queso."],
+  ["a-crema-ahuyama", "a c", "Crema de ahuyama con pollo", 30, "ligero eco veg", "ahuyama;cebolla;ajo;caldo;crema", "Cocina la ahuyama con cebolla y ajo, licúa con caldo y termina con crema."],
+  ["a-enfrijoladas", "a c", "Enfrijoladas", 20, "mx veg eco", "tortillas;fríjoles;queso fresco;crema;cebolla", "Licúa los fríjoles, pasa las tortillas por la salsa, dóblalas y cubre con queso y crema."],
+  ["a-stir-fry", "a c", "Salteado de pollo y verduras con arroz", 20, "prot ligero", "pollo;pimentón;brócoli;zanahoria;salsa soya;arroz", "Saltea pollo a fuego alto, agrega verduras y soya; sirve con arroz."],
+  ["a-hamburguesa", "a c", "Hamburguesa casera con ensalada", 25, "prot", "carne molida;pan de hamburguesa;lechuga;tomate;queso", "Forma la carne con sal y pimienta, ásala y arma la hamburguesa."],
+  ["a-tinga", "a c", "Tostadas de tinga de pollo", 30, "mx prot meal", "pollo;tomate;cebolla;chipotle;tostadas;crema;lechuga", "Desmecha el pollo y guísalo con tomate, cebolla y chipotle. Sirve sobre tostadas."],
+  ["a-lasagna", "a", "Lasaña de verduras (para varios días)", 60, "veg meal", "láminas de lasaña;espinaca;champiñones;salsa de tomate;queso", "Alterna láminas, salsa, verduras y queso; hornea 35 min a 180 °C."],
+  ["c-tortilla-esp", "c", "Tortilla de papa y cebolla", 30, "veg prot eco", "papas;huevos;cebolla", "Fríe la papa y la cebolla, mezcla con huevo y cuaja en sartén por ambos lados."],
+  ["c-ensalada-cesar", "c", "Ensalada César con pollo", 15, "prot ligero", "lechuga;pechuga de pollo;crutones;queso parmesano;aderezo césar", "Asa el pollo, córtalo y mezcla con lechuga, crutones, queso y aderezo."],
+  ["c-quesadillas", "c", "Quesadillas con champiñones", 10, "mx veg eco", "tortillas;queso oaxaca;champiñones;epazote o cilantro", "Saltea los champiñones, rellena las tortillas con queso y dóralas."],
+  ["c-sopa-tortilla", "c", "Sopa de tortilla", 30, "mx veg", "tortillas;tomate;caldo;aguacate;queso;chile pasilla", "Licúa tomate con ajo y cebolla, hierve con caldo y sirve sobre tiras de tortilla frita."],
+  ["c-huevos-verduras", "c", "Revuelto de huevos con verduras", 10, "prot ligero veg eco", "huevos;calabacín;pimentón;cebolla;tomate", "Saltea las verduras y agrega los huevos; revuelve a fuego bajo."],
+  ["c-atun-aguacate", "c", "Aguacate relleno de atún", 10, "prot ligero", "aguacate;atún;tomate;cebolla morada;limón", "Mezcla atún con tomate, cebolla y limón; rellena las mitades de aguacate."],
+  ["c-pizza-arepa", "c", "Pizza de arepa", 15, "co veg eco", "arepas;salsa de tomate;queso mozzarella;orégano;champiñones", "Cubre la arepa con salsa, queso y toppings; gratina en sartén tapada."],
+  ["c-crema-tomate", "c", "Crema de tomate con sándwich de queso", 25, "veg eco", "tomate;cebolla;ajo;pan;queso", "Cocina y licúa los tomates con cebolla y ajo; acompaña con sándwich de queso gratinado."],
+  ["c-calabacin", "c", "Calabacines rellenos", 30, "prot ligero", "calabacín;carne molida o lentejas;tomate;queso", "Vacía los calabacines, rellénalos con el guiso, cubre con queso y hornea 20 min."],
+  ["c-tacos-pescado", "c", "Tacos de pescado", 20, "mx prot ligero", "filete de pescado blanco;tortillas;repollo;limón;salsa de yogur", "Sazona y asa el pescado, sirve en tortillas con repollo y salsa de yogur con limón."],
+  ["c-caldo-costilla", "c d", "Caldo de costilla", 45, "co prot", "costilla de res;papa;cebolla larga;cilantro", "Hierve la costilla con papa y cebolla hasta ablandar; sirve con cilantro."],
+  ["c-crepes", "c", "Crepes salados de pollo y champiñones", 25, "prot", "harina;huevos;leche;pollo;champiñones;queso", "Haz crepes finos y rellénalos con pollo y champiñones salteados con queso."],
+  ["c-bowl-atun", "c", "Poke bowl casero", 20, "prot ligero", "arroz;atún o salmón;pepino;aguacate;mango;salsa soya;ajonjolí", "Sirve arroz y encima todos los ingredientes picados con soya y ajonjolí."],
+  ["c-tofu", "c a", "Salteado de tofu con verduras", 20, "veg prot ligero", "tofu;brócoli;pimentón;salsa soya;jengibre;arroz", "Dora el tofu en cubos, saltea las verduras con jengibre y soya."],
+  ["c-sopa-lentejas", "c", "Sopa de lentejas rojas", 25, "veg hierro eco meal", "lentejas rojas;zanahoria;cebolla;comino;limón", "Cocina todo 20 min, licúa a medias y termina con limón."]
+].map(([id, cuando, n, min, tags, ing, como]) => ({id, cuando: cuando.split(" "), n, min, tags: tags.split(" "), ing: ing.split(";"), como}));
+const COMIDAS3 = [["d", "Desayuno", "🌅"], ["a", "Almuerzo", "☀️"], ["c", "Cena", "🌙"]];
+const ETIQ = {veg: "🌱 Vegetariano", prot: "💪 Alta proteína", ligero: "🥗 Ligero", eco: "💸 Económico", co: "🇨🇴 Colombiano", mx: "🇲🇽 Mexicano", hierro: "🩸 Rico en hierro", dulce: "🍯 Dulce", meal: "📦 Para varios días"};
+const comC = () => db.comidas ||= {max: 30, prefs: [], evitar: "", fav: [], no: [], comi: {}, plan: {}, var: {}};
+Object.assign(DEF, {recetas: {uno: "receta", tit: "n", campos: [F("n", "Nombre del plato", "text", {req: 1}), F("cuando", "Para", "sel", {o: ["Desayuno", "Almuerzo", "Cena", "Almuerzo o cena"]}), F("min", "Minutos", "num"),
+  F("ing", "Ingredientes (uno por línea)", "area", {rows: 4}), F("como", "Preparación", "area", {rows: 4}), F("foto", "Foto", "img")]}});
+const misPlatos = () => col("recetas").map(r => ({id: "u-" + r.id, uid: r.id, n: r.n, min: +r.min || 20, cuando: {Desayuno: ["d"], Almuerzo: ["a"], Cena: ["c"]}[r.cuando] || ["a", "c"], tags: ["mio"], ing: lineas(r.ing), como: r.como || "", foto: r.foto}));
+const todosPlatos = () => [...PLATOS, ...misPlatos()];
+const platoId = id => todosPlatos().find(p => p.id === id);
+function platosPara(k, extra = {}) {
+  const C = comC(), ev = C.evitar.toLowerCase().split(/[,;\n]/).map(x => x.trim()).filter(Boolean);
+  return todosPlatos().filter(p => p.cuando.includes(k) && p.min <= (extra.max || C.max || 999) && !C.no.includes(p.id) && !ev.some(e => p.ing.some(i => i.toLowerCase().includes(e)) || p.n.toLowerCase().includes(e))
+    && C.prefs.every(t => p.tags.includes(t) || p.tags.includes("mio")));
+}
+function recomendar(k, d = hoy(), salto = 0) {
+  const C = comC(), l = platosPara(k); if (!l.length) return null;
+  const fz = typeof faseGym === "function" ? faseGym() : null, recientes = new Set(Object.entries(C.comi).filter(([f]) => f >= masDias(d, -4) && f < d).flatMap(([, v]) => Object.values(v)));
+  const rnd = azar(`${d}|${k}|${salto}`);
+  const p = l.map(x => ({x, s: rnd() + (C.fav.includes(x.id) ? .35 : 0) + (x.tags.includes("mio") ? .2 : 0) - (recientes.has(x.id) ? .8 : 0) + (fz && fz[2] < 0 && x.tags.includes("hierro") ? .4 : 0)})).sort((a, b) => b.s - a.s);
+  return p[0].x;
+}
+const hoyPlato = (k, d = hoy()) => { const C = comC(), fijo = C.plan[d]?.[k]; return fijo ? platoId(fijo) || recomendar(k, d, C.var[d + k] || 0) : recomendar(k, d, C.var[d + k] || 0); };
+function tarjetaPlato(p, k, d = hoy(), compacto = false) {
+  const C = comC(), comido = C.comi[d]?.[k] === p?.id;
+  if (!p) return `<div class="plato vacio">No encontré platos con tus filtros. Ajusta las preferencias.</div>`;
+  return `<div class="plato ${comido ? "comido" : ""}">${p.foto ? `<img src="${p.foto}" alt="">` : ""}<div class="plato-t"><b>${esc(p.n)}</b><span class="chips">${chip(`⏱ ${p.min} min`, "am")}${p.tags.filter(t => ETIQ[t]).slice(0, 3).map(t => `<span class="chip mini-c">${ETIQ[t]}</span>`).join("")}${p.tags.includes("mio") ? chip("Mi receta", "ro") : ""}</span></div>
+    ${compacto ? "" : `<details><summary>Ingredientes y preparación</summary><ul class="ing">${p.ing.map(i => `<li>${esc(i)}</li>`).join("")}</ul><p>${esc(p.como)}</p></details>`}
+    <div class="fila-btn">${compacto ? "" : `<button class="btn cl mini" data-act="com-otra" data-k="${k}" data-d="${d}">🔀 Otra</button>`}<button class="btn ${comido ? "am" : "cl"} mini" data-act="com-comi" data-k="${k}" data-d="${d}" data-id="${p.id}">${comido ? "✓ Comido" : "Lo comí"}</button>
+      <button class="btn cl mini" data-act="com-fav" data-id="${p.id}" aria-label="Favorito">${C.fav.includes(p.id) ? "❤️" : "🤍"}</button>${compacto ? "" : `<button class="btn cl mini" data-act="com-no" data-id="${p.id}" title="No volver a recomendar">🚫</button>`}</div></div>`;
+}
+function vComidas() {
+  const C = comC(), S = ["Hoy", "Plan de la semana", "Con lo que tengo", "Favoritos y mis recetas", "Preferencias"], s = S.includes(ui.comSub) ? ui.comSub : S[0];
+  let c = "";
+  if (s === "Hoy") { const fz = typeof faseGym === "function" ? faseGym() : null;
+    c = `${fz && fz[2] < 0 ? `<section class="t s12"><p class="aviso-ciclo">🌸 Estás en tu periodo: te sugiero platos con hierro (lentejas, espinaca, carne, garbanzos) y algo calentito.</p></section>` : ""}
+      ${COMIDAS3.map(([k, t, ic]) => `<section class="t s4 ${k === "d" ? "am" : k === "a" ? "ro" : ""}"><h2>${ic} ${t}</h2>${tarjetaPlato(hoyPlato(k), k)}</section>`).join("")}`; }
+  else if (s === "Plan de la semana") { const lun = masDias(hoy(), -((fecha(hoy()).getDay() + 6) % 7) + 7 * (ui.comSem || 0)), dias = Array.from({length: 7}, (_, i) => masDias(lun, i));
+    c = `<section class="t s12"><h2>Plan de comidas <span class="fila-btn" style="display:inline-flex"><button class="btn cl mini" data-act="com-sem" data-id="-1">‹</button><span class="chip">${fCorta(dias[0])} – ${fCorta(dias[6])}</span><button class="btn cl mini" data-act="com-sem" data-id="1">›</button></span></h2>
+      <div class="fila-btn" style="margin-bottom:10px"><button class="btn am mini" data-act="com-fijar">📌 Fijar este plan</button><button class="btn ro mini" data-act="com-compras">🛒 Pasar ingredientes a la lista de compras</button></div>
+      <div class="plan-sem">${dias.map(d => `<div class="plan-dia ${d === hoy() ? "hoy" : ""}"><h3>${fecha(d).toLocaleDateString("es", {weekday: "long", day: "numeric"})}</h3>${COMIDAS3.map(([k, t, ic]) => { const p = hoyPlato(k, d); return `<div class="plan-c"><small>${ic} ${t}${C.plan[d]?.[k] ? " 📌" : ""}</small>${p ? `<b>${esc(p.n)}</b>` : "—"}<button class="enlace" data-act="com-otra" data-k="${k}" data-d="${d}">cambiar</button></div>`; }).join("")}</div>`).join("")}</div>
+      <p class="sub">Toca «cambiar» para otra opción. «Fijar» guarda el plan para que no cambie y lo pasa a tu menú semanal de «Mi hogar».</p></section>`; }
+  else if (s === "Con lo que tengo") { const q = (ui.comTengo || "").toLowerCase().split(/[,;\n]/).map(x => x.trim()).filter(Boolean);
+    const res = q.length ? todosPlatos().map(p => ({p, n: p.ing.filter(i => q.some(x => i.toLowerCase().includes(x) || x.includes(i.toLowerCase().split(" ")[0]))).length})).filter(x => x.n).sort((a, b) => b.n / b.p.ing.length - a.n / a.p.ing.length).slice(0, 12) : [];
+    c = `<section class="t s12"><h2>¿Qué tienes en la nevera?</h2><form class="f" data-form="com-tengo"><input name="q" placeholder="Ej: huevos, tomate, arroz, pollo" value="${esc(ui.comTengo || "")}"><button class="btn">Buscar platos</button></form>
+      <div class="platos-g">${res.map(({p, n}) => `<div class="plato"><div class="plato-t"><b>${esc(p.n)}</b><span class="chips">${chip(`tienes ${n} de ${p.ing.length}`, n === p.ing.length ? "vi" : "am")}${chip(`⏱ ${p.min} min`)}</span></div><p class="sub">Te falta: ${esc(p.ing.filter(i => !q.some(x => i.toLowerCase().includes(x))).join(", ") || "nada 🎉")}</p><details><summary>Preparación</summary><p>${esc(p.como)}</p></details></div>`).join("") || (q.length ? `<p class="vacio">Nada coincide. Prueba con otros ingredientes.</p>` : "")}</div></section>`; }
+  else if (s === "Favoritos y mis recetas") { const fav = C.fav.map(platoId).filter(Boolean);
+    c = `<section class="t s6"><h2>❤️ Favoritos</h2><div class="platos-g uno">${fav.map(p => tarjetaPlato(p, p.cuando[0], hoy(), true)).join("") || `<p class="vacio">Toca 🤍 en un plato para guardarlo aquí.</p>`}</div></section>
+      <section class="t s6 am"><h2>📖 Mis recetas ${btnNuevo("recetas", "+ Receta", "mini")}</h2><p class="sub">Tus recetas entran también en las recomendaciones.</p><div class="rejilla">${col("recetas").map(r => ficha("recetas", r)).join("") || `<p class="vacio">Añade las recetas de tu familia o las que descubras en México.</p>`}</div>
+      ${C.no.length ? `<h3>Platos que no quieres ver</h3><ul class="lista">${C.no.map(id => platoId(id)).filter(Boolean).map(p => `<li><span class="txt">${esc(p.n)}</span><button class="btn cl mini" data-act="com-no" data-id="${p.id}">Volver a mostrar</button></li>`).join("")}</ul>` : ""}</section>`; }
+  else c = `<section class="t s12"><h2>Preferencias</h2><form class="f fg" data-form="com-pref">
+      <fieldset class="full"><legend>Quiero platos…</legend><div class="chips-check">${Object.entries(ETIQ).map(([k, t]) => `<label><input type="checkbox" name="prefs" value="${k}" ${C.prefs.includes(k) ? "checked" : ""}> ${t}</label>`).join("")}</div><p class="sub">Si marcas varias, solo verás platos que cumplan todas.</p></fieldset>
+      <label class="campo">Tiempo máximo de preparación<select name="max">${[10, 15, 20, 30, 45, 60, 999].map(m => `<option value="${m}" ${m === C.max ? "selected" : ""}>${m === 999 ? "Sin límite" : m + " minutos"}</option>`).join("")}</select></label>
+      <label class="campo full">No me gusta o no como (separado por comas)<input name="evitar" value="${esc(C.evitar)}" placeholder="Ej: champiñones, cerdo, picante"></label>
+      <div class="fila-btn full"><button class="btn am">Guardar</button></div></form><p class="sub">Hay ${PLATOS.length} platos en el recetario, con opciones colombianas y mexicanas para tu intercambio en Puebla.</p></section>`;
+  return `<nav class="subtabs sub2">${S.map(x => `<button class="${x === s ? "on" : ""}" data-act="com-sub" data-id="${x}">${x}</button>`).join("")}</nav>` + c;
+}
+function comidasInicio() {
+  const ps = COMIDAS3.map(([k, t, ic]) => [ic, t, hoyPlato(k)]).filter(x => x[2]); if (!ps.length) return "";
+  return `<section class="t s12 com-ini"><h2>🍽 Hoy podrías comer <button class="btn cl mini" data-act="com-ir">Ver recetas</button></h2><div class="com-ini-g">${ps.map(([ic, t, p]) => `<div><small>${ic} ${t}</small><b>${esc(p.n)}</b></div>`).join("")}</div></section>`;
+}
+Object.assign(ACT, {
+  "com-sub": el => { ui.comSub = el.dataset.id; },
+  "com-otra": el => { const C = comC(), k = el.dataset.k, d = el.dataset.d; C.var[d + k] = (C.var[d + k] || 0) + 1; if (C.plan[d]) delete C.plan[d][k]; },
+  "com-comi": el => { const C = comC(), d = el.dataset.d, k = el.dataset.k; C.comi[d] ||= {}; if (C.comi[d][k] === el.dataset.id) delete C.comi[d][k]; else C.comi[d][k] = el.dataset.id; },
+  "com-fav": el => { const C = comC(), id = el.dataset.id; C.fav = C.fav.includes(id) ? C.fav.filter(x => x !== id) : [...C.fav, id]; },
+  "com-no": el => { const C = comC(), id = el.dataset.id; if (C.no.includes(id)) C.no = C.no.filter(x => x !== id); else { C.no.push(id); aviso("No te lo volveré a recomendar"); } },
+  "com-sem": el => { ui.comSem = (ui.comSem || 0) + +el.dataset.id; },
+  "com-ir": () => { ui.sub.casa = "Comidas"; ir("casa"); return false; },
+  "com-fijar": () => { const C = comC(), lun = masDias(hoy(), -((fecha(hoy()).getDay() + 6) % 7) + 7 * (ui.comSem || 0)), N = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+    for (let i = 0; i < 7; i++) { const d = masDias(lun, i); C.plan[d] = Object.fromEntries(COMIDAS3.map(([k]) => [k, hoyPlato(k, d)?.id]).filter(x => x[1]));
+      if (!ui.comSem) db.menu[N[i]] = COMIDAS3.map(([k, t]) => `${t}: ${hoyPlato(k, d)?.n || "—"}`).join(" · "); }
+    aviso("Plan fijado 📌"); },
+  "com-compras": () => { const lun = masDias(hoy(), -((fecha(hoy()).getDay() + 6) % 7) + 7 * (ui.comSem || 0)), ya = new Set(db.listas.compras.filter(x => !x.hecha).map(x => x.t.toLowerCase())), nuevos = new Set();
+    for (let i = 0; i < 7; i++) COMIDAS3.forEach(([k]) => (hoyPlato(k, masDias(lun, i))?.ing || []).forEach(x => { if (!ya.has(x.toLowerCase())) nuevos.add(x); }));
+    nuevos.forEach(t => db.listas.compras.push({id: uid(), t, hecha: false})); aviso(`${nuevos.size} ingredientes añadidos a la lista de compras 🛒`); }
+});
+Object.assign(FORM, {
+  "com-tengo": d => { ui.comTengo = d.q; },
+  "com-pref": (d, f) => { const C = comC(); C.prefs = new FormData(f).getAll("prefs"); C.max = +d.max || 30; C.evitar = d.evitar.trim(); Object.keys(C.plan).forEach(k => { if (k >= hoy()) delete C.plan[k]; }); aviso("Preferencias guardadas ✓"); }
+});
+function vCasa3() {
+  const S = ["Lo que necesito", "Comidas", "Mi hogar"], s = subDe("casa", S);
+  return subtabs("casa", S) + (s === "Mi hogar" ? vCasaAnt() : s === "Comidas" ? vComidas() : vIntercambio());
+}
+VISTAS.casa = vCasa3;
 
 { const h = decodeURIComponent(location.hash.slice(1)), g = localStorage.getItem("hub:vista"); actual = h in VISTAS ? h : g in VISTAS ? g : "inicio"; }
 pintar();

@@ -810,3 +810,17 @@ fieldset{border:0;padding:0}legend{font-weight:800;margin-bottom:2px}
 .gym-b{width:100%;max-width:420px}
 .gym-como{font-size:1.1rem;opacity:.9}.gym-sig{color:var(--am)}
 .gym-ctrl{justify-content:center}.btn.grande{font-size:1.3rem;padding:14px 28px}
+
+/* ===== v11 Comidas ===== */
+.plato{border:2px solid var(--ma);border-radius:16px;padding:12px;background:var(--cr);display:flex;flex-direction:column;gap:8px}
+.plato.comido{background:var(--am2)}.plato img{width:100%;height:140px;object-fit:cover;border-radius:12px}
+.plato-t{display:flex;flex-direction:column;gap:4px}.plato-t b{font-family:Fredoka;font-size:1.2rem}
+.plato details summary{cursor:pointer;font-weight:700;color:var(--vi)}.ing{padding-left:20px;margin:6px 0}
+.platos-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-top:10px}.platos-g.uno{grid-template-columns:1fr}
+.plan-sem{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.plan-dia{border:2px solid var(--ma);border-radius:14px;padding:10px;background:var(--cr)}.plan-dia.hoy{background:var(--am2)}
+.plan-dia h3{font-size:1rem;text-transform:capitalize;margin-bottom:6px}
+.plan-c{display:flex;flex-direction:column;padding:4px 0;border-top:1px dashed var(--ma2)}.plan-c small{color:var(--vi);font-weight:700}.plan-c .enlace{align-self:flex-start;font-size:.8rem}
+.com-ini-g{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.com-ini-g div{background:var(--ro2);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column}
+@media (max-width:600px){.com-ini-g{grid-template-columns:1fr}}
+.subtabs.sub2{grid-column:1/-1;font-size:.9rem}.subtabs.sub2 button{padding:5px 12px}
