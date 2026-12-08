@@ -1173,7 +1173,7 @@ function vViajesAnt() {
 function inicioExtra() {
   const g = tieneGratitud(db.diario[hoy()]);
   const tarjetaG = `<section class="t s12 ${g ? "cr" : "ro"} g-inicio"><h2>${g ? "✓ Hoy ya agradeciste 💛" : "🙏 ¿Qué agradeces hoy?"} <button class="btn ${g ? "cl" : ""} mini" data-act="ir" data-id="diario">${g ? "Ver" : "Escribir"}</button></h2>${g ? `<p>${esc([db.diario[hoy()].g1, db.diario[hoy()].g2, db.diario[hoy()].g3].filter(Boolean).join(" · ") || "")}</p>` : `<p>${PREGUNTAS[new Date().getDate() % PREGUNTAS.length]}</p>`}<p class="sub">🔥 ${rachaGratitud()} días seguidos</p></section>`;
-  return revInicio() + tarjetaG + uniInicio() + volInicio() + viajesInicio() + gymInicio() + comidasInicio() + dejarInicio() + cerebroInicio() + cicloInicio() + inicioExtra2();
+  return revInicio() + tarjetaG + porHacerInicio() + uniInicio() + volInicio() + viajesInicio() + gymInicio() + comidasInicio() + dejarInicio() + cerebroInicio() + cicloInicio() + inicioExtra2();
 }
 function inicioExtra2() {
   const cont = col("contenido").filter(c => c.fecha >= hoy() && c.estado !== "Publicado").sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(0, 3);
@@ -3978,6 +3978,34 @@ window.__MOV = MOV;
     <div class="gym-cuerpo"><h1>${esc(e.n)}</h1>${svgEj(e.id, true)}<p class="gym-como">${esc(e.como)}</p>${e.uni ? `<p class="sub">Hazlo con un lado y luego con el otro.</p>` : ""}
     <a class="btn cl mini" href="https://www.youtube.com/results?search_query=${encodeURIComponent("cómo hacer " + e.n + " ejercicio")}" target="_blank" rel="noopener">Ver un video real en YouTube ↗</a></div></div>`; }; }
 ACT["gym-ej"] = el => { pantalla = {modo: "ejercicio", id: el.dataset.id, forzar: true}; pintarPantalla(); return false; };
+
+/* ===== v16: Quiero hacer hoy (lo pendiente pasa al día siguiente) ===== */
+const porHacer = () => db.porHacer ||= [];
+function pasarPendientes() { let n = 0; porHacer().forEach(x => { if (!x.hecha && x.d < hoy()) { x.pasadas = (x.pasadas || 0) + difDias(x.d, hoy()); x.d = hoy(); n++; } }); if (n) guardar(); return n; }
+function porHacerHTML(d = ui.dia, inicio = false) {
+  pasarPendientes();
+  const l = porHacer().filter(x => x.d === d).sort((a, b) => (a.hecha - b.hecha) || ((a.orden ?? 99) - (b.orden ?? 99))), ok = l.filter(x => x.hecha).length, esHoy = d === hoy();
+  const fila = x => `<li data-id="${x.id}" class="${x.hecha ? "hecha" : ""}">${inicio ? "" : `<span class="asa">⋮⋮</span>`}${check("ph-check", x.id, x.hecha)}<span class="txt">${esc(x.t)}${!x.hecha && x.pasadas ? ` <span class="chip mini-c ${x.pasadas >= 3 ? "vi" : "am"}">↪ ${x.pasadas === 1 ? "viene de ayer" : `pasó ${x.pasadas} días`}</span>` : ""}
+    ${!x.hecha && x.pasadas >= 3 && !inicio ? `<br><span class="sub">¿Hacerla más pequeña, </span><button class="enlace" data-act="ph-agendar" data-id="${x.id}">agendarla</button><span class="sub"> o </span><button class="enlace" data-act="ph-x" data-id="${x.id}">soltarla</button><span class="sub">?</span>` : ""}</span>${inicio ? "" : `<button class="x" data-act="ph-x" data-id="${x.id}" aria-label="Quitar">✕</button>`}</li>`;
+  return `<div class="por-hacer"><h3>✅ ${esHoy ? "Quiero hacer hoy" : d > hoy() ? "Quiero hacer ese día" : "Lo que quería hacer"} <span class="chip ${l.length && ok === l.length ? "vi" : "am"}">${ok}/${l.length}</span></h3>
+    ${l.length ? `<div class="barra-p"><div style="width:${pct(ok, l.length)}%"></div></div>` : ""}
+    <ul class="lista" data-ph="${d}">${l.map(fila).join("") || `<li class="vacio">${esHoy ? "¿Qué quieres lograr hoy?" : "Nada para este día"}</li>`}</ul>
+    ${inicio || d < hoy() ? "" : `<form class="f" data-form="ph-add" data-d="${d}"><input name="t" placeholder="Algo que quiero hacer${esHoy ? " hoy" : ""}" required autocomplete="off"><button class="btn">+</button></form><p class="sub">Lo que no termines pasa solo al día siguiente.</p>`}</div>`;
+}
+function porHacerInicio() { const l = porHacer().filter(x => x.d === hoy()); if (!l.length) return "";
+  return `<section class="t s12 ph-ini">${porHacerHTML(hoy(), true)}<button class="btn cl mini" data-act="ir" data-id="agenda">Abrir agenda</button></section>`; }
+Object.assign(ACT, {
+  "ph-check": el => { const x = porId(porHacer(), el.dataset.id); if (!x) return; x.hecha = !x.hecha; x.hechaEn = x.hecha ? hoy() : null; if (x.hecha) { const l = porHacer().filter(y => y.d === x.d); if (l.every(y => y.hecha)) { fiesta(); aviso("¡Completaste todo lo de hoy! 🎉"); } } if (actual === "agenda") { guardar(); refrescarPH(); return false; } },
+  "ph-x": el => { db.porHacer = porHacer().filter(x => x.id !== el.dataset.id); if (actual === "agenda") { guardar(); refrescarPH(); return false; } },
+  "ph-agendar": el => { const x = porId(porHacer(), el.dataset.id); if (!x) return false; ui.pre = {d: hoy()}; const i = document.getElementById("ev-titulo"); if (i) { i.value = x.t; i.focus(); i.scrollIntoView({behavior: "smooth", block: "center"}); } db.porHacer = porHacer().filter(y => y !== x); guardar(); aviso("Ponle fecha y hora, y toca Añadir"); return false; }
+});
+FORM["ph-add"] = (d, f) => { const t = d.t.trim(); if (!t) return; porHacer().push({id: uid(), t, d: f.dataset.d || hoy(), hecha: false, pasadas: 0, creado: hoy()}); };
+function refrescarPH() { const el = document.querySelector("#lado-agenda .por-hacer"); if (el) { el.outerHTML = porHacerHTML(); montarPH(); } }
+function montarPH() { const ul = document.querySelector("#lado-agenda [data-ph]"); if (ul && window.Sortable && !ul._s) { ul._s = 1; Sortable.create(ul, {handle: ".asa", animation: 150, onEnd: () => { [...ul.children].forEach((li, i) => { const x = porId(porHacer(), li.dataset.id); if (x) x.orden = i; }); guardar(); }}); } }
+{ const la = ladoAgenda; ladoAgenda = () => la().replace(`<section class="t am" id="lado-agenda"><h2 class="cap">${fLarga(ui.dia)}</h2>`, `<section class="t am" id="lado-agenda"><h2 class="cap">${fLarga(ui.dia)}</h2>${porHacerHTML()}<h3 style="margin-top:14px">📅 Eventos</h3>`); }
+new MutationObserver(montarPH).observe(document.body, {childList: true, subtree: true});
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && pasarPendientes() && ["agenda", "inicio"].includes(actual)) pintar(); });
+pasarPendientes();
 
 { const h = decodeURIComponent(location.hash.slice(1)), g = localStorage.getItem("hub:vista"); actual = h in VISTAS ? h : g in VISTAS ? g : "inicio"; }
 pintar();

@@ -897,3 +897,9 @@ fieldset{border:0;padding:0}legend{font-weight:800;margin-bottom:2px}
 .ver-v{font-size:.75rem;color:var(--vi)!important}
 .ej-lista li{padding:2px 0}
 .pt-gym .anim-ej:not(.grande){width:140px}
+
+/* ===== v16 Quiero hacer hoy ===== */
+.por-hacer{background:var(--cr);border:2px solid var(--ma);border-radius:16px;padding:12px;margin:8px 0 4px}
+.por-hacer h3{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.por-hacer .barra-p{margin-bottom:8px}
+.ph-ini .por-hacer{margin-top:0}
