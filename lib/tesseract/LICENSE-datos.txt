@@ -1,0 +1,1 @@
+spa.traineddata: tessdata_best (int), Apache 2.0, via @tesseract.js-data/spa (MIT)

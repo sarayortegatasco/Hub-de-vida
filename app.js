@@ -4172,6 +4172,193 @@ document.addEventListener("input", e => { const t = e.target; if (t.matches?.("[
 { const ci = comidasInicio; comidasInicio = () => { const h = ci(); if (!h) return h; const t = totalesDia(hoy()), M = metasM();
   return h.replace("</section>", `<p class="sub com-ini-m">Hoy llevas <b>${Math.round(t.kcal)}${M?.kcal ? " de " + M.kcal : ""} kcal</b> y <b>${Math.round(t.p)}${M?.p ? " de " + M.p : ""} g de proteína</b>.</p></section>`); }; }
 
+/* =========================================================
+   v18: FINANZAS INTELIGENTES (clasificación, recibos, resumen, inversiones)
+   ========================================================= */
+["Suscripciones", "Educación", "Belleza"].forEach(c => { if (!CATS_G.includes(c)) CATS_G.splice(CATS_G.indexOf("Otros"), 0, c); });
+// palabras clave → categoría (Colombia y México)
+const REGLAS_G = {
+  Comida: "restaurante almuerzo cena desayuno comida mercado supermercado super exito éxito d1 ara olimpica olímpica carulla jumbo makro oxxo walmart soriana chedraui bodega aurrera aurrerá costco rappi didi food uber eats ubereats ifood domicilio pizza hamburguesa burger mcdonald kfc subway starbucks juan valdez tostao café cafe panaderia panadería frutas verduras carne pollo tacos taqueria taquería sushi corrientazo helado heladeria snack mecato bebida jugo gaseosa cerveza licor 7-eleven",
+  Transporte: "uber didi cabify indriver taxi bus metro metrolínea metrolinea transmilenio mio sitp gasolina gasolinera terpel primax esso texaco pemex peaje parqueadero parking estacionamiento vuelo avianca latam viva aerobus volaris vivaaerobus ado estrella roja pasaje tiquete boleto moto llanta mecanico mecánico soat",
+  Casa: "arriendo renta alquiler luz agua gas internet claro movistar tigo etb telmex izzi totalplay telcel att administracion administración aseo limpieza detergente homecenter home depot ikea mueble ferreteria ferretería lavanderia lavandería servicios",
+  Salud: "farmacia drogueria droguería cruz verde farmatodo similares guadalajara del ahorro benavides medico médico doctor cita consulta laboratorio examen eps medicina medicamento odontologo odontólogo dentista psicologo psicólogo terapia hospital clinica clínica seguro gym gimnasio smartfit smart fit bodytech",
+  Suscripciones: "netflix spotify disney hbo max prime amazon prime youtube premium apple icloud google one canva chatgpt openai claude anthropic notion adobe capcut suscripcion suscripción membresia membresía mensualidad",
+  Educación: "universidad matricula matrícula curso libro libros platzi coursera udemy domestika semestre colegiatura fotocopias papeleria papelería cuaderno",
+  Belleza: "peluqueria peluquería salon salón uñas manicure pedicure pestañas cejas maquillaje sephora skincare crema cosmeticos cosméticos depilacion depilación spa barberia",
+  Personal: "ropa zara h&m shein falabella liverpool zapatos tenis regalo amazon mercado libre mercadolibre temu aliexpress celular audifonos audífonos",
+  Ocio: "cine cinemark cinepolis cinépolis cinecolombia concierto teatro bar discoteca fiesta tiquetera boletas evento museo juego videojuego steam playstation",
+  Negocio: "hosting dominio publicidad meta ads facebook ads anuncios tiktok ads equipo camara cámara microfono micrófono tripode trípode luz led ugc agencia freelancer",
+  Ahorro: "ahorro cdt inversion inversión fondo tyba trii cetes gbm bolsillo cajita",
+  Viajes: "hotel hostal airbnb booking tour excursion excursión maleta"
+};
+const REGLAS_I = {UGC: "ugc", Colaboraciones: "colab colaboracion colaboración marca canje", Infoproductos: "hotmart gumroad curso ebook infoproducto", Agencia: "alma studio agencia cliente", Sueldo: "sueldo salario nomina nómina quincena beca", Ventas: "venta vendi vendí"};
+const sinTilde = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+const palabras2 = s => sinTilde(s).split(/[^a-z0-9&]+/).filter(w => w.length > 2 && !/^\d+$/.test(w));
+const finIA = () => db.finIA ||= {aprendido: {}};
+function clasificar(txt, tipo = "gasto") {
+  const t = " " + sinTilde(txt) + " ", ap = finIA().aprendido, votos = {};
+  palabras2(txt).forEach(w => { const c = ap[(tipo === "ingreso" ? "i:" : "") + w]; if (c) votos[c] = (votos[c] || 0) + 3; });
+  Object.entries(tipo === "ingreso" ? REGLAS_I : REGLAS_G).forEach(([cat, ls]) => ls.split(" ").forEach(k => { const kk = sinTilde(k); if (kk.length > 1 && (t.includes(" " + kk + " ") || (kk.length > 4 && t.includes(kk)))) votos[cat] = (votos[cat] || 0) + (kk.length > 4 ? 2 : 1); }));
+  const mejor = Object.entries(votos).sort((a, b) => b[1] - a[1])[0];
+  return mejor ? mejor[0] : null;
+}
+function aprender(txt, cat, tipo = "gasto") { const ap = finIA().aprendido; palabras2(txt).forEach(w => { ap[(tipo === "ingreso" ? "i:" : "") + w] = cat; }); }
+{ const m0 = FORM.mov; FORM.mov = (d, f) => { m0(d, f); if (d.c) aprender(d.c, d.cat, d.tipo); delete ui.recibo; }; }
+document.addEventListener("input", e => {
+  const f = e.target.closest?.("[data-form=mov]"); if (!f) return;
+  if (e.target.name === "cat") { f.dataset.manual = "1"; return; }
+  if (!["c", "tipo"].includes(e.target.name) || f.dataset.manual) return;
+  const tipo = f.tipo.value, c = clasificar(f.c.value, tipo), h = f.querySelector(".cat-sug");
+  if (c) { f.cat.value = c; if (h) h.textContent = `🪄 ${c}`; } else if (h) h.textContent = "";
+});
+document.addEventListener("change", e => { if (e.target.name === "cat" && e.target.closest?.("[data-form=mov]")) e.target.closest("form").dataset.manual = "1"; });
+/* ---------- Recibos con foto: OCR en el dispositivo (Tesseract.js, gratis, sin enviar la foto a ningún servidor) ---------- */
+let tessW = null;
+async function ocrWorker(prog) {
+  if (tessW) return tessW;
+  if (!window.Tesseract) await new Promise((ok, mal) => { const s = document.createElement("script"); s.src = "lib/tesseract/tesseract.min.js"; s.onload = ok; s.onerror = mal; document.head.appendChild(s); });
+  const base = new URL("lib/tesseract/", location.href).href;
+  tessW = await Tesseract.createWorker("spa", 1, {workerPath: base + "worker.min.js", corePath: base + "core", langPath: base + "lang", gzip: true, workerBlobURL: false, logger: m => prog?.(m)});
+  return tessW;
+}
+function prepararImg(file) { return new Promise((ok, mal) => { const img = new Image(); img.onload = () => { const k = Math.min(1, 1800 / Math.max(img.width, img.height)), c = document.createElement("canvas"); c.width = img.width * k; c.height = img.height * k;
+  const x = c.getContext("2d"); x.filter = "grayscale(1) contrast(1.4)"; x.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(img.src); ok(c); }; img.onerror = mal; img.src = URL.createObjectURL(file); }); }
+function numRecibo(s) { // "45.900" "45,900" "1.234,56" "12.50" "$ 8 500"
+  s = s.replace(/[^\d.,]/g, ""); if (!s) return NaN;
+  const ud = Math.max(s.lastIndexOf("."), s.lastIndexOf(","));
+  if (ud >= 0 && s.length - ud - 1 === 2) return parseFloat(s.slice(0, ud).replace(/[.,]/g, "") + "." + s.slice(ud + 1));
+  return parseFloat(s.replace(/[.,]/g, ""));
+}
+function leerRecibo(txt) {
+  const ls = txt.split("\n").map(l => l.trim()).filter(Boolean), r = {};
+  const montos = l => (l.match(/\$?\s?\d{1,3}(?:[.,\s]\d{3})+(?:[.,]\d{2})?|\$?\s?\d+[.,]\d{2}\b|\$\s?\d+/g) || []).map(numRecibo).filter(n => n > 0);
+  const tot = ls.filter(l => /total|a pagar|importe|valor\s+pagado|efectivo|tarjeta/i.test(sinTilde(l)) && !/sub\s?total|iva|impuesto|propina|cambio|descuento/i.test(sinTilde(l))).flatMap(montos);
+  const todos = ls.flatMap(montos).filter(n => n < 1e9);
+  r.m = tot.length ? Math.max(...tot) : todos.length ? Math.max(...todos) : null;
+  const f = txt.match(/\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](20\d{2}|\d{2})\b/) || null, f2 = txt.match(/\b(20\d{2})[\/\-.](\d{1,2})[\/\-.](\d{1,2})\b/);
+  if (f2) r.d = `${f2[1]}-${f2[2].padStart(2, "0")}-${f2[3].padStart(2, "0")}`;
+  else if (f) { const y = f[3].length === 2 ? "20" + f[3] : f[3]; if (+f[2] <= 12) r.d = `${y}-${f[2].padStart(2, "0")}-${f[1].padStart(2, "0")}`; }
+  if (r.d && (r.d > hoy() || r.d < masDias(hoy(), -400))) delete r.d;
+  r.c = (ls.find(l => /[a-záéíóúñ]{3,}/i.test(l) && !/factura|nit|rfc|ticket|recibo|fecha|hora|direcci|tel|www|http/i.test(sinTilde(l))) || "").replace(/[^\p{L}\d &.'-]/gu, "").trim().slice(0, 40).toLowerCase().replace(/(^|\s)\p{L}/gu, x => x.toUpperCase());
+  r.cat = clasificar(txt) || clasificar(r.c) || "Otros";
+  return r;
+}
+async function procesarRecibo(file) {
+  const est = t => { ui.recibo = {...(ui.recibo || {}), estado: t}; const e = document.querySelector(".recibo-estado"); if (e) e.textContent = t; };
+  ui.recibo = {estado: "Preparando la foto…"}; pintar();
+  try {
+    const c = await prepararImg(file);
+    const w = await ocrWorker(m => { if (m.status === "recognizing text") est(`Leyendo el recibo… ${Math.round(m.progress * 100)} %`); else if (/load/.test(m.status)) est("Cargando el lector (solo la primera vez)…"); });
+    const {data} = await w.recognize(c); const r = leerRecibo(data.text || "");
+    ui.recibo = {...r, texto: data.text, estado: r.m ? "✓ Leído. Revisa los datos y toca Añadir." : "No encontré el total. Escríbelo tú y revisa lo demás."};
+  } catch (err) { console.warn(err); ui.recibo = {estado: "No pude leer la foto. Prueba con más luz y el recibo derecho."}; }
+  pintar();
+}
+document.addEventListener("change", e => { if (e.target.matches?.("[data-recibo]") && e.target.files[0]) { procesarRecibo(e.target.files[0]); e.target.value = ""; } });
+/* ---------- Resumen del mes en palabras ---------- */
+const mesAnt = m => { const [y, mm] = m.split("-").map(Number); return iso(new Date(y, mm - 2, 1)).slice(0, 7); };
+const nomMes = m => fecha(m + "-01").toLocaleDateString("es", {month: "long"});
+const porCat = (ls, tipo = "gasto") => { const o = {}; ls.filter(x => x.tipo === tipo).forEach(x => o[x.cat] = (o[x.cat] || 0) + mBase(x)); return o; };
+function resumenMes(m = ui.fmes) {
+  const mm = movsMes(m), pm = mesAnt(m), ant = movsMes(pm), esteMes = m === hoy().slice(0, 7);
+  const gas = mm.filter(x => x.tipo === "gasto" && x.cat !== "Ahorro").reduce((s, x) => s + mBase(x), 0), gasA = ant.filter(x => x.tipo === "gasto" && x.cat !== "Ahorro").reduce((s, x) => s + mBase(x), 0);
+  const ing = mm.filter(x => x.tipo === "ingreso").reduce((s, x) => s + mBase(x), 0), ingA = ant.filter(x => x.tipo === "ingreso").reduce((s, x) => s + mBase(x), 0);
+  const ah = mm.filter(x => x.tipo === "gasto" && x.cat === "Ahorro").reduce((s, x) => s + mBase(x), 0);
+  const pc = porCat(mm), pa = porCat(ant), fr = [], var_ = (a, b) => b ? Math.round((a - b) / b * 100) : null;
+  if (!mm.length) return [`Aún no hay movimientos en ${nomMes(m)}. Registra tus gastos (o toma foto a los recibos) y aquí te contaré cómo vas.`];
+  const vg = var_(gas, gasA);
+  fr.push(`${esteMes ? "Este mes llevas" : `En ${nomMes(m)} gastaste`} <b>${dinero(gas)}</b>${vg != null && gasA ? `, ${vg === 0 ? "lo mismo que" : `un <b>${Math.abs(vg)} % ${vg > 0 ? "más" : "menos"}</b> que`} en ${nomMes(pm)}${esteMes ? " completo" : ""}` : ""}.`);
+  const top = Object.entries(pc).filter(([c]) => c !== "Ahorro").sort((a, b) => b[1] - a[1]);
+  if (top[0]) fr.push(`Donde más se fue tu dinero: <b>${top[0][0].toLowerCase()}</b> (${dinero(top[0][1])}, ${pct(top[0][1], gas)} % del total)${top[1] ? `, seguido de ${top[1][0].toLowerCase()} (${dinero(top[1][1])})` : ""}.`);
+  const cambios = Object.keys({...pc, ...pa}).filter(c => c !== "Ahorro" && (pa[c] || 0) > 0).map(c => [c, var_(pc[c] || 0, pa[c]), (pc[c] || 0) - pa[c]]).filter(x => Math.abs(x[1]) >= 20 && Math.abs(x[2]) > gas * .03).sort((a, b) => Math.abs(b[2]) - Math.abs(a[2]));
+  if (!esteMes) cambios.slice(0, 2).forEach(([c, v]) => fr.push(`Gastaste <b>${Math.abs(v)} % ${v > 0 ? "más" : "menos"} en ${c.toLowerCase()}</b> que el mes anterior.`));
+  else { const dia = +hoy().slice(8), dm = new Date(+m.slice(0, 4), +m.slice(5), 0).getDate(), fijos = mm.filter(x => x.tipo === "gasto" && ["Casa", "Suscripciones", "Educación"].includes(x.cat)).reduce((s, x) => s + mBase(x), 0), proy = fijos + (gas - fijos) / dia * dm;
+    cambios.filter(x => x[1] > 0).slice(0, 1).forEach(([c]) => { const vv = var_(pc[c], pa[c]); fr.push(`Ojo: en <b>${c.toLowerCase()}</b> ya vas ${vv} % por encima de todo ${nomMes(pm)}.`); });
+    if (dia >= 5 && dia < dm) fr.push(`A este ritmo cerrarías el mes en unos <b>${dinero(proy)}</b> de gastos.`); }
+  const pas = Object.entries(db.presupuestos || {}).filter(([c, b]) => b > 0 && (pc[c] || 0) > b);
+  if (pas.length) fr.push(`Te pasaste del presupuesto en ${pas.map(([c, b]) => `<b>${c.toLowerCase()}</b> (${dinero(pc[c] - b)} de más)`).join(" y ")}.`);
+  const cerca = Object.entries(db.presupuestos || {}).filter(([c, b]) => b > 0 && (pc[c] || 0) <= b && (pc[c] || 0) >= b * .8);
+  if (cerca.length && esteMes) fr.push(`Vas cerca del límite en ${cerca.map(([c]) => c.toLowerCase()).join(", ")}.`);
+  if (ing) { const tasa = Math.round((ing - gas) / ing * 100); fr.push(`Entraron <b>${dinero(ing)}</b>${ingA ? ` (${var_(ing, ingA) >= 0 ? "+" : ""}${var_(ing, ingA)} % vs. ${nomMes(pm)})` : ""}. ${tasa >= 0 ? `Te queda el <b>${tasa} %</b> de lo que ganaste${tasa >= 20 ? ", ¡muy bien! 🎉" : "."}` : `Gastaste más de lo que entró: ${dinero(gas - ing)} de diferencia.`}`); }
+  if (ah) fr.push(`Separaste <b>${dinero(ah)}</b> para ahorro o inversión. 💛`);
+  const subs = mm.filter(x => x.tipo === "gasto" && x.cat === "Suscripciones"); if (subs.length) fr.push(`Pagas ${subs.length} ${subs.length === 1 ? "suscripción" : "suscripciones"} por ${dinero(subs.reduce((s, x) => s + mBase(x), 0))} al mes. ¿Las usas todas?`);
+  const fuera = (db.comidas?.reg || []).filter(x => x.tipo === "fuera" && x.d.startsWith(m)).length; if (fuera) fr.push(`Registraste ${fuera} ${fuera === 1 ? "comida" : "comidas"} fuera de casa en Comidas.`);
+  const diasG = new Set(mm.filter(x => x.tipo === "gasto").map(x => x.d)).size, diasM = esteMes ? +hoy().slice(8) : new Date(+m.slice(0, 4), +m.slice(5), 0).getDate();
+  if (diasM - diasG > 2) fr.push(`Tuviste <b>${diasM - diasG} días sin gastos</b>.`);
+  return fr;
+}
+/* ---------- Inversiones ---------- */
+Object.assign(DEF, {
+  inversiones: {uno: "inversión", tit: "n", campos: [F("n", "Nombre", "text", {req: 1, full: 1}), F("tipo", "Tipo", "sel", {o: ["CDT o plazo fijo", "Cuenta de ahorro con rendimiento", "Fondo de inversión", "Acciones o ETF", "Bonos o CETES", "Cripto", "Fondo de emergencia", "Bienes raíces", "Mi negocio", "Otro"]}),
+    F("plat", "Plataforma o banco"), F("aporte", "Lo que he puesto", "num", {req: 1}), F("valor", "Valor actual", "num"), F("mon", "Moneda", "sel", {o: () => monOpc()}), F("desde", "Desde", "date"), F("vence", "Vence (si aplica)", "date"), F("tasa", "Tasa anual prometida %", "num"), F("nota", "Notas", "area", {full: 1})],
+    ficha: r => `<span class="sub">${esc(r.tipo || "")}${r.plat ? " · " + esc(r.plat) : ""}</span>`},
+  metasahorro: {uno: "meta de ahorro", tit: "n", campos: [F("n", "¿Para qué?", "text", {req: 1, full: 1}), F("meta", "Cuánto necesito", "num", {req: 1}), F("llevo", "Cuánto llevo", "num"), F("mon", "Moneda", "sel", {o: () => monOpc()}), F("fecha", "Para cuándo", "date")]}
+});
+const APPS_INV = [
+  ["🇨🇴", "trii", "Compra y venta de acciones de la Bolsa de Colombia y de EE. UU. desde el celular, sin monto mínimo alto.", "https://www.trii.co"],
+  ["🇨🇴", "tyba", "Fondos de inversión colectiva con distintos perfiles de riesgo; se empieza con poco.", "https://www.tyba.com.co"],
+  ["🇨🇴", "CDT digital (bancos)", "Depósito a plazo fijo: sabes desde el inicio cuánto ganarás. Lo ofrecen casi todos los bancos y neobancos.", ""],
+  ["🇨🇴", "Cuentas que pagan rendimiento", "Neobancos como Nu o Lulo pagan intereses por el dinero guardado y puedes sacarlo cuando quieras.", ""],
+  ["🇲🇽", "Cetesdirecto", "Plataforma del Gobierno de México para comprar CETES y bonos gubernamentales desde 100 pesos.", "https://www.cetesdirecto.com"],
+  ["🇲🇽", "GBM", "Casa de bolsa: acciones, ETF y fondos de México y EE. UU.", "https://gbm.com"],
+  ["🇲🇽", "Cuentas con rendimiento", "Apps como Nu, Mercado Pago o Hey Banco pagan rendimiento diario por el saldo.", ""],
+  ["🌎", "Fondo de emergencia", "No es una app: es el primer paso. Guarda de 3 a 6 meses de tus gastos en algo seguro y fácil de sacar.", ""]
+];
+const APRENDE = [["🛟", "Primero, tu colchón", "Antes de invertir en algo que sube y baja, ten un fondo de emergencia de 3 a 6 meses de gastos."],
+  ["⏳", "Tiempo y riesgo", "Lo que necesitas pronto, guárdalo en algo estable. Lo que no tocarás en 5 años o más puede ir a cosas con más variación."],
+  ["🧺", "No todo en una canasta", "Repartir entre varios tipos de inversión reduce el golpe si uno cae."],
+  ["🔍", "Revisa que esté vigilada", "En Colombia búscala en la Superintendencia Financiera; en México en la CNBV o el SIPRES de Condusef."],
+  ["🚩", "Desconfía de lo «seguro y rápido»", "Si prometen ganancias altas, fijas y rápidas, o te piden traer más personas, es una señal de estafa."],
+  ["💸", "Mira las comisiones", "Una comisión de 1 o 2 % al año parece poco, pero en años se come una buena parte de lo que ganas."]];
+function vInversiones() {
+  const L = col("inversiones"), ap = L.reduce((s, x) => s + conv(x.aporte, x.mon), 0), va = L.reduce((s, x) => s + conv(+x.valor || +x.aporte, x.mon), 0), gan = va - ap;
+  const mes3 = [1, 2, 3].map(i => { let m = hoy().slice(0, 7); for (let k = 0; k < i; k++) m = mesAnt(m); return movsMes(m).filter(x => x.tipo === "gasto" && x.cat !== "Ahorro").reduce((s, x) => s + mBase(x), 0); }).filter(Boolean);
+  const gProm = mes3.length ? mes3.reduce((a, b) => a + b, 0) / mes3.length : 0, emer = L.filter(x => /emergencia|ahorro/i.test(x.tipo)).reduce((s, x) => s + conv(+x.valor || +x.aporte, x.mon), 0), cubre = gProm ? emer / gProm : 0;
+  const cal = ui.calc ||= {ini: 500000, mes: 100000, tasa: 10, anos: 5}, n = cal.anos * 12, r = cal.tasa / 100 / 12;
+  const fin = r ? cal.ini * (1 + r) ** n + cal.mes * ((1 + r) ** n - 1) / r : cal.ini + cal.mes * n, puesto = cal.ini + cal.mes * n;
+  const proxV = L.filter(x => x.vence && x.vence >= hoy()).sort((a, b) => a.vence.localeCompare(b.vence))[0];
+  return `<div class="cifras"><div class="cifra"><small><b>He puesto</b></small><span class="num">${dinero(ap)}</span></div><div class="cifra"><small><b>Vale hoy</b></small><span class="num">${dinero(va)}</span></div><div class="cifra"><small><b>Ganancia</b></small><span class="num ${gan < 0 ? "neg" : ""}">${gan >= 0 ? "+" : ""}${dinero(gan)} <small>${ap ? (gan / ap * 100).toFixed(1) + " %" : ""}</small></span></div></div>
+  <section class="t s8"><h2>Mis inversiones ${btnNuevo("inversiones", "+ Inversión", "mini")}</h2>${proxV ? `<p class="aviso-ciclo">📅 «${esc(proxV.n)}» vence el ${fLarga(proxV.vence)}.</p>` : ""}
+    <ul class="lista inv-l">${L.map(x => { const v = +x.valor || +x.aporte, g = v - x.aporte; return `<li><button class="txt enlace-b" data-act="reg-abrir" data-c="inversiones" data-id="${x.id}"><b>${esc(x.n)}</b><br><span class="sub">${esc(x.tipo || "")}${x.plat ? " · " + esc(x.plat) : ""}${x.tasa ? ` · ${x.tasa} % anual` : ""}</span></button><span class="der">${dinero(v, x.mon)}<small class="${g < 0 ? "neg" : "pos"}">${g >= 0 ? "+" : ""}${x.aporte ? (g / x.aporte * 100).toFixed(1) : 0} %</small></span></li>`; }).join("") || `<li class="vacio">Anota aquí tus CDT, fondos, CETES, acciones o tu fondo de emergencia para ver todo junto.</li>`}</ul>
+    ${L.length > 1 ? `<div class="fig" style="min-height:220px;margin-top:10px"><canvas id="ch-inv"></canvas></div>` : ""}</section>
+  <section class="t s4 am"><h2>🛟 Fondo de emergencia</h2>${gProm ? `<p>Gastas en promedio <b>${dinero(gProm)}</b> al mes.</p><div class="barra-p"><div style="width:${Math.min(100, cubre / 6 * 100)}%"></div></div><p class="sub">Tu fondo cubre <b>${cubre.toFixed(1).replace(".", ",")} meses</b> de 6 recomendados${cubre < 3 ? `. Te faltan ${dinero(gProm * 3 - emer)} para llegar a 3 meses.` : "."}</p>` : `<p class="sub">Cuando registres gastos de unos meses te diré cuántos meses cubre tu fondo. Anótalo como inversión tipo «Fondo de emergencia».</p>`}
+    <h3 style="margin-top:14px">Metas de ahorro ${btnNuevo("metasahorro", "+", "mini")}</h3>${col("metasahorro").map(x => `<button class="meta-ah" data-act="reg-abrir" data-c="metasahorro" data-id="${x.id}"><span><b>${esc(x.n)}</b>${x.fecha ? ` <small>· ${fCorta(x.fecha)}</small>` : ""}</span><div class="barra-p"><div style="width:${pct(+x.llevo || 0, x.meta)}%"></div></div><small>${dinero(x.llevo || 0, x.mon)} de ${dinero(x.meta, x.mon)}${x.fecha && x.meta > (x.llevo || 0) ? ` · ${dinero((x.meta - (x.llevo || 0)) / Math.max(1, Math.ceil(difDias(hoy(), x.fecha) / 30)), x.mon)} al mes` : ""}</small></button>`).join("") || `<p class="sub">Viaje, computador, intercambio…</p>`}</section>
+  <section class="t s6"><h2>📈 Simulador de interés compuesto</h2><form class="f fg" data-form="inv-calc"><label class="campo">Empiezo con<input type="number" name="ini" value="${cal.ini}" min="0"></label><label class="campo">Aporto cada mes<input type="number" name="mes" value="${cal.mes}" min="0"></label><label class="campo">Rendimiento anual %<input type="number" name="tasa" value="${cal.tasa}" step="0.1"></label><label class="campo">Años<input type="number" name="anos" value="${cal.anos}" min="1" max="50"></label><div class="fila-btn full"><button class="btn am">Calcular</button></div></form>
+    <p class="calc-res">En ${cal.anos} ${cal.anos === 1 ? "año" : "años"} tendrías <b>${dinero(fin)}</b>. Tú pones ${dinero(puesto)} y los intereses suman <b>${dinero(fin - puesto)}</b>.</p><p class="sub">Es una simulación con un rendimiento fijo; en la vida real varía y no está garantizado.</p></section>
+  <section class="t s6 ro"><h2>Antes de invertir</h2><div class="aprende">${APRENDE.map(([ic, t, d]) => `<div><span>${ic}</span><b>${t}</b><p>${d}</p></div>`).join("")}</div></section>
+  <section class="t s12"><h2>Apps y opciones para conocer</h2><p class="sub">Es una lista informativa para que investigues, no una recomendación personal: no soy asesora financiera. Antes de poner dinero, revisa que esté vigilada (Superfinanciera en Colombia, CNBV o Condusef en México), qué comisiones cobra y qué riesgo tiene.</p>
+    <div class="apps-inv">${APPS_INV.map(([b, n, d, u]) => `<div class="app-inv"><b>${b} ${n}</b><p>${d}</p>${u ? `<a href="${u}" target="_blank" rel="noopener">Ver sitio ↗</a>` : ""}</div>`).join("")}</div></section>`;
+}
+function vFinanzas2() {
+  const S = ["Mi dinero", "Inversiones"], s = S.includes(ui.finSub) ? ui.finSub : S[0];
+  const nav = `<nav class="subtabs fin-sub">${S.map(x => `<button class="${x === s ? "on" : ""}" data-act="fin-sub" data-id="${x}">${x === "Mi dinero" ? "💶 " : "📈 "}${x}</button>`).join("")}</nav>`;
+  if (s === "Inversiones") return nav + vInversiones();
+  const R = ui.recibo, otros = db.movs.filter(x => x.tipo === "gasto" && x.cat === "Otros" && clasificar(x.c));
+  let h = vFinanzas();
+  // formulario: sugerencia de categoría + botón de recibo + datos leídos
+  h = h.replace('<section class="t s6"><h2>Nuevo movimiento</h2>', `<section class="t s6"><h2>Nuevo movimiento <label class="btn ro mini recibo-btn">📷 Leer recibo<input type="file" accept="image/*" data-recibo hidden></label></h2>${R ? `<p class="recibo-estado">${esc(R.estado || "")}</p>` : ""}`);
+  if (R && (R.m || R.c)) {
+    h = h.replace('<input name="c" placeholder="Concepto" required>', `<input name="c" placeholder="Concepto" required value="${esc(R.c || "")}">`)
+      .replace('placeholder="Importe" required>', `placeholder="Importe" required value="${R.m || ""}">`);
+    if (R.d) h = h.replace(/(<form class="f" data-form="mov">[\s\S]*?<input name="d" type="date" value=")[^"]*"/, `$1${R.d}"`);
+    h = h.replace(/(<form class="f" data-form="mov">[\s\S]*?<select name="cat" aria-label="Categoría">)([\s\S]*?)(<\/select>)/, (_, a, b, c) => a + b.replace(`<option>${R.cat}</option>`, `<option selected>${R.cat}</option>`) + c);
+  }
+  h = h.replace('<button class="btn">Añadir</button>\n    </form>', `<span class="cat-sug">${R?.cat && R.m ? "🪄 " + R.cat : ""}</span><button class="btn">Añadir</button>\n    </form>${R?.texto ? `<details class="recibo-txt"><summary>Texto que leí del recibo</summary><pre>${esc(R.texto)}</pre></details>` : ""}<p class="sub">🪄 Escribe el concepto y elijo la categoría sola. Si la cambias, aprendo para la próxima.</p>${otros.length ? `<button class="btn cl mini" data-act="fin-reclas">🪄 Clasificar ${otros.length} ${otros.length === 1 ? "gasto" : "gastos"} que están en «Otros»</button>` : ""}`);
+  const fr = resumenMes();
+  return nav + `<section class="t s12 resumen-mes"><h2>🗣 Tu mes en palabras</h2><ul>${fr.map(f => `<li>${f}</li>`).join("")}</ul></section>` + h;
+}
+VISTAS.finanzas = vFinanzas2;
+{ const m0 = MONTAR.finanzas; MONTAR.finanzas = () => { if (ui.finSub !== "Inversiones") return m0?.(); const c = document.getElementById("ch-inv"); if (!c || !window.Chart) return;
+  const por = {}; col("inversiones").forEach(x => por[x.tipo || "Otro"] = (por[x.tipo || "Otro"] || 0) + conv(+x.valor || +x.aporte, x.mon));
+  graf("ch-inv", {type: "doughnut", data: {labels: Object.keys(por), datasets: [{data: Object.values(por), backgroundColor: COLS_G, borderColor: PAL.ma, borderWidth: 2}]}, options: {maintainAspectRatio: false, cutout: "58%", plugins: {legend: {position: "right"}, tooltip: {callbacks: {label: c => `${c.label}: ${dinero(c.raw)}`}}}}}); }; }
+Object.assign(ACT, {
+  "fin-sub": el => { ui.finSub = el.dataset.id; },
+  "fin-reclas": () => { let n = 0; db.movs.forEach(x => { if (x.tipo === "gasto" && x.cat === "Otros" && !x.origen) { const c = clasificar(x.c); if (c) { x.cat = c; n++; } } }); aviso(`${n} gastos clasificados 🪄`); }
+});
+Object.assign(FORM, { "inv-calc": d => { ui.calc = {ini: +d.ini || 0, mes: +d.mes || 0, tasa: +d.tasa || 0, anos: Math.max(1, Math.min(50, +d.anos || 1))}; } });
+// Inicio: una frase del resumen en la tarjeta de dinero
+{ const vi = VISTAS.inicio; VISTAS.inicio = (...a) => { const h = vi(...a); try { const f = resumenMes(hoy().slice(0, 7))[0]; return h.replace(/(<section class="t s6 cr"><h2>Este mes[\s\S]*?<\/h2>)/, `$1<p class="fin-frase">${f}</p>`); } catch { return h; } }; }
+
 { const h = decodeURIComponent(location.hash.slice(1)), g = localStorage.getItem("hub:vista"); actual = h in VISTAS ? h : g in VISTAS ? g : "inicio"; }
 pintar();
 iniciarSync();

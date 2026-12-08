@@ -939,3 +939,19 @@ fieldset{border:0;padding:0}legend{font-weight:800;margin-bottom:2px}
 .com-ini-m{margin:8px 0 0}
 @media (max-width:600px){.panel-macros .anillos{grid-template-columns:repeat(2,1fr)}}
 .chips-check label{display:inline-flex;align-items:center;gap:6px}.chips-check input{width:18px;height:18px;min-height:0;flex:none;accent-color:var(--vi)}
+/* v18 finanzas */
+.fin-sub{grid-column:1/-1}
+.resumen-mes{background:var(--vi)!important;color:var(--cr)}.resumen-mes h2{color:var(--am)}
+.resumen-mes ul{margin:0;padding-left:20px;display:grid;gap:6px;line-height:1.5}.resumen-mes b{color:var(--am)}
+.recibo-btn{cursor:pointer;margin-left:auto}.recibo-estado{background:var(--am2);border:2px dashed var(--ma);border-radius:12px;padding:8px 12px;font-weight:700;margin:0 0 10px}
+.cat-sug{font-size:.8rem;font-weight:700;color:var(--vi);align-self:center}
+.recibo-txt pre{white-space:pre-wrap;font-size:.75rem;max-height:200px;overflow:auto;background:var(--ma2);padding:8px;border-radius:10px}
+.inv-l li{align-items:center}.inv-l .der{display:grid;text-align:right}.inv-l small.pos{color:#2F7D4F}.inv-l small.neg,.num.neg{color:var(--vi)}
+.enlace-b{background:none;border:0;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer;flex:1}
+.meta-ah{display:grid;gap:4px;width:100%;text-align:left;background:var(--cr);border:2px solid var(--ma);border-radius:14px;padding:8px 10px;margin-top:8px;font:inherit;color:var(--ma);cursor:pointer}
+.calc-res{font-size:1.05rem;background:var(--am2);border-radius:14px;padding:10px 12px;border:2px solid var(--ma)}
+.aprende{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}.aprende div{background:var(--cr);border:2px solid var(--ma);border-radius:14px;padding:10px}
+.aprende span{font-size:1.4rem}.aprende b{display:block}.aprende p{margin:4px 0 0;font-size:.88rem}
+.apps-inv{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-top:10px}
+.app-inv{border:2px solid var(--ma);border-radius:14px;padding:10px 12px;background:var(--cr);box-shadow:3px 3px 0 var(--ro)}.app-inv p{margin:4px 0;font-size:.88rem}.app-inv a{font-weight:700;color:var(--vi)}
+.fin-frase{background:var(--am2);border-radius:12px;padding:8px 10px;font-size:.92rem;margin:0 0 10px}
