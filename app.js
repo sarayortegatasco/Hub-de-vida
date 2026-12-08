@@ -324,7 +324,7 @@ function vDiario() {
   <section class="hero hero-gratitud"><div>
       <h2>Hoy agradezco… 🙏</h2><p class="cap">${fLarga(d)} <input type="date" data-act="ddia" value="${d}" class="fecha-g" aria-label="Elegir día"></p>
       <p class="pregunta">✨ ${preg}</p>
-      <div class="gratitud-in">${[1, 2, 3].map(i => `<label><span>${i}</span><input data-diario="g${i}" value="${esc(e["g" + i] || "")}" placeholder="${["Algo que me hizo feliz…", "Alguien a quien agradezco…", "Algo de mí que valoro…"][i - 1]}"></label>`).join("")}</div>
+      <div class="gratitud-in g3">${[1, 2, 3].map(i => { const q = pregGratitud(d, i); return `<div class="g-item"><span>${i}</span><div><b class="g-preg">${esc(q)}</b><input data-diario="g${i}" value="${esc(e["g" + i] || "")}" placeholder="Agradezco…"><input class="g-por" data-diario="w${i}" value="${esc(e["w" + i] || "")}" placeholder="…porque"></div></div>`; }).join("")}</div>
       <textarea data-diario="texto" placeholder="Lo mejor de mi día fue… (opcional)">${esc(e.texto || e.gratitud || "")}</textarea>
       <p class="sub" style="color:var(--am2)">Se guarda solo mientras escribes.</p>
     </div>
@@ -340,7 +340,7 @@ function vDiario() {
     <div class="mes-g">${["L", "M", "X", "J", "V", "S", "D"].map(x => `<b>${x}</b>`).join("")}${"<i></i>".repeat(primero)}${Array.from({length: diasMes}, (_, i) => { const k = `${mes}-${String(i + 1).padStart(2, "0")}`; return `<button class="${tieneGratitud(db.diario[k]) ? "si" : ""} ${k === d ? "sel" : ""} ${k === hoy() ? "hoy" : ""}" data-act="gdia" data-id="${k}">${i + 1}</button>`; }).join("")}</div>
   </section>
   <section class="t s6"><h2>Mis agradecimientos</h2>
-    ${ents.length ? ents.slice(0, 12).map(([k, v]) => `<div class="entrada"><b>${v.animo != null ? ANIMOS[v.animo] + " " : ""}${fCorta(k)}</b>${[v.g1, v.g2, v.g3].filter(Boolean).length ? `<ul class="g-lista">${[v.g1, v.g2, v.g3].filter(Boolean).map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${v.texto || v.gratitud ? `<p>${esc((v.texto || v.gratitud).slice(0, 180))}</p>` : ""}</div>`).join("") : `<p class="vacio">Tu primer agradecimiento empieza hoy 💛</p>`}
+    ${ents.length ? ents.slice(0, ui.gMas ? 120 : 15).map(([k, v]) => `<div class="entrada"><b>${v.animo != null ? ANIMOS[v.animo] + " " : ""}${fCorta(k)}</b>${[1, 2, 3].filter(i => v["g" + i]).length ? `<ul class="g-lista">${[1, 2, 3].filter(i => v["g" + i]).map(i => `<li><small class="g-q">${esc(pregGratitud(k, i))}</small>${esc(v["g" + i])}${v["w" + i] ? `<span class="g-porq"> porque ${esc(v["w" + i])}</span>` : ""}</li>`).join("")}</ul>` : ""}${v.texto || v.gratitud ? `<p>${esc((v.texto || v.gratitud).slice(0, 180))}</p>` : ""}</div>`).join("") : `<p class="vacio">Tu primer agradecimiento empieza hoy 💛</p>`}${ents.length > 15 && !ui.gMas ? `<button class="btn cl mini" data-act="g-mas">Ver todos (${ents.length})</button>` : ""}
   </section>`;
 }
 
@@ -1173,7 +1173,7 @@ function vViajesAnt() {
 function inicioExtra() {
   const g = tieneGratitud(db.diario[hoy()]);
   const tarjetaG = `<section class="t s12 ${g ? "cr" : "ro"} g-inicio"><h2>${g ? "✓ Hoy ya agradeciste 💛" : "🙏 ¿Qué agradeces hoy?"} <button class="btn ${g ? "cl" : ""} mini" data-act="ir" data-id="diario">${g ? "Ver" : "Escribir"}</button></h2>${g ? `<p>${esc([db.diario[hoy()].g1, db.diario[hoy()].g2, db.diario[hoy()].g3].filter(Boolean).join(" · ") || "")}</p>` : `<p>${PREGUNTAS[new Date().getDate() % PREGUNTAS.length]}</p>`}<p class="sub">🔥 ${rachaGratitud()} días seguidos</p></section>`;
-  return revInicio() + tarjetaG + uniInicio() + volInicio() + viajesInicio() + gymInicio() + comidasInicio() + cicloInicio() + inicioExtra2();
+  return revInicio() + tarjetaG + uniInicio() + volInicio() + viajesInicio() + gymInicio() + comidasInicio() + dejarInicio() + cicloInicio() + inicioExtra2();
 }
 function inicioExtra2() {
   const cont = col("contenido").filter(c => c.fecha >= hoy() && c.estado !== "Publicado").sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(0, 3);
@@ -1274,7 +1274,7 @@ document.addEventListener("input", e => {
 document.addEventListener("change", e => {
   const t = e.target;
   if (t.dataset.act === "cap-sel") { ui.cap = t.value; pintar(); }
-  if (t.dataset.diario && actual === "diario") { const y = scrollY; pintar(); scrollTo(0, y); }
+  if (t.dataset.diario && actual === "diario") setTimeout(() => { if (document.activeElement?.dataset?.diario || actual !== "diario") return; const y = scrollY; pintar(); scrollTo(0, y); }, 0);
   if (t.dataset.hmeta) { const h = porId(db.habitos, t.dataset.hmeta); if (h) { h.meta = +t.value; guardar(); pintar(); } }
   if (t.dataset.act === "mood-subir" && t.files.length) {
     Promise.all([...t.files].map(f => new Promise(ok => {
@@ -3625,6 +3625,100 @@ MONTAR.agencia = () => {
 if (!CATS_G.includes("Agencia")) CATS_G.splice(CATS_G.length - 1, 0, "Agencia");
 VISTAS.agencia = vAlma;
 SECC.find(s => s[0] === "agencia")[1] = "Alma Studio";
+
+/* ===== v13: Agradecimiento con 3 preguntas nuevas cada día ===== */
+const PG = [
+  ["¿Qué momento de hoy te hizo sonreír?", "¿Qué pequeño detalle disfrutaste hoy?", "¿Qué comida agradeces hoy?", "¿Qué lugar te hizo sentir bien hoy?", "¿Qué salió mejor de lo que esperabas?", "¿Qué te dio calma hoy?",
+   "¿Qué aprendiste hoy?", "¿Qué sonido, olor o paisaje disfrutaste?", "¿Qué te hizo reír hoy?", "¿Qué oportunidad tienes hoy que antes no tenías?", "¿Qué cosa sencilla das por hecho y hoy agradeces?",
+   "¿Qué herramienta o tecnología te facilitó el día?", "¿Qué de tu hogar agradeces hoy?", "¿Qué canción, libro o video te alegró?", "¿Qué problema se resolvió hoy?", "¿Qué te sorprendió hoy?",
+   "¿Qué avance tuviste en tus metas?", "¿Qué momento quieres recordar de hoy?", "¿Qué te inspiró hoy?", "¿Qué te emociona de mañana?", "¿Qué de tu ciudad (o de México) disfrutaste hoy?"],
+  ["¿Qué persona te hizo el día más bonito?", "¿A quién te gustaría darle las gracias hoy?", "¿Qué amabilidad recibiste hoy?", "¿Qué conversación te alegró?", "¿Qué amiga o amigo agradeces tener?",
+   "¿Qué agradeces de tu familia hoy?", "¿Quién te enseñó algo valioso?", "¿Qué cliente, marca o seguidor te alegró?", "¿Quién creyó en ti?", "¿Qué compañero de la universidad o del voluntariado agradeces?",
+   "¿A quién ayudaste hoy y cómo te sentiste?", "¿Quién te hace sentir en casa?", "¿Qué mensaje bonito recibiste?", "¿Qué persona admiras y por qué la agradeces?", "¿Qué maestra, profe o mentor agradeces?",
+   "¿Quién te cuidó hoy, aunque fuera un poquito?", "¿Qué desconocido fue amable contigo?", "¿Con quién compartiste algo especial?"],
+  ["¿Qué hiciste hoy de lo que te sientes orgullosa?", "¿Qué parte de tu cuerpo te sostuvo hoy?", "¿Qué cualidad tuya agradeces hoy?", "¿Qué decisión pasada agradeces hoy?", "¿Qué hábito te está cambiando la vida?",
+   "¿Qué dificultad te hizo más fuerte?", "¿Qué te gusta de la persona que estás siendo?", "¿Qué hiciste hoy para cuidarte?", "¿Qué miedo enfrentaste?", "¿Qué talento usaste hoy?",
+   "¿Qué límite sano pusiste?", "¿Qué meta está más cerca que hace un mes?", "¿Qué error te enseñó algo?", "¿Qué parte de tu rutina disfrutas más?", "¿Qué de tu salud agradeces hoy?",
+   "¿En qué fuiste paciente contigo?", "¿Qué hiciste hoy que tu yo de hace un año admiraría?", "¿Qué sueño sigue vivo en ti?"]
+];
+ACT["g-mas"] = () => { ui.gMas = true; };
+function pregGratitud(d, i) { const n = Math.floor(fecha(d).getTime() / 864e5), l = PG[i - 1]; return l[((n * 7 + i * 3) % l.length + l.length) % l.length]; }
+
+/* ===== v13: Hábitos para empezar y para dejar, con estrategia ===== */
+const HITOS = [1, 3, 7, 14, 21, 30, 45, 66, 90, 180, 365];
+const TIPS = [
+  ["🪪", "Vota por tu identidad", "Cada vez que cumples, es un voto por la persona que quieres ser. No necesitas ser perfecta, solo sumar más votos que ayer."],
+  ["⏱", "La regla de los 2 minutos", "¿Sin ganas? Haz solo la versión mínima. Lo importante es no romper la cadena: empezar es el 80%."],
+  ["🔗", "Ancla tu hábito", "«Después de [algo que ya haces], voy a [nuevo hábito]». Un ancla clara vale más que la motivación."],
+  ["🚫", "Nunca falles dos veces", "Fallar un día es humano. Fallar dos es el inicio de otro hábito. Si ayer no pudiste, hoy haz la versión mínima."],
+  ["🧱", "Hazlo difícil", "Para dejar un hábito, añade fricción: aleja el celular, no compres lo que te tienta, cierra sesión."],
+  ["👀", "Hazlo visible", "Deja a la vista lo que te ayuda (los tenis, el libro, la botella de agua) y esconde lo que no."],
+  ["🎁", "Prémiate al instante", "Los hábitos buenos premian tarde. Dale un premio pequeño e inmediato: tu canción favorita, un té rico, tachar en la app."],
+  ["🔄", "Reemplaza, no elimines", "Un hábito que quieres dejar cumple una necesidad. Busca otra forma de cubrirla (aburrimiento, ansiedad, cansancio)."],
+  ["🗺", "Si… entonces…", "Planea el obstáculo: «Si llego cansada, entonces hago 5 minutos». Decidir antes te quita la pelea del momento."],
+  ["🤝", "Rodéate de quien ya lo hace", "Los hábitos se contagian. Busca personas o comunidades donde tu hábito sea lo normal."]
+];
+const dejarL = () => db.dejar ||= [];
+const diasLimpio = h => { const ult = Object.keys(h.caidas || {}).sort().pop(), desde = ult && ult >= (h.inicio || hoy()) ? masDias(ult, 1) : h.inicio || hoy(); return Math.max(0, difDias(desde, hoy())); };
+const mejorRacha = h => { let ini = h.inicio || hoy(), m = 0; Object.keys(h.caidas || {}).sort().forEach(c => { m = Math.max(m, difDias(ini, c)); ini = masDias(c, 1); }); return Math.max(m, difDias(ini, hoy())); };
+const rachaDias = h => { let n = 0, d = hoy(); if (!h.dias[d]) d = masDias(d, -1); while (h.dias[d]) { n++; d = masDias(d, -1); } return n; };
+function votos() { return db.habitos.reduce((s, h) => s + Object.values(h.dias).filter(Boolean).length, 0) + dejarL().reduce((s, h) => s + diasLimpio(h), 0); }
+const nivelDe = v => { const n = Math.floor(Math.sqrt(v / 4)) + 1, ini = 4 * (n - 1) ** 2, sig = 4 * n ** 2; return {n, pct: pct(v - ini, sig - ini), falta: sig - v}; };
+const NOMBRES_NIV = ["Semilla", "Brote", "Raíz", "Tallo", "Hoja", "Flor", "Jardín", "Bosque", "Selva", "Leyenda"];
+function tarjetaCrear(h) {
+  const hecho = h.dias[hoy()], min = h.minimo && h.dias[hoy()] === "min", racha = rachaDias(h), ayer = h.dias[masDias(hoy(), -1)], n = hechosSemana(h), m = metaH(h);
+  const ed = ui.habEd === h.id;
+  return `<div class="hab-card ${hecho ? "hecho" : ""}" style="--hc:${h.color || PAL.ro}"><div class="hab-top"><div><b>${esc(h.t)}</b>${h.identidad ? `<small class="hab-id">🪪 ${esc(h.identidad)}</small>` : ""}</div><span class="chip ${n >= m ? "am" : ""}">${n}/${m} sem</span></div>
+    ${h.cuando ? `<p class="hab-ancla">🔗 ${esc(h.cuando)}</p>` : ""}
+    ${!hecho && !ayer && Object.keys(h.dias).length ? `<p class="hab-alerta">🚫 Ayer no lo hiciste: hoy no falles dos veces${h.minimo ? ` (basta con: ${esc(h.minimo)})` : ""}</p>` : ""}
+    <div class="fila-btn"><button class="btn ${hecho && !min ? "am" : "ro"}" data-act="hab-hoy" data-id="${h.id}">${hecho && !min ? "✓ ¡Hecho hoy!" : "Lo hice hoy"}</button>${h.minimo ? `<button class="btn ${min ? "am" : "cl"} mini" data-act="hab-min" data-id="${h.id}" title="${esc(h.minimo)}">${min ? "✓ " : ""}Versión mínima</button>` : ""}<span class="hab-racha">🔥 ${racha} día${racha === 1 ? "" : "s"}</span></div>
+    <div class="hab-puntos">${Array.from({length: 14}, (_, i) => masDias(hoy(), i - 13)).map(d => `<i class="${h.dias[d] ? "si" : ""} ${d === hoy() ? "hoy" : ""}" title="${fCorta(d)}"></i>`).join("")}</div>
+    <details ${ed ? "open" : ""}><summary>Mi estrategia</summary>${formEstrategia(h, "crear")}</details></div>`;
+}
+function tarjetaDejar(h) {
+  const n = diasLimpio(h), sig = HITOS.find(x => x > n) || n + 30, ant = [...HITOS].reverse().find(x => x <= n) || 0, cay = (h.caidas || {})[hoy()] != null;
+  return `<div class="hab-card dejar ${cay ? "caida" : ""}"><div class="hab-top"><div><b>Dejar: ${esc(h.t)}</b>${h.identidad ? `<small class="hab-id">🪪 ${esc(h.identidad)}</small>` : ""}</div>${h.costo ? `<span class="chip am">ahorrado ${dinero(n * +h.costo)}</span>` : ""}</div>
+    <div class="dejar-n"><span class="num">${n}</span><small>día${n === 1 ? "" : "s"} libre${n === 1 ? "" : "s"}<br>mejor racha: ${mejorRacha(h)}</small></div>
+    <div class="barra-p"><div style="width:${pct(n - ant, sig - ant)}%"></div></div><p class="sub">Próximo logro: ${sig} días ${ant ? `· ya lograste ${ant} 🏅` : ""}</p>
+    ${h.reemplazo ? `<p class="hab-ancla">🔄 Cuando sienta ganas: ${esc(h.reemplazo)}</p>` : ""}
+    ${cay ? `<p class="hab-alerta">Está bien, mañana empiezas de nuevo. ${h.caidas[hoy()] ? `Anotaste: «${esc(h.caidas[hoy()])}»` : ""}</p>` : `<form class="f caida-f" data-form="hab-caida" data-id="${h.id}"><input name="nota" placeholder="¿Caíste? ¿Qué lo detonó? (opcional)"><button class="btn cl mini">Caí hoy</button></form>`}
+    <details ${ui.habEd === h.id ? "open" : ""}><summary>Mi estrategia</summary>${formEstrategia(h, "dejar")}
+      ${Object.keys(h.caidas || {}).length ? `<h3>Mis detonantes</h3><ul class="lista">${Object.entries(h.caidas).sort().reverse().slice(0, 8).map(([d, t]) => `<li><span class="chip">${fCorta(d)}</span><span class="txt">${esc(t || "—")}</span></li>`).join("")}</ul>` : ""}</details></div>`;
+}
+function formEstrategia(h, tipo) {
+  const C = tipo === "crear" ? [["identidad", "¿Quién quiero ser? (identidad)", "Soy una persona que se cuida y lee cada día"], ["porque", "¿Por qué es importante para mí?", "Quiero tener más energía para mis proyectos"], ["cuando", "Cuándo y dónde (ancla)", "Después de lavarme los dientes, leo 10 páginas en la cama"], ["minimo", "Versión mínima (2 minutos)", "Leer 1 página"], ["obstaculo", "Si… entonces… (plan para el obstáculo)", "Si llego tarde, entonces leo 1 página"], ["recompensa", "Mi recompensa inmediata", "Un té rico mientras leo"]]
+    : [["identidad", "¿Quién quiero ser? (identidad)", "Soy una persona que controla su tiempo"], ["porque", "¿Por qué lo quiero dejar?", "Me roba horas de sueño y concentración"], ["disparador", "¿Qué lo detona?", "Aburrimiento, ansiedad, tener el celular en la cama"], ["reemplazo", "¿Qué haré en su lugar?", "Respirar 1 minuto, tomar agua o salir a caminar"], ["friccion", "¿Cómo lo hago más difícil?", "Dejar el celular cargando fuera del cuarto"], ["recompensa", "Mi premio por cada semana libre", "Una salida o algo que me guste"], ["costo", "¿Cuánto dinero te cuesta por día? (opcional)", "0"]];
+  return `<form class="f fg hab-est" data-form="hab-est" data-id="${h.id}" data-tipo="${tipo}">${C.map(([k, l, ph]) => `<label class="campo full">${l}<input name="${k}" value="${esc(h[k] || "")}" placeholder="${ph}" ${k === "costo" ? 'type="number" min="0"' : ""}></label>`).join("")}
+    <div class="fila-btn full" style="justify-content:space-between"><button type="button" class="btn peligro mini" data-act="hab2-borrar" data-id="${h.id}" data-tipo="${tipo}">Borrar</button><button class="btn am mini">Guardar estrategia</button></div></form>`;
+}
+function vHabitos2() {
+  const S = ["Hoy", "Semana", "Estrategias"], s = subDe("habitos", S), v = votos(), nv = nivelDe(v), tip = TIPS[Math.floor(fecha(hoy()).getTime() / 864e5) % TIPS.length];
+  const hechos = db.habitos.filter(h => h.dias[hoy()]).length;
+  const hero = `<section class="hero hero-hab"><div><small class="alma-k">NIVEL ${nv.n} · ${NOMBRES_NIV[Math.min(nv.n - 1, NOMBRES_NIV.length - 1)].toUpperCase()}</small><h2>${hechos}/${db.habitos.length} hábitos hoy ${hechos && hechos === db.habitos.length ? "🎉" : "🌱"}</h2>
+      <p>Llevas <b>${num(v)}</b> votos por la persona que quieres ser. Te faltan ${nv.falta} para el siguiente nivel.</p><div class="barra-p" style="margin-top:10px"><div style="width:${nv.pct}%"></div></div></div>
+    <div class="tip-hab"><b>${tip[0]} ${tip[1]}</b><p>${tip[2]}</p></div></section>`;
+  let c = "";
+  if (s === "Hoy") c = `<section class="t s6"><h2>🌱 Quiero implementar</h2><div class="hab-cards">${db.habitos.map(tarjetaCrear).join("") || `<p class="vacio">Añade el primer hábito que quieres empezar.</p>`}</div>
+      <form class="f" data-form="hab2" data-tipo="crear"><input name="t" placeholder="Nuevo hábito: leer, tomar agua, entrenar…" required><button class="btn">+</button></form></section>
+    <section class="t s6 vi-s"><h2>🚫 Quiero dejar</h2><div class="hab-cards">${dejarL().map(tarjetaDejar).join("") || `<p class="vacio">¿Qué quieres soltar? Redes antes de dormir, comer a deshoras, procrastinar…</p>`}</div>
+      <form class="f" data-form="hab2" data-tipo="dejar"><input name="t" placeholder="Hábito que quiero dejar" required><button class="btn">+</button></form></section>`;
+  else if (s === "Semana") c = vHabitos();
+  else c = `<section class="t s12"><h2>Estrategias que funcionan</h2><div class="tips-g">${TIPS.map(([i, t, d]) => `<div class="tip"><b>${i} ${t}</b><p>${d}</p></div>`).join("")}</div>
+      <p class="sub" style="margin-top:10px">Al crear un hábito, abre «Mi estrategia» y llena tu identidad, tu ancla y tu versión mínima: así la app te recuerda el plan justo cuando lo necesitas.</p></section>`;
+  return hero + subtabs("habitos", S) + c;
+}
+function dejarInicio() { const l = dejarL(); if (!l.length) return ""; return `<section class="t s12"><h2>🚫 Soltando hábitos</h2><div class="chips">${l.map(h => chip(`${esc(h.t)}: ${diasLimpio(h)} días libre`, "vi")).join("")}</div></section>`; }
+Object.assign(ACT, {
+  "hab-hoy": el => { const h = porId(db.habitos, el.dataset.id); if (!h) return; if (h.dias[hoy()] === true) delete h.dias[hoy()]; else { h.dias[hoy()] = true; const r = rachaDias(h); fiesta(30); aviso(HITOS.includes(r) ? `🏅 ¡${r} días seguidos!` : ["¡Un voto más por tu mejor versión!", "¡Bien hecho! 💪", "¡Sigue así! ✨", "Eso es constancia 🔥"][r % 4]); } },
+  "hab-min": el => { const h = porId(db.habitos, el.dataset.id); if (!h) return; if (h.dias[hoy()] === "min") delete h.dias[hoy()]; else { h.dias[hoy()] = "min"; aviso("Versión mínima cuenta. ¡No rompiste la cadena! 🔗"); } },
+  "hab2-borrar": el => doble(el, "¿Seguro?", () => { if (el.dataset.tipo === "dejar") db.dejar = dejarL().filter(h => h.id !== el.dataset.id); else db.habitos = db.habitos.filter(h => h.id !== el.dataset.id); guardar(); pintar(); })
+});
+Object.assign(FORM, {
+  hab2: (d, f) => { const t = d.t.trim(); if (!t) return; const id = uid(); if (f.dataset.tipo === "dejar") dejarL().push({id, t, inicio: hoy(), caidas: {}}); else db.habitos.push({id, t, meta: 5, color: HCOL[db.habitos.length % HCOL.length], dias: {}}); ui.habEd = id; aviso("Ahora define tu estrategia 👇"); },
+  "hab-est": (d, f) => { const h = porId(f.dataset.tipo === "dejar" ? dejarL() : db.habitos, f.dataset.id); if (!h) return; Object.entries(d).forEach(([k, v]) => h[k] = String(v).trim()); ui.habEd = null; aviso("Estrategia guardada ✓"); },
+  "hab-caida": (d, f) => { const h = porId(dejarL(), f.dataset.id); if (!h) return; (h.caidas ||= {})[hoy()] = d.nota.trim(); aviso("Gracias por ser honesta. Mañana empiezas de nuevo 💛"); }
+});
+VISTAS.habitos = vHabitos2;
 
 { const h = decodeURIComponent(location.hash.slice(1)), g = localStorage.getItem("hub:vista"); actual = h in VISTAS ? h : g in VISTAS ? g : "inicio"; }
 pintar();

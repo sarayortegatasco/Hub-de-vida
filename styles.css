@@ -846,3 +846,27 @@ fieldset{border:0;padding:0}legend{font-weight:800;margin-bottom:2px}
 .alma-rep .alma-portada h1{color:#FFFEF7;font-size:2.6rem}.alma-rep .alma-portada small{letter-spacing:3px;color:#FF8FB8}
 .rep-planes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.rep-planes div{border:2px solid #14213D;border-radius:10px;padding:10px}.rep-planes .elegido{background:#FFE3EE;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .rep-planes ul{padding-left:16px;font-size:.85rem}
+
+/* ===== v13 Agradecimiento ===== */
+.gratitud-in.g3{display:flex;flex-direction:column;gap:10px}
+.g-item{display:flex;gap:10px;align-items:flex-start}.g-item>span{flex:none;width:30px;height:30px;border-radius:50%;background:var(--am);color:var(--ma);display:grid;place-items:center;font-weight:800}
+.g-item>div{flex:1;display:flex;flex-direction:column;gap:4px}.g-preg{color:var(--am)}
+.g-item input{width:100%;background:rgba(255,254,247,.1);border:2px solid var(--am);color:var(--cr);border-radius:12px;padding:8px 12px}
+.g-item input.g-por{border-style:dashed;border-color:var(--ro);font-size:.92rem}.g-item input::placeholder{color:#c9cfdc}
+.g-lista li{margin-bottom:6px}.g-q{display:block;color:var(--vi);font-weight:700;font-size:.78rem}.g-porq{color:#5a6070;font-style:italic}
+
+/* ===== v13 Hábitos ===== */
+.hero-hab{background:linear-gradient(135deg,var(--ma),#2b3f6b)}
+.tip-hab{background:var(--am);color:var(--ma);border-radius:18px;padding:14px;border:2px solid var(--ma)}.tip-hab p{color:var(--ma)!important;font-size:.92rem;margin-top:4px}
+.hab-cards{display:flex;flex-direction:column;gap:10px;margin-bottom:10px}
+.hab-card{border:2px solid var(--ma);border-left:8px solid var(--hc,var(--ro));border-radius:16px;padding:12px;background:var(--cr);display:flex;flex-direction:column;gap:8px}
+.hab-card.hecho{background:var(--am2)}.hab-card.dejar{--hc:var(--vi)}.hab-card.caida{background:var(--vi2)}
+.hab-top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.hab-top b{font-family:Fredoka;font-size:1.15rem}
+.hab-id{display:block;color:var(--vi);font-weight:700}.hab-ancla{font-size:.9rem;background:var(--ma2);border-radius:10px;padding:6px 10px}
+.hab-alerta{font-size:.9rem;background:var(--ro2);border-radius:10px;padding:6px 10px;font-weight:700}
+.hab-racha{font-weight:800;align-self:center}
+.hab-puntos{display:flex;gap:4px}.hab-puntos i{width:14px;height:14px;border-radius:50%;border:2px solid var(--ma);opacity:.5}.hab-puntos i.si{background:var(--hc,var(--ro));opacity:1}.hab-puntos i.hoy{outline:2px solid var(--vi);outline-offset:1px}
+.hab-card details summary{cursor:pointer;font-weight:700;color:var(--vi)}.hab-est{margin-top:8px}
+.dejar-n{display:flex;align-items:center;gap:12px}.dejar-n .num{font-family:Fredoka;font-size:3rem;color:var(--vi);line-height:1}
+.caida-f input{font-size:.9rem}
+.tips-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}.tip{border:2px solid var(--ma);border-radius:14px;padding:12px;background:var(--am2)}.tip p{font-size:.92rem;margin-top:4px}
