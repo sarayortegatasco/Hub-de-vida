@@ -40,7 +40,7 @@ const masDias = (s, n) => { const d = fecha(s); d.setDate(d.getDate() + n); retu
 const difDias = (a, b) => Math.round((fecha(b) - fecha(a)) / 864e5);
 const fCorta = s => fecha(s).toLocaleDateString("es", {day: "numeric", month: "short"});
 const fLarga = s => fecha(s).toLocaleDateString("es", {weekday: "long", day: "numeric", month: "long"});
-const dinero = n => { try { return n.toLocaleString("es", {style: "currency", currency: db.ajustes.moneda || "EUR"}); } catch { return n.toFixed(2); } };
+const dinero = (n, cur) => { cur = cur || db.ajustes.moneda || "COP"; try { return (+n || 0).toLocaleString("es", {style: "currency", currency: cur, maximumFractionDigits: ["COP", "CLP"].includes(cur) ? 0 : 2}); } catch { return (+n || 0).toFixed(2) + " " + cur; } };
 const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
 const porId = (arr, id) => arr.find(x => x.id === id);
 function aviso(t) { const a = document.getElementById("aviso"); a.textContent = t; a.hidden = false; clearTimeout(aviso.t); aviso.t = setTimeout(() => a.hidden = true, 2200); }
@@ -60,13 +60,13 @@ const ui = {mes: hoy().slice(0, 7), dia: hoy(), area: "Todas", fmes: hoy().slice
    SECCIONES
    ========================================================= */
 const SECC = [
-  ["inicio", "Inicio", "☀"], ["agenda", "Agenda", "📅"], ["habitos", "Hábitos", "✔"], ["diario", "Agradecimiento", "🙏"],
+  ["inicio", "Inicio", "☀"], ["agenda", "Agenda", "📅"], ["habitos", "Hábitos", "✔"], ["diario", "Agradecimiento", "🙏"], ["revision", "Mi revisión", "📊"],
   ["redes", "Redes y marca", "📱"], ["colabs", "UGC y marcas", "🤝"], ["agencia", "Agencia", "🚀"], ["negocio", "Negocio", "💼"],
   ["uni", "Universidad", "🏫"], ["metas", "Metas 2027", "🎯"], ["libro", "Mi libro", "✍"], ["cursos", "Cursos", "🎓"], ["lecturas", "Lecturas", "📚"],
   ["finanzas", "Finanzas", "💶"], ["salud", "Salud", "🩺"], ["ciclo", "Ciclo", "🌸"], ["casa", "Casa", "🏡"], ["viajes", "Viajes", "✈"],
   ["ajustes", "Ajustes", "⚙"]
 ];
-const GRUPOS = [["Mi día", ["inicio", "agenda", "habitos", "diario"]], ["Mi marca", ["redes", "colabs", "agencia", "negocio"]],
+const GRUPOS = [["Mi día", ["inicio", "agenda", "habitos", "diario", "revision"]], ["Mi marca", ["redes", "colabs", "agencia", "negocio"]],
   ["Crecer", ["uni", "metas", "libro", "cursos", "lecturas"]], ["Mi vida", ["finanzas", "salud", "ciclo", "casa", "viajes"]]];
 
 /* ---------- piezas comunes ---------- */
@@ -84,7 +84,7 @@ const metaH = hb => +hb.meta || 7;
 const rachaSem = hb => { let n = 0, l = lunes(hoy()); if (hechosSemana(hb, l) < metaH(hb)) l = masDias(l, -7); while (hechosSemana(hb, l) >= metaH(hb)) { n++; l = masDias(l, -7); } return n; };
 const racha = hb => { let n = 0, d = hoy(); if (!hb.dias[d]) d = masDias(d, -1); while (hb.dias[d]) { n++; d = masDias(d, -1); } return n; };
 const movsMes = m => db.movs.filter(x => x.d.startsWith(m));
-const sumar = (arr, tipo) => arr.filter(x => x.tipo === tipo).reduce((s, x) => s + x.m, 0);
+const sumar = (arr, tipo) => arr.filter(x => x.tipo === tipo).reduce((s, x) => s + mBase(x), 0);
 
 /* ---------- INICIO ---------- */
 function vInicio() {
@@ -241,7 +241,7 @@ function vHabitos() {
 /* ---------- FINANZAS ---------- */
 function vFinanzas() {
   const mm = movsMes(ui.fmes), ing = sumar(mm, "ingreso"), gas = sumar(mm, "gasto");
-  const por = {}; mm.filter(x => x.tipo === "gasto").forEach(x => por[x.cat] = (por[x.cat] || 0) + x.m);
+  const por = {}; mm.filter(x => x.tipo === "gasto").forEach(x => por[x.cat] = (por[x.cat] || 0) + mBase(x));
   const cats = [...new Set([...Object.keys(db.presupuestos).filter(c => db.presupuestos[c] > 0), ...Object.keys(por)])];
   const nombreMes = fecha(ui.fmes + "-01").toLocaleDateString("es", {month: "long", year: "numeric"});
   return `
@@ -256,6 +256,7 @@ function vFinanzas() {
       <select name="tipo" aria-label="Tipo"><option value="gasto">Gasto</option><option value="ingreso">Ingreso</option></select>
       <input name="c" placeholder="Concepto" required>
       <input name="m" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Importe" required>
+      <select name="mon" aria-label="Moneda">${MONEDAS.map(([m, f]) => `<option value="${m}" ${m === (ui.monUlt || monBase()) ? "selected" : ""}>${f} ${m}</option>`).join("")}</select>
       <select name="cat" aria-label="Categoría">${[...CATS_G, ...CATS_I.filter(c => !CATS_G.includes(c))].map(c => `<option>${c}</option>`).join("")}</select>
       <input name="d" type="date" value="${ui.fmes === hoy().slice(0, 7) ? hoy() : ui.fmes + "-01"}">
       <button class="btn">Añadir</button>
@@ -267,9 +268,10 @@ function vFinanzas() {
     <details style="margin-top:12px"><summary><b>Presupuestos mensuales</b></summary>
       <form class="f" data-form="presupuesto"><select name="cat">${CATS_G.map(c => `<option>${c}</option>`).join("")}</select><input name="m" type="number" min="0" step="1" placeholder="Límite" required><button class="btn">Guardar</button></form></details>
   </section>
+  ${monedasPanel(mm)}
   <section class="t s12"><h2>Últimos 6 meses</h2><div class="fig" style="min-height:260px"><canvas id="ch-meses"></canvas></div></section>
   <section class="t s12"><h2>Movimientos</h2>
-    <ul class="lista mov">${mm.length ? [...mm].sort((a, b) => b.d.localeCompare(a.d)).map(x => `<li><span class="chip ${x.tipo === "ingreso" ? "am" : ""}">${fCorta(x.d)}</span><span class="txt">${esc(x.c)} <span class="sub">· ${x.cat}</span></span><span class="der ${x.tipo === "gasto" ? "neg" : ""}">${x.tipo === "gasto" ? "−" : "+"}${dinero(x.m)}</span>${x.origen ? `<button class="chip am" data-act="ir" data-id="${x.origen.startsWith("colab") ? "colabs" : "redes"}" title="Se actualiza solo">auto</button>` : `<button class="x" data-act="mov-borrar" data-id="${x.id}" aria-label="Borrar">✕</button>`}</li>`).join("") : `<li class="vacio">Sin movimientos</li>`}</ul>
+    <ul class="lista mov">${mm.length ? [...mm].sort((a, b) => b.d.localeCompare(a.d)).map(x => `<li><span class="chip ${x.tipo === "ingreso" ? "am" : ""}">${fCorta(x.d)}</span><span class="txt">${esc(x.c)} <span class="sub">· ${x.cat}</span></span><span class="der ${x.tipo === "gasto" ? "neg" : ""}">${x.tipo === "gasto" ? "−" : "+"}${dinero(x.m, x.mon)}${(x.mon || monBase()) !== monBase() ? `<small class="conv">≈ ${dinero(mBase(x))}</small>` : ""}</span>${x.origen ? `<button class="chip am" data-act="ir" data-id="${x.origen.startsWith("colab") ? "colabs" : "redes"}" title="Se actualiza solo">auto</button>` : `<button class="x" data-act="mov-borrar" data-id="${x.id}" aria-label="Borrar">✕</button>`}</li>`).join("") : `<li class="vacio">Sin movimientos</li>`}</ul>
   </section>`;
 }
 
@@ -348,7 +350,7 @@ function vAjustes() {
   <section class="t s6"><h2>Mis datos</h2>
     <form class="f" data-form="ajustes">
       <label class="campo">Mi nombre<input name="nombre" value="${esc(db.ajustes.nombre)}" placeholder="¿Cómo te llamo?"></label>
-      <label class="campo">Moneda<select name="moneda">${["COP", "USD", "MXN", "EUR", "ARS", "CLP", "PEN", "GTQ", "DOP"].map(m => `<option ${m === db.ajustes.moneda ? "selected" : ""}>${m}</option>`).join("")}</select></label>
+      <label class="campo">Moneda<select name="moneda">${["COP", "USD", "MXN", "EUR"].map(m => `<option ${m === db.ajustes.moneda ? "selected" : ""}>${m}</option>`).join("")}</select></label>
       <button class="btn" style="align-self:end">Guardar</button>
     </form></section>
   <section class="t s6 am"><h2>Copia de seguridad</h2>
@@ -375,8 +377,8 @@ let ec = null, charts = [], mind = null;
 
 function vincularFinanzas() {
   const quiero = new Map();
-  (db.c?.colabs || []).forEach(c => { if (c.pago === "Pagado" && +c.tarifa > 0) quiero.set("colab:" + c.id, {tipo: "ingreso", c: `${c.tipo === "UGC" ? "UGC" : c.tipo || "Colaboración"}: ${c.marca}`, m: +c.tarifa, cat: c.tipo === "UGC" ? "UGC" : "Colaboraciones", d: c.fechaPago || c.entrega || hoy()}); });
-  (db.c?.ventas || []).forEach(v => { if (+v.importe > 0) quiero.set("venta:" + v.id, {tipo: "ingreso", c: `Venta: ${v.producto || "infoproducto"}`, m: +v.importe, cat: "Infoproductos", d: v.fecha || hoy()}); });
+  (db.c?.colabs || []).forEach(c => { if (c.pago === "Pagado" && +c.tarifa > 0) quiero.set("colab:" + c.id, {tipo: "ingreso", c: `${c.tipo === "UGC" ? "UGC" : c.tipo || "Colaboración"}: ${c.marca}`, m: +c.tarifa, mon: c.moneda || monBase(), cat: c.tipo === "UGC" ? "UGC" : "Colaboraciones", d: c.fechaPago || c.entrega || hoy()}); });
+  (db.c?.ventas || []).forEach(v => { if (+v.importe > 0) quiero.set("venta:" + v.id, {tipo: "ingreso", c: `Venta: ${v.producto || "infoproducto"}`, m: +v.importe, mon: v.moneda || monBase(), cat: "Infoproductos", d: v.fecha || hoy()}); });
   let cambio = false; const fuera = [];
   db.movs.forEach(x => { if (!x.origen) return; const q = quiero.get(x.origen);
     if (!q) { fuera.push(x); return; }
@@ -408,7 +410,7 @@ function pintar() {
   if (!abierto && !$modal.hidden) $modal.querySelector(".hoja").scrollTop = 0;
   try { pintarPantalla(); } catch (err) { console.warn(err); }
 }
-function ir(id) { actual = id; metaAbierta = null; evAbierto = null; regAbierto = null; masAbierto = false; animar = true; $modal.hidden = true; try { localStorage.setItem("hub:vista", id); history.replaceState(null, "", "#" + id); } catch {} scrollTo(0, 0); pintar(); }
+function ir(id) { if (typeof pantalla !== "undefined" && pantalla) { pantalla = null; try { document.exitFullscreen?.().catch(() => {}); } catch {} } actual = id; metaAbierta = null; evAbierto = null; regAbierto = null; masAbierto = false; animar = true; $modal.hidden = true; try { localStorage.setItem("hub:vista", id); history.replaceState(null, "", "#" + id); } catch {} scrollTo(0, 0); pintar(); }
 function cerrar() { metaAbierta = null; evAbierto = null; regAbierto = null; masAbierto = false; $modal.hidden = true; pintar(); }
 addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h in VISTAS && h !== actual) ir(h); });
 
@@ -472,7 +474,7 @@ const FORM = {
   accion: (d, f) => porId(db.metas, f.dataset.id).acciones.push({id: uid(), t: d.t.trim(), hecha: false}),
   habilidad: (d, f) => porId(db.metas, f.dataset.id).hab.push(d.t.trim()),
   habito: d => db.habitos.push({id: uid(), t: d.t.trim(), meta: +d.meta || 5, color: HCOL[db.habitos.length % HCOL.length], dias: {}}),
-  mov: d => { const m = parseFloat(String(d.m).replace(",", ".")); if (!(m > 0)) return; db.movs.push({id: uid(), tipo: d.tipo, c: d.c.trim(), m, cat: d.cat, d: d.d || hoy()}); ui.fmes = (d.d || hoy()).slice(0, 7); },
+  mov: d => { const m = parseFloat(String(d.m).replace(",", ".")); if (!(m > 0)) return; ui.monUlt = d.mon; db.movs.push({id: uid(), tipo: d.tipo, c: d.c.trim(), m, mon: d.mon || monBase(), cat: d.cat, d: d.d || hoy()}); ui.fmes = (d.d || hoy()).slice(0, 7); },
   presupuesto: d => { db.presupuestos[d.cat] = +d.m; },
   tarea: d => db.tablero.push({id: uid(), t: d.t.trim(), col: 0, f: d.f}),
   ajustes: d => { db.ajustes.nombre = d.nombre.trim(); db.ajustes.moneda = d.moneda; aviso("Guardado"); }
@@ -685,16 +687,16 @@ const DEF = {
     ficha: r => `<div class="chips">${chip(r.tipo)}${r.precio ? chip(dinero(+r.precio), "am") : ""}</div>`},
   ventas: {uno: "venta", tit: "producto", campos: [
     F("producto", "Producto", "sel", {o: () => [...col("productos").map(p => p.nombre), "Otro"]}), F("fecha", "Fecha", "date", {def: hoy}),
-    F("unidades", "Unidades", "num", {def: 1}), F("importe", "Importe total", "num", {req: 1}), F("canal", "¿De dónde vino?", "sel", {o: [...REDES, "Web", "Email", "Directo", "Otro"]}), F("nota", "Nota", "text", {full: 1})]},
+    F("unidades", "Unidades", "num", {def: 1}), F("importe", "Importe total", "num", {req: 1}), F("moneda", "Moneda", "sel", {o: () => monOpc()}), F("canal", "¿De dónde vino?", "sel", {o: [...REDES, "Web", "Email", "Directo", "Otro"]}), F("nota", "Nota", "text", {full: 1})]},
   colabs: {uno: "colaboración", tit: "marca", estado: "estado", fin: "Pagada", campos: [
     F("marca", "Marca", "text", {req: 1}), F("tipo", "Tipo", "sel", {o: ["UGC", "Colaboración", "Embajadora", "Evento", "Canje"]}),
     F("estado", "Etapa", "sel", {o: ["Prospecto", "Propuesta enviada", "Negociando", "Aceptada", "En producción", "Entregada", "Pagada"]}),
     F("nicho", "Nicho", "sel", {o: ["Tecnología y apps", "Moda", "Belleza", "Viajes y experiencias", "Comida y restaurantes", "Mascotas", "Educación", "Otro"]}),
-    F("contacto", "Persona de contacto"), F("email", "Email o WhatsApp"), F("tarifa", "Tarifa", "num"), F("red", "Dónde se publica", "sel", {o: ["Solo entrega (UGC)", ...REDES]}),
+    F("contacto", "Persona de contacto"), F("email", "Email o WhatsApp"), F("tarifa", "Tarifa", "num"), F("moneda", "Moneda", "sel", {o: () => monOpc()}), F("red", "Dónde se publica", "sel", {o: ["Solo entrega (UGC)", ...REDES]}),
     F("entregables", "Entregables", "area", {rows: 3, ph: "2 videos de 30 s, 5 fotos, 1 Reel…"}), F("entrega", "Fecha de entrega", "date"),
     F("pago", "Pago", "sel", {o: ["Pendiente", "Facturado", "Pagado"]}), F("fechaPago", "Fecha de pago", "date"),
     F("derechos", "Derechos de uso", "text", {ph: "3 meses en anuncios"}), F("revisiones", "Revisiones incluidas", "num"), F("nota", "Notas", "area", {rows: 3})],
-    ficha: r => `<div class="chips">${chip(r.tipo, r.tipo === "UGC" ? "ro" : "am")}${r.tarifa ? chip(dinero(+r.tarifa)) : ""}${r.entrega ? chip("📦 " + fCorta(r.entrega), r.entrega < hoy() && !["Entregada", "Pagada"].includes(r.estado) ? "vi" : "") : ""}${chip(r.pago === "Pagado" ? "✓ Pagado" : r.pago, r.pago === "Pagado" ? "ma" : "")}</div>`},
+    ficha: r => `<div class="chips">${chip(r.tipo, r.tipo === "UGC" ? "ro" : "am")}${r.tarifa ? chip(dinero(+r.tarifa, r.moneda)) : ""}${r.entrega ? chip("📦 " + fCorta(r.entrega), r.entrega < hoy() && !["Entregada", "Pagada"].includes(r.estado) ? "vi" : "") : ""}${chip(r.pago === "Pagado" ? "✓ Pagado" : r.pago, r.pago === "Pagado" ? "ma" : "")}</div>`},
   tarifas: {uno: "tarifa", tit: "servicio", campos: [F("servicio", "Servicio", "text", {req: 1, full: 1}), F("precio", "Precio", "num"), F("incluye", "Qué incluye", "area", {rows: 3})],
     ficha: r => `<div class="chips">${r.precio ? chip(dinero(+r.precio), "am") : ""}</div>${r.incluye ? `<small>${esc(r.incluye.slice(0, 90))}</small>` : ""}`},
   agencia: {uno: "proyecto de agencia", tit: "cliente", estado: "estado", fin: "Terminado", campos: [
@@ -827,7 +829,7 @@ function redesResumen() {
   const metaS = db.redesMeta?.seguidores || 100000, metaV = db.redesMeta?.vistas || 1000000;
   const semana = []; for (let i = 0; i < 7; i++) semana.push(masDias(hoy(), i));
   const etapas = DEF.contenido.campos[1].o, cont = col("contenido");
-  const ventasMes = col("ventas").filter(v => v.fecha?.startsWith(hoy().slice(0, 7))).reduce((s, v) => s + (+v.importe || 0), 0);
+  const ventasMes = col("ventas").filter(v => v.fecha?.startsWith(hoy().slice(0, 7))).reduce((s, v) => s + iBase(v), 0);
   return `
   <section class="hero hero-redes">
     <div><h2>Rumbo a ${corto(metaS)} seguidores y ${corto(metaV)} de vistas</h2>
@@ -849,7 +851,7 @@ function redesResumen() {
     <div class="cifras-mini"><div><small>Publicados</small>${cuenta(cont.filter(c => c.estado === "Publicado" && c.fecha?.startsWith(hoy().slice(0, 7))).length)}</div>
     <div><small>Ventas infoproductos</small>${cuenta(ventasMes, "dinero")}</div>
     <div><small>Colaboraciones activas</small>${cuenta(col("colabs").filter(c => ["Aceptada", "En producción"].includes(c.estado)).length)}</div>
-    <div><small>Por cobrar</small>${cuenta(col("colabs").filter(c => c.pago !== "Pagado" && ["Entregada", "Aceptada", "En producción"].includes(c.estado)).reduce((s, c) => s + (+c.tarifa || 0), 0), "dinero")}</div></div>
+    <div><small>Por cobrar</small>${cuenta(col("colabs").filter(c => c.pago !== "Pagado" && ["Entregada", "Aceptada", "En producción"].includes(c.estado)).reduce((s, c) => s + tBase(c), 0), "dinero")}</div></div>
     <form class="f" data-form="redes-meta"><label class="campo">Meta de seguidores<input type="number" name="s" value="${metaS}"></label><label class="campo">Meta de visualizaciones<input type="number" name="v" value="${metaV}"></label><button class="btn" style="align-self:end">Guardar metas</button></form>
   </section>`;
 }
@@ -932,7 +934,7 @@ function redesMetricas() {
 }
 function redesVentas() {
   const vs = [...col("ventas")].sort((a, b) => b.fecha.localeCompare(a.fecha)), mes = hoy().slice(0, 7);
-  const tot = vs.reduce((s, v) => s + (+v.importe || 0), 0), totMes = vs.filter(v => v.fecha.startsWith(mes)).reduce((s, v) => s + (+v.importe || 0), 0);
+  const tot = vs.reduce((s, v) => s + iBase(v), 0), totMes = vs.filter(v => v.fecha.startsWith(mes)).reduce((s, v) => s + iBase(v), 0);
   const uds = vs.reduce((s, v) => s + (+v.unidades || 0), 0);
   return `<div class="cifras">
     <div class="cifra"><small><b>Ventas este mes</b></small>${cuenta(totMes, "dinero")}</div>
@@ -942,7 +944,7 @@ function redesVentas() {
   <section class="t s6"><h2>Ventas por mes</h2><div class="fig"><canvas id="ch-ventas"></canvas></div></section>
   <section class="t s6 am"><h2>¿De dónde vienen las ventas?</h2><div class="fig"><canvas id="ch-canal"></canvas></div></section>
   <section class="t s12"><h2>Ventas ${btnNuevo("ventas", "+ Registrar venta")}</h2>
-    <ul class="lista">${vs.map(v => `<li><span class="chip">${fCorta(v.fecha)}</span><span class="txt">${esc(v.producto)} <span class="sub">· ${v.unidades || 1} ud. · ${esc(v.canal)}</span></span><span class="der">${dinero(+v.importe || 0)}</span><button class="x" data-act="reg-abrir" data-c="ventas" data-id="${v.id}" aria-label="Editar">✎</button></li>`).join("") || `<li class="vacio">Aún no hay ventas registradas</li>`}</ul></section>`;
+    <ul class="lista">${vs.map(v => `<li><span class="chip">${fCorta(v.fecha)}</span><span class="txt">${esc(v.producto)} <span class="sub">· ${v.unidades || 1} ud. · ${esc(v.canal)}</span></span><span class="der">${dinero(+v.importe, v.moneda)}</span><button class="x" data-act="reg-abrir" data-c="ventas" data-id="${v.id}" aria-label="Editar">✎</button></li>`).join("") || `<li class="vacio">Aún no hay ventas registradas</li>`}</ul></section>`;
 }
 
 /* =========================================================
@@ -951,8 +953,8 @@ function redesVentas() {
 const PORTAFOLIO = "https://sarayortegaugc.my.canva.site/";
 function vColabs() {
   const S = ["Pipeline", "Entregas y pagos", "Propuestas", "Mis tarifas"], s = subDe("colabs", S);
-  const cs = col("colabs"), cobrado = cs.filter(c => c.pago === "Pagado").reduce((a, c) => a + (+c.tarifa || 0), 0);
-  const pend = cs.filter(c => c.pago !== "Pagado" && ["Aceptada", "En producción", "Entregada"].includes(c.estado)).reduce((a, c) => a + (+c.tarifa || 0), 0);
+  const cs = col("colabs"), cobrado = cs.filter(c => c.pago === "Pagado").reduce((a, c) => a + tBase(c), 0);
+  const pend = cs.filter(c => c.pago !== "Pagado" && ["Aceptada", "En producción", "Entregada"].includes(c.estado)).reduce((a, c) => a + tBase(c), 0);
   const cab = `<div class="cifras">
     <div class="cifra"><small><b>Cobrado</b></small>${cuenta(cobrado, "dinero")}</div>
     <div class="cifra"><small><b>Por cobrar</b></small>${cuenta(pend, "dinero")}</div>
@@ -963,7 +965,7 @@ function vColabs() {
     const pag = cs.filter(c => c.tarifa && c.pago !== "Pagado" && ["Aceptada", "En producción", "Entregada"].includes(c.estado));
     return subtabs("colabs", S) + cab + `
     <section class="t s6 am"><h2>Próximas entregas</h2><ul class="lista">${ent.map(c => `<li><span class="chip ${c.entrega < hoy() ? "vi" : ""}">${c.entrega < hoy() ? "Atrasada · " : ""}${fCorta(c.entrega)}</span><span class="txt"><b>${esc(c.marca)}</b><br><span class="sub">${esc(lineas(c.entregables)[0] || c.tipo)}</span></span><button class="x" data-act="reg-abrir" data-c="colabs" data-id="${c.id}">✎</button></li>`).join("") || `<li class="vacio">Nada pendiente de entregar</li>`}</ul></section>
-    <section class="t s6 ro"><h2>Pagos pendientes</h2><ul class="lista">${pag.map(c => `<li><span class="txt"><b>${esc(c.marca)}</b> <span class="sub">· ${c.pago || "Pendiente"}</span></span><span class="der">${dinero(+c.tarifa)}</span><button class="btn mini" data-act="pagado" data-id="${c.id}">Marcar pagado</button></li>`).join("") || `<li class="vacio">Todo cobrado ✨</li>`}</ul></section>
+    <section class="t s6 ro"><h2>Pagos pendientes</h2><ul class="lista">${pag.map(c => `<li><span class="txt"><b>${esc(c.marca)}</b> <span class="sub">· ${c.pago || "Pendiente"}</span></span><span class="der">${dinero(+c.tarifa, c.moneda)}</span><button class="btn mini" data-act="pagado" data-id="${c.id}">Marcar pagado</button></li>`).join("") || `<li class="vacio">Todo cobrado ✨</li>`}</ul></section>
     <section class="t s12"><h2>Ingresos por colaboraciones</h2><div class="fig"><canvas id="ch-colabs"></canvas></div></section>`;
   }
   if (s === "Propuestas") {
@@ -1080,7 +1082,7 @@ function vLibro() {
     return subtabs("libro", S) + `<section class="t s12 atelier">
       <div class="atelier-cab"><select data-act="cap-sel" aria-label="Capítulo">${caps.map(x => `<option value="${x.id}" ${x.id === c.id ? "selected" : ""}>${x.orden ? x.orden + ". " : ""}${esc(x.titulo)}</option>`).join("")}</select>
         <span class="chip am cont-pal">${num(palabras(c.texto))} palabras</span><span class="chip">Hoy: <b class="pal-hoy">${num(L.sesiones[hoy()] || 0)}</b></span>
-        <button class="btn mini" data-act="pantalla" data-modo="escribir">⤢ Pantalla completa</button><button class="btn cl mini" data-act="pantalla" data-modo="leer">📖 Leer como libro</button><button class="btn cl mini" data-act="reg-abrir" data-c="capitulos" data-id="${c.id}">Ficha</button></div>
+        <button class="btn mini" data-act="pantalla" data-modo="escribir">⤢ Pantalla completa</button><button class="btn cl mini" data-act="sin-abrir">🔎 Sinónimos</button><button class="btn cl mini" data-act="pantalla" data-modo="leer">📖 Leer como libro</button><button class="btn cl mini" data-act="reg-abrir" data-c="capitulos" data-id="${c.id}">Ficha</button></div>
       ${c.resumen ? `<p class="sub" style="margin:8px 0">${esc(c.resumen)}</p>` : ""}
       <textarea class="hoja-escritura" data-libro="${c.id}" placeholder="Érase una vez…">${esc(c.texto || "")}</textarea>
       <p class="sub">Se guarda solo mientras escribes.</p></section>`;
@@ -1168,7 +1170,7 @@ function vViajes() {
 function inicioExtra() {
   const g = tieneGratitud(db.diario[hoy()]);
   const tarjetaG = `<section class="t s12 ${g ? "cr" : "ro"} g-inicio"><h2>${g ? "✓ Hoy ya agradeciste 💛" : "🙏 ¿Qué agradeces hoy?"} <button class="btn ${g ? "cl" : ""} mini" data-act="ir" data-id="diario">${g ? "Ver" : "Escribir"}</button></h2>${g ? `<p>${esc([db.diario[hoy()].g1, db.diario[hoy()].g2, db.diario[hoy()].g3].filter(Boolean).join(" · ") || "")}</p>` : `<p>${PREGUNTAS[new Date().getDate() % PREGUNTAS.length]}</p>`}<p class="sub">🔥 ${rachaGratitud()} días seguidos</p></section>`;
-  return tarjetaG + uniInicio() + cicloInicio() + inicioExtra2();
+  return revInicio() + tarjetaG + uniInicio() + cicloInicio() + inicioExtra2();
 }
 function inicioExtra2() {
   const cont = col("contenido").filter(c => c.fecha >= hoy() && c.estado !== "Publicado").sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(0, 3);
@@ -1293,12 +1295,12 @@ function postRender() {
     graf("ch-eng", {type: "bar", data: {labels: REDES, datasets: [{label: "Engagement", data: REDES.map(r => engagement(u[r])), backgroundColor: REDES.map(r => RED_COL[r]), borderColor: PAL.ma, borderWidth: 2, borderRadius: 8}]},
       options: {maintainAspectRatio: false, plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => c.raw + "%"}}}, scales: {y: {beginAtZero: true, ticks: {callback: v => v + "%"}}}}});
     const meses = ultMeses(6), vs = col("ventas");
-    graf("ch-ventas", {type: "bar", data: {labels: meses.map(etMes), datasets: [{label: "Ventas", data: meses.map(k => vs.filter(v => v.fecha?.startsWith(k)).reduce((s, v) => s + (+v.importe || 0), 0)), backgroundColor: PAL.vi, borderColor: PAL.ma, borderWidth: 2, borderRadius: 8}]},
+    graf("ch-ventas", {type: "bar", data: {labels: meses.map(etMes), datasets: [{label: "Ventas", data: meses.map(k => vs.filter(v => v.fecha?.startsWith(k)).reduce((s, v) => s + iBase(v), 0)), backgroundColor: PAL.vi, borderColor: PAL.ma, borderWidth: 2, borderRadius: 8}]},
       options: {maintainAspectRatio: false, plugins: {legend: {display: false}}, scales: {y: {beginAtZero: true, ticks: {callback: v => dinero(v)}}}}});
-    const can = {}; vs.forEach(v => can[v.canal] = (can[v.canal] || 0) + (+v.importe || 0));
+    const can = {}; vs.forEach(v => can[v.canal] = (can[v.canal] || 0) + iBase(v));
     graf("ch-canal", {type: "doughnut", data: {labels: Object.keys(can), datasets: [{data: Object.values(can), backgroundColor: COLS_G, borderColor: PAL.ma, borderWidth: 2}]}, options: {maintainAspectRatio: false, cutout: "58%", plugins: {legend: {position: "right"}}}});
     const cs = col("colabs");
-    graf("ch-colabs", {type: "bar", data: {labels: meses.map(etMes), datasets: [{label: "Cobrado", data: meses.map(k => cs.filter(c => c.pago === "Pagado" && (c.fechaPago || c.entrega || "").startsWith(k)).reduce((s, c) => s + (+c.tarifa || 0), 0)), backgroundColor: PAL.ro, borderColor: PAL.ma, borderWidth: 2, borderRadius: 8}]},
+    graf("ch-colabs", {type: "bar", data: {labels: meses.map(etMes), datasets: [{label: "Cobrado", data: meses.map(k => cs.filter(c => c.pago === "Pagado" && (c.fechaPago || c.entrega || "").startsWith(k)).reduce((s, c) => s + tBase(c), 0)), backgroundColor: PAL.ro, borderColor: PAL.ma, borderWidth: 2, borderRadius: 8}]},
       options: {maintainAspectRatio: false, plugins: {legend: {display: false}}, scales: {y: {beginAtZero: true, ticks: {callback: v => dinero(v)}}}}});
     const dias = []; for (let i = 29; i >= 0; i--) dias.push(masDias(hoy(), -i)); const ses = db.libro?.sesiones || {};
     graf("ch-libro", {type: "bar", data: {labels: dias.map(d => fecha(d).getDate()), datasets: [{label: "Palabras", data: dias.map(d => ses[d] || 0), backgroundColor: PAL.am, borderColor: PAL.ma, borderWidth: 1.5, borderRadius: 5}]},
@@ -1904,7 +1906,7 @@ function pantallaHTML() {
       <select data-act="cap-sel" aria-label="Capítulo">${caps.map((x, j) => `<option value="${x.id}" ${x.id === c.id ? "selected" : ""}>${x.orden || j + 1}. ${esc(x.titulo)}</option>`).join("")}</select>
       <div class="seg"><button class="${p.modo === "escribir" ? "on" : ""}" data-act="pantalla" data-modo="escribir">✍ Escribir</button><button class="${p.modo === "leer" ? "on" : ""}" data-act="pantalla" data-modo="leer">📖 Leer</button></div>
       <span class="chip am cont-pal">${num(palabras(c.texto))} palabras</span><span class="chip">Hoy: <b class="pal-hoy">${num(ses[hoy()] || 0)}</b></span>
-      <span class="sp"></span><button class="btn cl mini" data-act="hoja-tam" data-id="-2" aria-label="Letra más pequeña">A−</button><button class="btn cl mini" data-act="hoja-tam" data-id="2" aria-label="Letra más grande">A+</button>
+      <button class="btn cl mini" data-act="sin-abrir">🔎 Sinónimos</button><span class="sp"></span><button class="btn cl mini" data-act="hoja-tam" data-id="-2" aria-label="Letra más pequeña">A−</button><button class="btn cl mini" data-act="hoja-tam" data-id="2" aria-label="Letra más grande">A+</button>
       ${TEMAS_HOJA.map(([t, ic]) => `<button class="btn mini ${t === tema ? "am" : "cl"}" data-act="hoja-tema" data-id="${t}" aria-label="Tema ${t}">${ic}</button>`).join("")}</div>`;
     const cab = `<header class="pt-cap"><small>Capítulo ${c.orden || i + 1}</small><h1>${esc(c.titulo)}</h1>${c.pov ? `<p class="sub">Narra: ${esc(c.pov)}</p>` : ""}</header>`;
     const cuerpo = p.modo === "escribir" ? `<textarea class="pt-texto" data-libro="${c.id}" placeholder="Érase una vez…">${esc(c.texto || "")}</textarea><p class="sub pt-pie">Se guarda solo mientras escribes.</p>`
@@ -1922,6 +1924,7 @@ function pantallaHTML() {
       ${r.frase ? `<blockquote>“${esc(r.frase)}”</blockquote>` : ""}
       ${textos.map(k => `<h3>${k.l}</h3><p>${esc(r[k.n])}</p>`).join("") || `<p class="vacio">Toca «Editar» para completar esta ficha.</p>`}</div></article></div>`;
   }
+  if (p.modo === "rev") { const r = ui.rev ||= {tipo: "semana", off: 0}; return `<div class="pantalla tema-${tema === "noche" ? "noche" : "papel"}"><div class="pt-barra">${cerrar}<span class="sp"></span><button class="btn cl mini" data-act="ir" data-id="revision">Abrir en la app</button></div><article class="pt-revision revision">${revisionHTML(r.tipo, r.off)}</article></div>`; }
   if (p.modo === "mood") {
     const mb = db.moodboard || [], i = Math.max(0, Math.min(mb.length - 1, +p.id || 0)), m = mb[i]; if (!m) return "";
     return `<div class="pantalla tema-noche pt-mood"><div class="pt-barra">${cerrar}<span class="sp"></span>${i > 0 ? `<button class="btn cl mini" data-act="pantalla" data-modo="mood" data-id="${i - 1}">‹</button>` : ""}<span class="chip">${i + 1} de ${mb.length}</span>${i < mb.length - 1 ? `<button class="btn cl mini" data-act="pantalla" data-modo="mood" data-id="${i + 1}">›</button>` : ""}</div>
@@ -2176,6 +2179,223 @@ document.addEventListener("input", e => { const t = e.target; if (!t.dataset.cas
 document.addEventListener("change", e => { if (e.target.dataset.casa && actual === "casa") { const y = scrollY; pintar(); scrollTo(0, y); } });
 
 Object.assign(VISTAS, {uni: vUni, casa: vCasa2});
+
+/* =========================================================
+   v7: monedas, sinónimos, revisiones
+   ========================================================= */
+const MONEDAS = [["COP", "🇨🇴"], ["USD", "🇺🇸"], ["EUR", "🇪🇺"], ["MXN", "🇲🇽"]];
+const TASAS_DEF = {USD: 1, COP: 3528.28, MXN: 19.77, EUR: 0.924};
+const TASAS_K = "hub:tasas";
+const monBase = () => db.ajustes.moneda || "COP";
+const monOpc = () => [monBase(), ...MONEDAS.map(m => m[0]).filter(m => m !== monBase())];
+function tasas() { try { const t = JSON.parse(localStorage.getItem(TASAS_K) || "null"); if (t?.rates) return t; } catch {} return {rates: TASAS_DEF, fecha: null}; }
+const conv = (n, de, a = monBase()) => { const r = tasas().rates; de ||= monBase(); if (de === a) return +n || 0; return (+n || 0) / (r[de] || TASAS_DEF[de] || 1) * (r[a] || TASAS_DEF[a] || 1); };
+const mBase = x => conv(x.m, x.mon);
+const tBase = c => conv(+c.tarifa || 0, c.moneda);
+const iBase = v => conv(+v.importe || 0, v.moneda);
+async function actualizarTasas(forzar) {
+  const t = tasas(); if (!forzar && t.fecha && Date.now() - t.leido < 12 * 36e5) return;
+  try {
+    const r = await fetch("https://open.er-api.com/v6/latest/USD").then(r => r.json());
+    if (r.result !== "success") throw 0;
+    const rates = {}; MONEDAS.forEach(([m]) => rates[m] = r.rates[m]);
+    localStorage.setItem(TASAS_K, JSON.stringify({rates, fecha: r.time_last_update_utc, leido: Date.now()}));
+    if (actual === "finanzas") pintar(); if (forzar) aviso("Tasas actualizadas ✓");
+  } catch { if (forzar) aviso("Sin conexión: uso las últimas tasas guardadas"); }
+}
+function monedasPanel(mm) {
+  const t = tasas(), base = monBase(), ing = sumar(mm, "ingreso"), gas = sumar(mm, "gasto");
+  const usadas = [...new Set(mm.map(x => x.mon || base))];
+  const porMon = usadas.map(m => { const xs = mm.filter(x => (x.mon || base) === m), i = xs.filter(x => x.tipo === "ingreso").reduce((s, x) => s + x.m, 0), g = xs.filter(x => x.tipo === "gasto").reduce((s, x) => s + x.m, 0); return {m, i, g}; });
+  return `<section class="t s12 monedas"><h2>💱 Mis monedas <span class="sub">Moneda principal: <b>${base}</b></span></h2>
+    <div class="mon-grid">${MONEDAS.map(([m, f]) => `<div class="mon ${m === base ? "base" : ""}"><span class="band">${f}</span><b>${m}</b><span class="num">${dinero(conv(ing - gas, base, m), m)}</span><small>balance del mes</small>
+      ${m === base ? `<small class="tasa">moneda principal</small>` : `<small class="tasa">1 ${m} = ${dinero(conv(1, m, base), base)}</small><button class="btn cl mini" data-act="mon-base" data-id="${m}">Hacer principal</button>`}</div>`).join("")}</div>
+    ${porMon.length > 1 || (porMon[0] && porMon[0].m !== base) ? `<h3>Lo que se movió en cada moneda</h3><div class="scroll"><table class="tabla"><tr><th>Moneda</th><th class="n">Entró</th><th class="n">Salió</th><th class="n">Neto</th></tr>${porMon.map(({m, i, g}) => `<tr><td>${MONEDAS.find(x => x[0] === m)?.[1] || ""} ${m}</td><td class="n">${dinero(i, m)}</td><td class="n">${dinero(g, m)}</td><td class="n"><b>${dinero(i - g, m)}</b></td></tr>`).join("")}</table></div>` : ""}
+    <p class="sub" style="margin-top:8px">Todo se suma convertido a ${base}. Tasas ${t.fecha ? "del " + new Date(t.fecha).toLocaleDateString("es", {day: "numeric", month: "short"}) : "aproximadas"} · <button class="enlace" data-act="tasas">actualizar</button></p></section>`;
+}
+
+/* --- sinónimos (tesauro incluido, funciona sin internet) --- */
+let TES = null, TES_REV = null, tesCargando = null, ultTexto = null;
+function cargarTes() {
+  if (TES) return Promise.resolve();
+  return tesCargando ||= fetch("lib/sinonimos.txt").then(r => r.text()).then(txt => {
+    TES = new Map(); TES_REV = new Map();
+    txt.split("\n").forEach(l => { const [w, ...s] = l.split("|"); if (!w) return; TES.set(w, s); s.slice(0, 12).forEach(x => { const k = x.toLowerCase(); if (!TES_REV.has(k)) TES_REV.set(k, []); const a = TES_REV.get(k); if (a.length < 20) a.push(w); }); });
+  });
+}
+const sinAcento = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
+function formas(w) {
+  const f = [w], add = x => x && !f.includes(x) && f.push(x);
+  if (w.endsWith("mente")) { const b = w.slice(0, -5); add(b); add(b.replace(/a$/, "o")); }
+  if (w.endsWith("es")) add(w.slice(0, -2)); if (w.endsWith("s")) add(w.slice(0, -1));
+  const s1 = f[f.length - 1]; add(s1.replace(/a$/, "o")); add(w.replace(/as$/, "o")); add(w.replace(/os$/, "o"));
+  [["ando", "ar"], ["iendo", "er"], ["iendo", "ir"], ["ado", "ar"], ["ada", "ar"], ["ido", "er"], ["ido", "ir"], ["aba", "ar"], ["aban", "ar"], ["ó", "ar"], ["ió", "er"], ["ió", "ir"], ["an", "ar"], ["en", "er"], ["o", "ar"], ["a", "ar"], ["e", "er"], ["ía", "er"], ["ían", "er"], ["aron", "ar"], ["ieron", "er"]]
+    .forEach(([a, b]) => { if (w.endsWith(a) && w.length > a.length + 2) add(w.slice(0, -a.length) + b); });
+  return f;
+}
+function buscarSin(q) {
+  const w = q.trim().toLowerCase(); if (!w || !TES) return {w, grupos: []};
+  for (const fm of formas(w)) {
+    const s = TES.get(fm) || TES.get(sinAcento(fm)) || [...TES.keys()].find(k => sinAcento(k) === sinAcento(fm)) && TES.get([...TES.keys()].find(k => sinAcento(k) === sinAcento(fm)));
+    if (s?.length) return {w: fm, grupos: s, rel: TES_REV.get(fm) || []};
+  }
+  const rel = TES_REV.get(w) || formas(w).map(x => TES_REV.get(x)).find(Boolean);
+  return rel ? {w, grupos: [], rel} : {w, grupos: []};
+}
+const capitaliza = (orig, nuevo) => orig && orig[0] === orig[0].toUpperCase() && orig[0] !== orig[0].toLowerCase() ? nuevo[0].toUpperCase() + nuevo.slice(1) : nuevo;
+function palabraSel(t) {
+  if (!t) return ""; let a = t.selectionStart, b = t.selectionEnd; const v = t.value;
+  while (a > 0 && /[\p{L}]/u.test(v[a - 1])) a--; while (b < v.length && /[\p{L}]/u.test(v[b])) b++;
+  while (a < b && !/[\p{L}]/u.test(v[a])) a++; while (b > a && !/[\p{L}]/u.test(v[b - 1])) b--;
+  t._rango = [a, b]; return v.slice(a, b).trim();
+}
+function panelSin(q) {
+  let el = document.getElementById("sinon"); if (!el) { el = document.createElement("div"); el.id = "sinon"; document.body.append(el); }
+  el.hidden = false;
+  el.innerHTML = `<div class="sin-cab"><b>🔎 Sinónimos</b><button class="x" data-act="sin-cerrar" aria-label="Cerrar">✕</button></div>
+    <form data-form-sin><input id="sin-q" value="${esc(q || "")}" placeholder="Escribe o selecciona una palabra" autocomplete="off" autocapitalize="off"></form>
+    <div id="sin-res"><p class="sub">${TES ? "Escribe una palabra." : "Cargando diccionario…"}</p></div>`;
+  cargarTes().then(() => resSin(document.getElementById("sin-q")?.value || "")).catch(() => { document.getElementById("sin-res").innerHTML = `<p class="sub">No pude cargar el diccionario.</p>`; });
+  if (!q) document.getElementById("sin-q").focus();
+}
+function resSin(q) {
+  const box = document.getElementById("sin-res"); if (!box) return;
+  if (!q.trim()) { box.innerHTML = `<p class="sub">Selecciona una palabra en tu texto y toca «Sinónimos», o escríbela aquí.</p>`; return; }
+  const r = buscarSin(q), puede = ultTexto && document.body.contains(ultTexto) && ultTexto._rango;
+  const chips = xs => xs.map(s => `<button class="chip" data-act="sin-usar" data-id="${esc(s)}">${esc(s)}</button>`).join("");
+  box.innerHTML = (r.grupos.length ? `<p class="sub">${r.w !== q.trim().toLowerCase() ? `Para «${esc(r.w)}»: ` : ""}${puede ? "toca uno para reemplazar la palabra en tu texto" : "toca uno para copiarlo"}</p><div class="chips">${chips(r.grupos)}</div>` : `<p class="sub">No encontré sinónimos de «${esc(q)}».</p>`)
+    + (r.rel?.length ? `<p class="sub" style="margin-top:8px">Palabras relacionadas:</p><div class="chips">${chips(r.rel)}</div>` : "")
+    + `<a class="enlace" href="https://dle.rae.es/${encodeURIComponent(q.trim())}" target="_blank" rel="noopener">Ver en el diccionario de la RAE ↗</a>`;
+}
+document.addEventListener("focusin", e => { if (e.target.dataset?.libro) ultTexto = e.target; });
+document.addEventListener("input", e => { if (e.target.id === "sin-q") { clearTimeout(resSin.t); resSin.t = setTimeout(() => resSin(e.target.value), 150); } });
+document.addEventListener("submit", e => { if (e.target.matches("[data-form-sin]")) { e.preventDefault(); resSin(document.getElementById("sin-q").value); } }, true);
+document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "s" && e.target.dataset?.libro) { e.preventDefault(); ultTexto = e.target; panelSin(palabraSel(e.target)); } });
+
+/* --- revisiones semanal, mensual y anual --- */
+const nombreYo = () => (db.ajustes.nombre || "Saray").split(" ")[0];
+function rangoRev(tipo, off = 0) {
+  const h = hoy();
+  if (tipo === "semana") { const l = masDias(lunes(h), off * 7); return [l, masDias(l, 6), `Semana del ${fCorta(l)} al ${fCorta(masDias(l, 6))}`]; }
+  if (tipo === "mes") { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + off); const ini = iso(d), fin = iso(new Date(d.getFullYear(), d.getMonth() + 1, 0)); return [ini, fin, d.toLocaleDateString("es", {month: "long", year: "numeric"})]; }
+  const y = new Date().getFullYear() + off; return [`${y}-01-01`, `${y}-12-31`, `Año ${y}`];
+}
+const enR = (d, a, b) => d && d >= a && d <= b;
+function revision(tipo, off = 0) {
+  const [a, b, titulo] = rangoRev(tipo, off), finR = b < hoy() ? b : hoy(), dias = difDias(a, finR) + 1, yo = nombreYo();
+  const bien = [], falta = [], act = [], cifras = [];
+  // hábitos
+  const sem = Math.max(1, dias / 7);
+  const hs = db.habitos.map(h => { let n = 0; for (let d = a; d <= finR; d = masDias(d, 1)) if (h.dias[d]) n++; const meta = Math.round(metaH(h) * sem); return {h, n, meta}; });
+  if (hs.length) {
+    const ok = hs.filter(x => x.n >= x.meta), tot = hs.reduce((s, x) => s + x.n, 0), totMeta = hs.reduce((s, x) => s + x.meta, 0);
+    cifras.push([pct(tot, totMeta) + "%", "de tus hábitos"]);
+    if (ok.length) bien.push(`✅ Cumpliste ${ok.length === hs.length ? "todos tus hábitos" : `${ok.length} de ${hs.length} hábitos`}: ${ok.map(x => esc(x.h.t)).join(", ")}.`);
+    hs.filter(x => x.n < x.meta).forEach(x => falta.push(`🔁 ${esc(x.h.t)}: ${x.n} de ${x.meta} días${x.n === 0 ? ", no lo hiciste ninguna vez" : ""}.`));
+  } else act.push("✔ Crea tus hábitos para que pueda medir tu constancia.");
+  // gratitud
+  let g = 0; for (let d = a; d <= finR; d = masDias(d, 1)) if (tieneGratitud(db.diario[d])) g++;
+  if (g) bien.push(`🙏 Escribiste tu agradecimiento ${g} de ${dias} días.`); else falta.push("🙏 No escribiste tu agradecimiento en este periodo.");
+  // prioridades y metas
+  if (tipo === "semana" && off === 0 && db.prioridades.length) { const p = db.prioridades.filter(x => x.hecha).length; (p === db.prioridades.length ? bien : falta).push(`🎯 Prioridades de la semana: ${p} de ${db.prioridades.length} hechas.`); }
+  const hitos = db.metas.flatMap(m => m.hitos.map(h => ({h, m}))), hitosR = hitos.filter(x => enR(x.h.f, a, b));
+  hitosR.filter(x => x.h.hecha).forEach(x => bien.push(`🏁 Lograste el hito «${esc(x.h.t)}» (${esc(x.m.t)}).`));
+  hitosR.filter(x => !x.h.hecha && x.h.f < hoy()).forEach(x => falta.push(`⏰ El hito «${esc(x.h.t)}» de ${esc(x.m.t)} venció el ${fCorta(x.h.f)}.`));
+  const metasQuietas = db.metas.filter(m => progMeta(m) === 0 && (m.acciones.length + m.hitos.length));
+  if (metasQuietas.length && tipo !== "semana") act.push(`🎯 Actualiza el avance de: ${metasQuietas.slice(0, 3).map(m => esc(m.t)).join(", ")}.`);
+  if (db.metas.length) cifras.push([Math.round(db.metas.reduce((s, m) => s + progMeta(m), 0) / db.metas.length) + "%", "avance de tus metas"]);
+  // finanzas
+  const mv = db.movs.filter(x => enR(x.d, a, b)), ing = sumar(mv, "ingreso"), gas = sumar(mv, "gasto");
+  if (mv.length) { cifras.push([dinero(ing - gas), "balance"]); (ing >= gas ? bien : falta).push(`💶 Entraron ${dinero(ing)} y salieron ${dinero(gas)}: ${ing >= gas ? `ahorraste ${dinero(ing - gas)}` : `gastaste ${dinero(gas - ing)} más de lo que entró`}.`);
+    if (tipo === "mes") { const por = {}; mv.filter(x => x.tipo === "gasto").forEach(x => por[x.cat] = (por[x.cat] || 0) + mBase(x)); Object.entries(db.presupuestos).filter(([c, l]) => l > 0 && (por[c] || 0) > l).forEach(([c, l]) => falta.push(`⚠️ Te pasaste del presupuesto de ${esc(c)}: ${dinero(por[c])} de ${dinero(l)}.`)); }
+  } else act.push("💶 Registra tus ingresos y gastos de este periodo en Finanzas.");
+  // redes y marca
+  const pub = col("contenido").filter(c => c.estado === "Publicado" && enR(c.fecha, a, b));
+  if (pub.length) bien.push(`📱 Publicaste ${pub.length} contenido${pub.length > 1 ? "s" : ""}${pub.some(p => p.vistas) ? ` con ${corto(pub.reduce((s, p) => s + (+p.vistas || 0), 0))} visualizaciones` : ""}.`);
+  else falta.push("📱 No publicaste contenido en este periodo.");
+  const progr = col("contenido").filter(c => c.estado !== "Publicado" && c.fecha && c.fecha < hoy() && enR(c.fecha, a, b));
+  if (progr.length) act.push(`📱 Tienes ${progr.length} publicación${progr.length > 1 ? "es" : ""} con fecha pasada sin marcar como «Publicado».`);
+  const ultM = col("metricas").map(m => m.fecha).sort().pop();
+  if (!ultM || difDias(ultM, hoy()) > 7) act.push(`📊 Actualiza tus métricas de redes${ultM ? ` (la última es del ${fCorta(ultM)})` : ""}.`);
+  // colaboraciones
+  const cobr = col("colabs").filter(c => c.pago === "Pagado" && enR(c.fechaPago || c.entrega, a, b));
+  if (cobr.length) bien.push(`🤝 Cobraste ${cobr.length} colaboración${cobr.length > 1 ? "es" : ""} por ${dinero(cobr.reduce((s, c) => s + tBase(c), 0))}.`);
+  const atras = col("colabs").filter(c => c.entrega && c.entrega < hoy() && !["Entregada", "Pagada"].includes(c.estado));
+  atras.forEach(c => falta.push(`📦 La entrega de ${esc(c.marca)} está atrasada (era el ${fCorta(c.entrega)}).`));
+  const sinCobrar = col("colabs").filter(c => c.estado === "Entregada" && c.pago !== "Pagado");
+  if (sinCobrar.length) act.push(`💸 ¿Ya te pagaron? ${sinCobrar.map(c => esc(c.marca)).join(", ")} ${sinCobrar.length > 1 ? "están entregadas" : "está entregada"} y sin marcar como pagada.`);
+  // libro y lecturas
+  const ses = db.libro?.sesiones || {}; let pal = 0; for (const d in ses) if (enR(d, a, b)) pal += ses[d];
+  if (pal) { bien.push(`✍ Escribiste ${num(pal)} palabras de tu libro.`); cifras.push([num(pal), "palabras escritas"]); } else if (col("capitulos").length) falta.push("✍ No avanzaste en tu libro.");
+  const leidos = col("libros").filter(l => l.estado === "Leído" && enR(l.fin, a, b));
+  if (leidos.length) bien.push(`📚 Terminaste ${leidos.map(l => `«${esc(l.titulo)}»`).join(", ")}.`);
+  col("libros").filter(l => l.estado === "Leyendo").slice(0, 2).forEach(l => act.push(`📖 ¿En qué página vas de «${esc(l.titulo)}»?`));
+  // universidad
+  const ev = col("evals"), evR = ev.filter(e => enR(e.fecha, a, b));
+  const ent = evR.filter(hecha); if (ent.length) bien.push(`🎓 Entregaste o presentaste ${ent.length} evaluación${ent.length > 1 ? "es" : ""}.`);
+  evR.filter(e => !hecha(e) && e.fecha < hoy()).forEach(e => falta.push(`🎓 ${esc(e.titulo)} (${esc(e.materia)}) pasó el ${fCorta(e.fecha)} sin marcarse como entregado.`));
+  ev.filter(e => e.fecha < hoy() && e.estado === "Entregado" && (e.nota === "" || e.nota == null)).slice(0, 3).forEach(e => act.push(`🎓 Registra la nota de ${esc(e.titulo)} (${esc(e.materia)}).`));
+  if (tipo === "semana" && off === 0) { const prox = ev.filter(e => !hecha(e) && enR(e.fecha, hoy(), masDias(hoy(), 7))); if (prox.length) act.push(`📅 Esta semana viene: ${prox.map(e => `${esc(e.titulo)} (${fCorta(e.fecha)})`).join(", ")}.`); }
+  // casa / intercambio
+  if (db.casaX?.items?.length) { const its = db.casaX.items, ok = its.filter(listo).length; cifras.push([pct(ok, its.length) + "%", "listo para el intercambio"]); if (ok < its.length && db.casaX.viaje && db.casaX.viaje >= hoy()) act.push(`🧳 Te faltan ${its.length - ok} cosas para el intercambio y viajas en ${difDias(hoy(), db.casaX.viaje)} días.`); }
+  // salud y agenda
+  const citas = col("citas").filter(c => enR(c.fecha, a, b)); if (citas.length) bien.push(`🩺 Fuiste a ${citas.length} cita${citas.length > 1 ? "s" : ""} médica${citas.length > 1 ? "s" : ""}.`);
+  const evs = db.eventos.filter(e => enR(e.d, a, b)).length; if (evs) cifras.push([evs, "eventos en tu agenda"]);
+  const tasa = hs.length ? pct(hs.reduce((s, x) => s + x.n, 0), hs.reduce((s, x) => s + x.meta, 0)) : null;
+  const frase = tasa == null ? "Cada registro te acerca a ver tu progreso con claridad." : tasa >= 85 ? "Vas increíble. Celebra lo que lograste 🎉" : tasa >= 60 ? "Vas por buen camino: un pequeño empujón más y lo logras 💪" : tasa >= 30 ? "No pasa nada: elige 1 o 2 cosas para enfocarte en el próximo periodo 🌱" : "Empieza de nuevo sin culpa: un hábito pequeño cada día basta 💛";
+  const saludo = {semana: off === 0 ? "así va tu semana" : "así fue tu semana", mes: off === 0 ? "así va tu mes" : "así fue tu mes", año: off === 0 ? "así va tu año" : "así fue tu año"}[tipo];
+  return {titulo, saludo: `${yo}, ${saludo}`, bien, falta, act, cifras, frase};
+}
+function revisionHTML(tipo, off) {
+  const r = revision(tipo, off), sec = (t, xs, cls, vacio) => `<div class="rev-bloque ${cls}"><h3>${t}</h3>${xs.length ? `<ul>${xs.map(x => `<li>${x}</li>`).join("")}</ul>` : `<p class="vacio">${vacio}</p>`}</div>`;
+  return `<div class="rev-tabs">${[["semana", "Semana"], ["mes", "Mes"], ["año", "Año"]].map(([k, t]) => `<button class="${k === tipo ? "on" : ""}" data-act="rev" data-id="${k}">${t}</button>`).join("")}</div>
+    <div class="rev-nav"><button class="btn cl mini" data-act="rev-off" data-id="-1" aria-label="Anterior">‹</button><b>${r.titulo}</b>${off < 0 ? `<button class="btn cl mini" data-act="rev-off" data-id="1" aria-label="Siguiente">›</button>` : "<span></span>"}</div>
+    <h1 class="rev-hola">${esc(r.saludo)}</h1>
+    ${r.cifras.length ? `<div class="rev-cifras">${r.cifras.map(([n, t]) => `<div><span class="num">${n}</span><small>${t}</small></div>`).join("")}</div>` : ""}
+    ${sec("Lo que lograste", r.bien, "bien", "Aún no hay logros registrados en este periodo.")}
+    ${sec("Lo que no cumpliste", r.falta, "falta", "¡Nada pendiente! 🎉")}
+    ${sec("Falta actualizar", r.act, "act", "Todo está al día.")}
+    <p class="rev-frase">${r.frase}</p>`;
+}
+const REV_K = "hub:rev-vista";
+function revPendiente() {
+  const h = new Date(), dia = h.getDay(), d = h.getDate(), visto = JSON.parse(localStorage.getItem(REV_K) || "{}");
+  if (h.getMonth() === 0 && d <= 7 && !visto["año" + (h.getFullYear() - 1)]) return ["año", -1, "año" + (h.getFullYear() - 1)];
+  if (d <= 5) { const k = "mes" + iso(new Date(h.getFullYear(), h.getMonth() - 1, 1)).slice(0, 7); if (!visto[k]) return ["mes", -1, k]; }
+  if (dia === 0) { const k = "sem" + lunes(hoy()); if (!visto[k]) return ["semana", 0, k]; }
+  if (dia >= 1 && dia <= 3) { const k = "sem" + masDias(lunes(hoy()), -7); if (!visto[k]) return ["semana", -1, k]; }
+  return null;
+}
+function revInicio() {
+  const r = revision("semana", 0), p = revPendiente();
+  return `<section class="t s12 rev-ini"><h2>📊 ${esc(r.saludo)} <button class="btn ${p ? "am" : "cl"} mini" data-act="rev-abrir" data-id="semana">${p ? "Ver mi revisión" : "Revisión completa"}</button></h2>
+    <ul>${[...r.bien.slice(0, 2), ...r.falta.slice(0, 1), ...r.act.slice(0, 1)].map(x => `<li>${x}</li>`).join("") || `<li>Empieza a registrar tu semana y aquí verás cómo vas.</li>`}</ul></section>`;
+}
+function vRevision() {
+  const s = ui.rev ||= {tipo: "semana", off: 0};
+  return `<section class="t s12 revision">${revisionHTML(s.tipo, s.off)}</section>`;
+}
+Object.assign(ACT, {
+  "mon-base": el => { db.ajustes.moneda = el.dataset.id; aviso("Ahora todo se suma en " + el.dataset.id); },
+  tasas: () => { actualizarTasas(true); return false; },
+  "sin-abrir": () => { const t = ultTexto && document.body.contains(ultTexto) ? ultTexto : document.querySelector("#pantalla .pt-texto, .hoja-escritura"); if (t) ultTexto = t; panelSin(palabraSel(t)); return false; },
+  "sin-cerrar": () => { document.getElementById("sinon").hidden = true; return false; },
+  "sin-usar": el => {
+    const s = el.dataset.id, t = ultTexto;
+    if (t && document.body.contains(t) && t._rango) { const [x, y] = t._rango, orig = t.value.slice(x, y), nuevo = capitaliza(orig, s);
+      t.value = t.value.slice(0, x) + nuevo + t.value.slice(y); t._rango = [x, x + nuevo.length]; t.dispatchEvent(new Event("input", {bubbles: true})); t.focus({preventScroll: true}); t.setSelectionRange(x + nuevo.length, x + nuevo.length); aviso(`Cambiado por «${nuevo}»`); }
+    else { navigator.clipboard?.writeText(s).then(() => aviso(`«${s}» copiado`)).catch(() => aviso(s)); }
+    return false; },
+  rev: el => { (ui.rev ||= {tipo: "semana", off: 0}).tipo = el.dataset.id; ui.rev.off = 0; if (pantalla?.modo === "rev") { pantalla.forzar = true; pintarPantalla(); return false; } },
+  "rev-off": el => { const r = ui.rev ||= {tipo: "semana", off: 0}; r.off = Math.min(0, r.off + +el.dataset.id); if (pantalla?.modo === "rev") { pantalla.forzar = true; pintarPantalla(); return false; } },
+  "rev-abrir": el => { ui.rev = {tipo: el.dataset.id || "semana", off: +(el.dataset.off || 0)}; const p = revPendiente(); if (p) { ui.rev = {tipo: p[0], off: p[1]}; const v = JSON.parse(localStorage.getItem(REV_K) || "{}"); v[p[2]] = 1; localStorage.setItem(REV_K, JSON.stringify(v)); }
+    pantalla = {modo: "rev", forzar: true}; pintarPantalla(); return false; }
+});
+
+Object.assign(VISTAS, {revision: vRevision});
+try { const b0 = db.ajustes.moneda || "COP"; db.movs.forEach(x => { x.mon ||= b0; }); col("colabs").forEach(c => { if (c.tarifa) c.moneda ||= b0; }); col("ventas").forEach(v => { v.moneda ||= b0; }); } catch {}
+setTimeout(() => actualizarTasas(), 2500);
+setTimeout(() => { try { if (!window.__sinRevision && revPendiente() && !pantalla && $modal.hidden) ACT["rev-abrir"]({dataset: {}}); } catch (err) { console.warn(err); } }, 1200);
 
 { const h = decodeURIComponent(location.hash.slice(1)), g = localStorage.getItem("hub:vista"); actual = h in VISTAS ? h : g in VISTAS ? g : "inicio"; }
 pintar();

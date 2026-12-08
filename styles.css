@@ -638,3 +638,50 @@ body.en-pantalla{overflow:hidden}
 .ci-add input{min-height:38px}
 .pt-barra select{background:#fff;color:var(--ma)}
 .pt-lectura p:first-child{display:flow-root}
+
+/* ---------- v7: monedas ---------- */
+.monedas h2{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:baseline}
+.mon-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.mon{border:2px solid var(--ma);border-radius:16px;padding:12px 14px;background:#fff;display:flex;flex-direction:column;gap:2px;position:relative}
+.mon.base{background:var(--am);box-shadow:3px 3px 0 var(--ma)}
+.mon .band{position:absolute;right:12px;top:10px;font-size:1.3rem}
+.mon .num{font-family:Fredoka,system-ui;font-size:1.25rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mon .tasa{opacity:.75}
+.mon .btn{margin-top:6px;align-self:flex-start}
+.conv{display:block;font-size:.75rem;opacity:.65;font-weight:700}
+.enlace{background:none;border:0;padding:0;color:var(--vi);font-weight:800;text-decoration:underline;cursor:pointer;font-size:inherit}
+@media (max-width:860px){.mon-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* ---------- sinónimos ---------- */
+#sinon{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:95;width:min(360px,calc(100vw - 32px));max-height:60vh;overflow:auto;background:var(--cr);border:2px solid var(--ma);border-radius:20px;box-shadow:5px 5px 0 var(--ma);padding:14px;color:var(--ma)}
+#sinon[hidden]{display:none}
+.sin-cab{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+#sin-q{width:100%;margin-bottom:10px}
+#sin-res .chips{margin:6px 0}
+#sin-res .chip{cursor:pointer;font-size:.9rem;padding:4px 12px;background:#fff}
+#sin-res .chip:hover{background:var(--ro)}
+#sin-res .enlace{display:inline-block;margin-top:10px;font-size:.85rem}
+@media (max-width:860px){#sinon{bottom:calc(84px + env(safe-area-inset-bottom))}.en-pantalla #sinon{bottom:calc(16px + env(safe-area-inset-bottom))}}
+
+/* ---------- revisión ---------- */
+.rev-ini{background:linear-gradient(135deg,var(--am2),var(--ro2))}
+.rev-ini h2{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.rev-ini ul,.rev-bloque ul{margin:6px 0 0;padding-left:4px;list-style:none;display:flex;flex-direction:column;gap:6px}
+.revision{max-width:880px;margin:auto;width:100%}
+.pt-revision{max-width:880px;margin:20px auto 80px;padding:0 20px}
+.rev-tabs{display:inline-flex;border:2px solid var(--ma);border-radius:14px;overflow:hidden;margin-bottom:12px}
+.rev-tabs button{border:0;background:#fff;color:var(--ma);padding:8px 18px;font-weight:800}
+.rev-tabs button.on{background:var(--ma);color:var(--cr)}
+.rev-nav{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.rev-nav b{text-transform:capitalize}
+.rev-hola{font-family:Fredoka,system-ui;font-size:clamp(1.8rem,4.5vw,2.8rem);margin:10px 0 16px;color:inherit}
+.rev-cifras{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px}
+.rev-cifras div{background:var(--ma);color:var(--cr);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column}
+.rev-cifras div:nth-child(2){background:var(--vi)}.rev-cifras div:nth-child(3){background:var(--ro);color:var(--ma)}.rev-cifras div:nth-child(4){background:var(--am);color:var(--ma)}
+.rev-cifras .num{font-family:Fredoka,system-ui;font-size:1.6rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rev-bloque{border:2px solid var(--ma);border-radius:18px;padding:14px 16px;margin-bottom:12px;background:#fff;color:var(--ma)}
+.rev-bloque h3{margin:0 0 4px}
+.rev-bloque.bien{background:#F1FAEF}.rev-bloque.falta{background:var(--ro2)}.rev-bloque.act{background:var(--am2)}
+.rev-frase{font-family:Georgia,serif;font-size:1.25rem;font-style:italic;text-align:center;margin:20px 0}
+.rev-nav b{text-transform:none;display:inline-block}
+.rev-nav b::first-letter{text-transform:uppercase}
