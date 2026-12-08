@@ -4013,6 +4013,165 @@ document.addEventListener("change", e => { const t = e.target; if (t.dataset?.ph
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && pasarPendientes() && ["agenda", "inicio"].includes(actual)) pintar(); });
 pasarPendientes();
 
+/* =========================================================
+   v17: GRAMOS, MACROS, RECETARIO Y REGISTRO DE COMIDAS
+   ========================================================= */
+// Valores aproximados por 100 g: [kcal, proteína, carbohidratos, grasa] (referencia general tipo USDA, alimentos cocidos cuando aplica)
+const NUT = {"huevos": [143, 12.6, .7, 9.5], "arepas": [220, 4.5, 40, 4.5], "arepa": [220, 4.5, 40, 4.5], "tomate": [18, .9, 3.9, .2], "tomate cherry": [18, .9, 3.9, .2], "cebolla": [40, 1.1, 9.3, .1], "cebolla larga": [32, 1.8, 7.3, .2], "cebolla morada": [40, 1.1, 9.3, .1],
+  "queso": [290, 19, 3, 22], "queso fresco": [290, 19, 3, 22], "queso oaxaca": [300, 22, 3, 22], "queso mozzarella": [280, 28, 3, 17], "queso parmesano": [431, 38, 4, 29], "arroz": [130, 2.7, 28, .3], "fríjoles": [127, 8.7, 22.8, .5], "fríjoles negros": [132, 8.9, 23.7, .5], "fríjoles refritos": [120, 6, 17, 3],
+  "avena": [389, 16.9, 66, 6.9], "avena en hojuelas": [389, 16.9, 66, 6.9], "leche": [61, 3.2, 4.8, 3.3], "leche o yogur": [61, 3.5, 4.7, 3.3], "leche de coco o leche": [80, 1, 3, 7], "chía": [486, 16.5, 42, 30.7], "banano": [89, 1.1, 22.8, .3], "canela": [247, 4, 81, 1.2],
+  "pan integral": [247, 13, 41, 3.4], "pan": [265, 9, 49, 3.2], "bolillo o pan": [270, 9, 52, 3], "pan de hamburguesa": [280, 9, 50, 4.5], "aguacate": [160, 2, 8.5, 14.7], "limón": [29, 1.1, 9.3, .3], "sal y pimienta": [0, 0, 0, 0],
+  "totopos o tortillas": [350, 6.5, 55, 12], "tortillas": [218, 5.7, 44.6, 2.9], "tortillas de maíz": [218, 5.7, 44.6, 2.9], "tortillas de harina": [310, 8, 52, 8], "tostadas": [450, 7, 63, 19], "salsa verde": [30, 1, 6, .5], "salsa roja": [30, 1.2, 6, .5], "salsa de tomate": [30, 1.3, 7, .2],
+  "crema": [200, 2.5, 4, 20], "pico de gallo": [20, .8, 4.5, .1], "yogur griego": [97, 9, 4, 5], "granola": [471, 10, 64, 20], "fresas": [32, .7, 7.7, .3], "miel": [304, .3, 82, 0], "mantequilla de maní": [588, 25, 20, 50], "proteína en polvo (opcional)": [400, 80, 8, 6],
+  "espinaca": [23, 2.9, 3.6, .4], "cilantro": [23, 2.1, 3.7, .5], "epazote o cilantro": [23, 2.1, 3.7, .5], "chocolate de mesa": [450, 5, 65, 20], "chocolate": [450, 5, 65, 20], "tamal": [180, 7, 18, 9], "pavo": [104, 17, 4, 2], "lechuga": [15, 1.4, 2.9, .2],
+  "mango": [60, .8, 15, .4], "vainilla": [0, 0, 0, 0], "carne molida": [250, 26, 0, 15], "plátano maduro": [122, 1.3, 32, .4], "plátano verde": [122, 1.3, 32, .4], "pechuga de pollo": [165, 31, 0, 3.6], "pollo": [190, 27, 0, 8.5], "pollo o carne": [200, 28, 0, 9],
+  "papa": [87, 1.9, 20, .1], "papas": [87, 1.9, 20, .1], "papa criolla": [87, 1.9, 20, .1], "papa pastusa": [87, 1.9, 20, .1], "mazorca": [96, 3.4, 21, 1.5], "maíz": [96, 3.4, 21, 1.5], "guascas": [40, 3, 7, .5], "alcaparras": [23, 2.4, 4.9, .9], "yuca": [160, 1.4, 38, .3],
+  "lentejas": [116, 9, 20, .4], "lentejas rojas": [116, 9, 20, .4], "zanahoria": [41, .9, 9.6, .2], "pasta": [158, 5.8, 31, .9], "láminas de lasaña": [158, 5.8, 31, .9], "atún en lata": [116, 26, 0, 1], "atún": [116, 26, 0, 1], "atún o salmón": [160, 24, 0, 6], "ajo": [149, 6.4, 33, .5],
+  "pesto": [450, 5, 6, 45], "piña": [50, .5, 13, .1], "achiote o adobo": [100, 2, 15, 4], "pasta de mole": [470, 8, 45, 30], "caldo": [5, .5, .5, .2], "ajonjolí": [573, 17.7, 23, 49.7], "chiles poblanos": [20, .9, 4.6, .2], "maíz pozolero": [72, 1.5, 14, .9],
+  "cerdo o pollo": [210, 27, 0, 11], "chile guajillo": [280, 11, 50, 6], "chile pasilla": [300, 12, 50, 8], "rábano": [16, .7, 3.4, .1], "orégano": [265, 9, 69, 4], "arveja": [81, 5.4, 14.5, .4], "pimentón": [26, 1, 6, .3], "salmón": [208, 20, 0, 13], "brócoli": [34, 2.8, 7, .4],
+  "aceite de oliva": [884, 0, 0, 100], "carne de res": [217, 26, 0, 12], "comino": [375, 18, 44, 22], "garbanzos": [164, 8.9, 27, 2.6], "quinoa": [120, 4.4, 21.3, 1.9], "pepino": [15, .7, 3.6, .1], "yogur o salsa": [80, 4, 6, 4], "salsa de yogur": [70, 4, 5, 4],
+  "carne desmechada": [220, 30, 0, 11], "ahuyama": [26, 1, 6.5, .1], "salsa soya": [53, 8, 4.9, .6], "chipotle": [70, 2, 10, 3], "champiñones": [22, 3.1, 3.3, .3], "crutones": [410, 12, 74, 8], "aderezo césar": [480, 2, 4, 50], "calabacín": [17, 1.2, 3.1, .3],
+  "filete de pescado blanco": [128, 26, 0, 2.7], "repollo": [25, 1.3, 5.8, .1], "costilla de res": [290, 25, 0, 21], "harina": [364, 10, 76, 1], "tofu": [144, 15.8, 3, 8.7], "jengibre": [80, 1.8, 18, .8], "carne molida o lentejas": [180, 17, 10, 8]};
+// gramos por porción, en el mismo orden que los ingredientes de cada plato
+const GRAMOS = {"d-arepa-huevo": [80, 100, 40, 15, 30], "d-calentado": [120, 100, 50, 20, 60], "d-avena-noche": [50, 200, 12, 100, 1], "d-tostada-aguacate": [60, 70, 100, 5, 0], "d-chilaquiles": [70, 120, 20, 30, 15],
+  "d-molletes": [80, 80, 40, 50], "d-huevos-ranch": [60, 100, 80, 80], "d-yogur-bowl": [200, 40, 80, 10], "d-smoothie": [100, 30, 250, 16, 30], "d-pancakes": [100, 100, 40], "d-omelette": [150, 40, 30, 40], "d-changua": [250, 100, 15, 5, 50],
+  "d-arepa-queso": [80, 40, 20, 200], "d-tamal": [250, 20, 40], "d-sandwich-pavo": [60, 50, 30, 30, 15], "d-tostada-mantequilla": [60, 32, 100, 1], "d-burrito-desayuno": [60, 100, 60, 30, 40], "d-chia": [30, 200, 100, 2],
+  "a-bandeja-light": [150, 150, 120, 60, 80], "a-pollo-plancha": [150, 200, 50, 60, 5], "a-ajiaco": [120, 120, 120, 80, 2, 30, 10], "a-sancocho": [150, 120, 100, 80, 80, 5], "a-lentejas": [200, 120, 40, 20, 40, 80], "a-pasta-atun": [200, 100, 100, 5, 30],
+  "a-pasta-pesto": [200, 30, 120, 15], "a-bowl-burrito": [150, 120, 120, 50, 60, 50], "a-tacos-pollo": [90, 130, 40, 10, 20, 5], "a-mole": [150, 40, 150, 150, 5], "a-chiles-rellenos": [150, 80, 50, 120], "a-pozole": [200, 130, 10, 30, 20, 1],
+  "a-arroz-pollo": [200, 120, 40, 40, 30, 100], "a-salmon": [150, 120, 80, 5, 10], "a-carne-asada": [150, 80, 60, 30, 60], "a-garbanzos": [200, 60, 80, 30, 1, 30], "a-quinoa-bowl": [150, 120, 60, 60, 50, 5], "a-wrap": [70, 120, 30, 40, 30],
+  "a-patacon": [150, 100, 50, 20, 30], "a-crema-ahuyama": [300, 40, 5, 200, 30], "a-enfrijoladas": [90, 150, 40, 20, 20], "a-stir-fry": [150, 60, 80, 50, 15, 150], "a-hamburguesa": [130, 70, 20, 30, 25], "a-tinga": [120, 100, 40, 15, 40, 20, 30],
+  "a-lasagna": [120, 60, 60, 120, 60], "c-tortilla-esp": [150, 100, 40], "c-ensalada-cesar": [100, 120, 20, 15, 20], "c-quesadillas": [90, 60, 60, 3], "c-sopa-tortilla": [40, 150, 250, 40, 30, 5], "c-huevos-verduras": [150, 80, 40, 30, 40],
+  "c-atun-aguacate": [100, 100, 40, 15, 5], "c-pizza-arepa": [100, 30, 50, 1, 30], "c-crema-tomate": [250, 40, 5, 60, 40], "c-calabacin": [250, 120, 60, 30], "c-tacos-pescado": [150, 90, 50, 5, 30], "c-caldo-costilla": [150, 150, 20, 5],
+  "c-crepes": [40, 50, 100, 100, 50, 30], "c-bowl-atun": [150, 120, 50, 50, 60, 10, 5], "c-tofu": [150, 80, 50, 15, 3, 150], "c-sopa-lentejas": [200, 60, 40, 1, 5]};
+const ACEITE = {"d-calentado": 5, "a-patacon": 10, "c-tortilla-esp": 10, "c-quesadillas": 5, "d-huevos-ranch": 5, "a-chiles-rellenos": 10, "a-carne-asada": 5, "a-stir-fry": 5, "c-huevos-verduras": 5, "d-arepa-huevo": 5, "d-omelette": 5, "a-pollo-plancha": 5};
+const FUERA = [["🍔", "Hamburguesa con papas", 1000, 40, 90, 50], ["🍕", "Pizza (2 porciones)", 570, 24, 70, 21], ["🌮", "Tacos (3)", 450, 25, 40, 20], ["🍣", "Sushi (8 piezas)", 350, 14, 60, 6],
+  ["🥗", "Ensalada con pollo", 400, 30, 20, 22], ["🍛", "Corrientazo o menú del día", 900, 40, 120, 25], ["🍗", "Pollo frito (2 presas y papas)", 850, 40, 60, 48], ["🌯", "Burrito grande", 900, 40, 100, 35],
+  ["🥟", "Empanadas (2)", 500, 12, 50, 28], ["🫓", "Arepa rellena", 550, 22, 55, 26], ["🍝", "Pasta de restaurante", 750, 25, 95, 28], ["🥩", "Carne asada con acompañantes", 800, 50, 60, 38],
+  ["🍰", "Postre o pastel (porción)", 400, 5, 55, 18], ["☕", "Café con leche y pan", 300, 9, 45, 9], ["🥤", "Jugo o bebida azucarada", 200, 0, 50, 0], ["🍟", "Snack o paquete", 250, 3, 30, 13]];
+const UNID = {"huevos": [50, "huevo", "huevos"], "arepas": [80, "arepa", "arepas"], "arepa": [80, "arepa", "arepas"], "tortillas": [30, "tortilla", "tortillas"], "tortillas de maíz": [30, "tortilla", "tortillas"], "tortillas de harina": [45, "tortilla", "tortillas"], "pan integral": [30, "tajada", "tajadas"], "banano": [120, "banano", "bananos"], "tamal": [250, "tamal", "tamales"], "bolillo o pan": [80, "pan", "panes"], "pan de hamburguesa": [70, "pan", "panes"], "chiles poblanos": [120, "chile", "chiles"]};
+const cant = (ing, g) => { if (!g) return "al gusto"; const ml = /leche|caldo|salsa|aceite|crema/.test(ing), u = UNID[ing], txt = Math.round(g) + (ml ? " ml" : " g"); if (!u) return txt; const n = Math.round(g / u[0] * 2) / 2; return n >= .5 ? `${txt} <small>(${String(n).replace(".", ",")} ${n > 1 ? u[2] : u[1]})</small>` : txt; };
+const TAM = {"Pequeña": .7, "Normal": 1, "Grande": 1.4};
+const MOMENTOS = [["d", "Desayuno", "🌅"], ["a", "Almuerzo", "☀️"], ["c", "Cena", "🌙"], ["s", "Snack", "🍎"]];
+{ const R = DEF.recetas; if (!R.campos.some(k => k.n === "video")) R.campos.push(F("porciones", "Porciones que rinde", "num"), F("kcal", "Calorías por porción (opcional)", "num"), F("p", "Proteína g por porción", "num"), F("cg", "Carbohidratos g por porción", "num"), F("g", "Grasa g por porción", "num"), F("video", "Link del video (YouTube, TikTok…)", "url", {full: 1}));
+  const i = R.campos.find(k => k.n === "ing"); if (i) i.l = "Ingredientes (uno por línea; si pones los gramos al inicio, ej. «120 g pollo», calculo los macros)"; }
+const r1m = n => Math.round(n * 10) / 10;
+function macros(p, por = 1) {
+  if (!p) return null;
+  if (p.uid) { const r = porId(col("recetas"), p.uid); if (r && (+r.kcal || +r.p)) return {kcal: (+r.kcal || 0) * por, p: (+r.p || 0) * por, c: (+r.cg || 0) * por, g: (+r.g || 0) * por, est: false};
+    let t = [0, 0, 0, 0], hay = false; p.ing.forEach(l => { const m = l.match(/^(\d+(?:[.,]\d+)?)\s*(g|gr|gramos|ml)\s+(?:de\s+)?(.+)$/i); if (!m) return; const n = NUT[m[3].trim().toLowerCase()] || Object.entries(NUT).find(([k]) => m[3].toLowerCase().includes(k))?.[1]; if (!n) return; hay = true; const g = parseFloat(m[1].replace(",", ".")); t = t.map((v, i) => v + n[i] * g / 100); });
+    const div = +r?.porciones || 1; return hay ? {kcal: t[0] / div * por, p: t[1] / div * por, c: t[2] / div * por, g: t[3] / div * por, est: true} : null; }
+  const gs = GRAMOS[p.id]; if (!gs) return null; let t = [0, 0, 0, 0];
+  p.ing.forEach((ing, i) => { const n = NUT[ing], g = gs[i] || 0; if (n) t = t.map((v, j) => v + n[j] * g / 100); });
+  if (ACEITE[p.id]) t = t.map((v, j) => v + NUT["aceite de oliva"][j] * ACEITE[p.id] / 100);
+  return {kcal: t[0] * por, p: t[1] * por, c: t[2] * por, g: t[3] * por, est: true};
+}
+const macroChips = m => m ? `<span class="macros"><b>${Math.round(m.kcal)} kcal</b><span class="mp">P ${Math.round(m.p)} g</span><span class="mc">C ${Math.round(m.c)} g</span><span class="mg">G ${Math.round(m.g)} g</span></span>` : `<span class="sub">Sin macros</span>`;
+const regC = () => comC().reg ||= [];
+const metasM = () => comC().metas ||= null;
+function totalesDia(d) { return regC().filter(x => x.d === d).reduce((t, x) => ({kcal: t.kcal + (+x.kcal || 0), p: t.p + (+x.p || 0), c: t.c + (+x.c || 0), g: t.g + (+x.g || 0)}), {kcal: 0, p: 0, c: 0, g: 0}); }
+function anillo(v, meta, txt, color) { const k = meta ? Math.min(1, v / meta) : 0, R = 34, L = 2 * Math.PI * R;
+  return `<div class="anillo"><svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="${R}" fill="none" stroke="var(--ma2)" stroke-width="9"/><circle cx="42" cy="42" r="${R}" fill="none" stroke="${color}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(L * k).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 42 42)"/></svg><div><b>${Math.round(v)}</b><small>${meta ? "/ " + Math.round(meta) : ""} ${txt}</small></div></div>`; }
+function panelMacros(d = hoy()) {
+  const t = totalesDia(d), M = metasM();
+  return `<div class="panel-macros"><div class="anillos">${anillo(t.kcal, M?.kcal, "kcal", PAL.vi)}${anillo(t.p, M?.p, "g prot.", "#3B82C4")}${anillo(t.c, M?.c, "g carbs", "#E0B800")}${anillo(t.g, M?.g, "g grasa", PAL.ro)}</div>
+    ${M ? `<p class="sub">${t.kcal > M.kcal * 1.05 ? `Te pasaste ${Math.round(t.kcal - M.kcal)} kcal de tu meta.` : `Te quedan ${Math.max(0, Math.round(M.kcal - t.kcal))} kcal y ${Math.max(0, Math.round(M.p - t.p))} g de proteína.`}</p>` : `<p class="sub">Define tus metas de macros en «Mis metas» para ver cuánto te falta.</p>`}</div>`;
+}
+function listaReg(d, editable = true) { const l = regC().filter(x => x.d === d);
+  return `<ul class="lista reg-l">${MOMENTOS.map(([k, t, ic]) => l.filter(x => x.m === k).map(x => `<li><span class="chip">${ic} ${t}</span><span class="txt"><b>${esc(x.n)}</b>${x.por && x.por !== 1 ? ` × ${x.por}` : ""}${x.tipo === "fuera" ? ` <span class="chip mini-c">comí fuera</span>` : ""}<br>${macroChips(x)}</span>${editable ? `<button class="x" data-act="reg-x" data-id="${x.id}">✕</button>` : ""}</li>`).join("")).join("") || `<li class="vacio">Aún no registras comidas este día</li>`}</ul>`; }
+function agregarReg(o) { if (o.id && regC().some(x => x.id === o.id)) return; regC().push({id: uid(), d: hoy(), m: "a", por: 1, ...o, kcal: r1m(o.kcal || 0), p: r1m(o.p || 0), c: r1m(o.c || 0), g: r1m(o.g || 0)}); }
+function fichaPlato(p) {
+  const C = comC(), por = ui.recPor || 1, gs = GRAMOS[p.id], m = macros(p, por), r = p.uid ? porId(col("recetas"), p.uid) : null, vid = r?.video;
+  return `<div class="pantalla tema-papel pt-receta"><div class="pt-barra"><button class="btn cl mini" data-act="pantalla-cerrar">✕ Cerrar</button><span class="sp"></span><button class="btn cl mini" data-act="com-fav" data-id="${p.id}">${C.fav.includes(p.id) ? "❤️" : "🤍"}</button>${p.uid ? `<button class="btn am mini" data-act="rec-editar" data-id="${p.uid}">✎ Editar</button>` : ""}</div>
+    <article class="receta">${p.foto ? `<img class="rec-foto" src="${p.foto}" alt="">` : ""}<small>${p.cuando.map(k => MOMENTOS.find(x => x[0] === k)?.[1]).join(" · ")} · ⏱ ${p.min} min</small><h1>${esc(p.n)}</h1>
+      <div class="chips">${p.tags.filter(t => ETIQ[t]).map(t => `<span class="chip">${ETIQ[t]}</span>`).join("")}</div>
+      <div class="rec-macros"><div class="porc">Porciones <button class="btn cl mini" data-act="rec-por" data-id="-0.5">−</button><b>${por}</b><button class="btn cl mini" data-act="rec-por" data-id="0.5">+</button></div>${macroChips(m)}</div>
+      <h2>Ingredientes</h2><ul class="ing-g">${p.ing.map((i, k) => `<li><span>${esc(i)}</span>${gs ? `<b>${cant(i, gs[k] * por)}</b>` : ""}</li>`).join("")}${ACEITE[p.id] ? `<li><span>aceite</span><b>${Math.round(ACEITE[p.id] * por)} ml</b></li>` : ""}</ul>
+      <h2>Preparación</h2><p class="rec-como">${esc(p.como)}</p>
+      <div class="fila-btn">${vid ? `<a class="btn ro" href="${esc(vid)}" target="_blank" rel="noopener">▶ Ver mi video</a>` : ""}<a class="btn ${vid ? "cl" : "ro"}" href="https://www.youtube.com/results?search_query=${encodeURIComponent("receta " + p.n)}" target="_blank" rel="noopener">▶ Ver cómo se hace en YouTube</a></div>
+      <h2>¿La hiciste? Regístrala en…</h2><div class="fila-btn">${MOMENTOS.map(([k, t, ic]) => `<button class="btn cl mini" data-act="rec-comi" data-id="${p.id}" data-k="${k}">${ic} ${t}</button>`).join("")}</div>
+      <p class="sub" style="margin-top:12px">Gramos y macros aproximados por porción, calculados con tablas nutricionales generales. Pueden variar según marcas y cantidades reales.</p></article></div>`;
+}
+{ const ph = pantallaHTML; pantallaHTML = () => { const p = pantalla; if (p?.modo !== "receta") return ph(); const pl = platoId(p.id); return pl ? fichaPlato(pl) : ""; }; }
+function vRecetario() {
+  const C = comC(), f = ui.recF || "Todos", q = (ui.recQ || "").toLowerCase();
+  const filtros = ["Todos", "Desayuno", "Almuerzo", "Cena", "❤️ Favoritos", "📖 Mis recetas", ...Object.values(ETIQ)];
+  const l = todosPlatos().filter(p => (f === "Todos" || (f === "Desayuno" && p.cuando.includes("d")) || (f === "Almuerzo" && p.cuando.includes("a")) || (f === "Cena" && p.cuando.includes("c")) || (f === "❤️ Favoritos" && C.fav.includes(p.id)) || (f === "📖 Mis recetas" && p.uid) || Object.entries(ETIQ).some(([k, v]) => v === f && p.tags.includes(k))) && (!q || (p.n + " " + p.ing.join(" ")).toLowerCase().includes(q)));
+  const veces = id => regC().filter(x => x.ref === id).length;
+  return `<section class="t s12"><h2>Recetario <span class="sub">(${l.length})</span> ${btnNuevo("recetas", "+ Mi receta", "mini")}</h2><input class="buscar" data-rec-q placeholder="Buscar plato o ingrediente…" value="${esc(ui.recQ || "")}">
+    <div class="chips" style="margin:10px 0">${filtros.map(x => `<button class="chip ${x === f ? "vi" : ""}" data-act="rec-f" data-id="${esc(x)}">${x}</button>`).join("")}</div>
+    <div class="rec-grid">${l.map(p => { const m = macros(p); return `<button class="rec-card" data-act="rec-abrir" data-id="${p.id}">${p.foto ? `<img src="${p.foto}" alt="">` : `<span class="rec-ic">${p.cuando.includes("d") ? "🌅" : p.cuando.includes("a") ? "☀️" : "🌙"}</span>`}<b>${esc(p.n)}</b><small>⏱ ${p.min} min${C.fav.includes(p.id) ? " · ❤️" : ""}${veces(p.id) ? ` · la hiciste ${veces(p.id)} ${veces(p.id) === 1 ? "vez" : "veces"}` : ""}</small>${macroChips(m)}</button>`; }).join("") || `<p class="vacio">Nada coincide con tu búsqueda</p>`}</div></section>`;
+}
+function vRegistro() {
+  const d = ui.regDia || hoy(), dias = Array.from({length: 14}, (_, i) => masDias(hoy(), i - 13));
+  return `<section class="t s6"><h2>Mi día de comidas</h2><div class="fila-btn" style="margin-bottom:8px"><button class="btn cl mini" data-act="reg-dia" data-id="-1">‹</button><b class="cap">${fLarga(d)}</b><button class="btn cl mini" data-act="reg-dia" data-id="1" ${d >= hoy() ? "disabled" : ""}>›</button></div>${panelMacros(d)}${listaReg(d)}</section>
+    <section class="t s6"><h2>Últimos 14 días</h2><div class="fig" style="min-height:240px"><canvas id="ch-macros"></canvas></div>
+      <p class="sub">Promedio: ${Math.round(dias.reduce((s, x) => s + totalesDia(x).kcal, 0) / Math.max(1, dias.filter(x => totalesDia(x).kcal).length))} kcal y ${Math.round(dias.reduce((s, x) => s + totalesDia(x).p, 0) / Math.max(1, dias.filter(x => totalesDia(x).kcal).length))} g de proteína en los días que registraste. ${(n => n ? `Comiste fuera ${n} ${n === 1 ? "vez" : "veces"}.` : "No comiste fuera en estos días.")(regC().filter(x => x.tipo === "fuera" && x.d >= dias[0]).length)}</p></section>`;
+}
+function formAgregar() {
+  const t = ui.addTipo || "fuera", hr = new Date().getHours(), mAhora = hr < 11 ? "d" : hr < 16 ? "a" : hr < 19 ? "s" : "c", optM = MOMENTOS.map(([k, x, ic]) => `<option value="${k}" ${k === mAhora ? "selected" : ""}>${ic} ${x}</option>`).join("");
+  return `<section class="t s12 agregar-c"><h2>➕ Registrar una comida</h2><div class="chips" style="margin-bottom:10px">${[["fuera", "🍽 Comí fuera"], ["receta", "📖 Del recetario"], ["manual", "✍️ Otra cosa"]].map(([k, x]) => `<button class="chip ${k === t ? "vi" : ""}" data-act="add-tipo" data-id="${k}">${x}</button>`).join("")}</div>
+    ${t === "fuera" ? `<form class="f fg" data-form="reg-fuera"><label class="campo">¿Qué comiste?<select name="i">${FUERA.map((x, i) => `<option value="${i}">${x[0]} ${x[1]} (~${x[2]} kcal)</option>`).join("")}</select></label><label class="campo">Tamaño<select name="tam">${Object.keys(TAM).map(k => `<option ${k === "Normal" ? "selected" : ""}>${k}</option>`).join("")}</select></label><label class="campo">Momento<select name="m">${optM}</select></label><label class="campo">Dónde o nota<input name="nota" placeholder="Restaurante, con quién…"></label><div class="fila-btn full"><button class="btn">Registrar</button></div></form>`
+    : t === "receta" ? `<form class="f fg" data-form="reg-receta"><label class="campo">Plato<select name="id">${todosPlatos().map(p => `<option value="${p.id}">${esc(p.n)}</option>`).join("")}</select></label><label class="campo">Porciones<input type="number" name="por" value="1" step="0.5" min="0.5"></label><label class="campo">Momento<select name="m">${optM}</select></label><div class="fila-btn full"><button class="btn">Registrar</button></div></form>`
+    : `<form class="f fg" data-form="reg-manual"><label class="campo full">¿Qué comiste?<input name="n" required placeholder="Ej: manzana y yogur"></label><label class="campo">Calorías<input type="number" name="kcal" placeholder="si las sabes"></label><label class="campo">Proteína g<input type="number" name="p"></label><label class="campo">Carbohidratos g<input type="number" name="c"></label><label class="campo">Grasa g<input type="number" name="g"></label><label class="campo">Momento<select name="m">${optM}</select></label><div class="fila-btn full"><button class="btn">Registrar</button></div></form>`}
+    <p class="sub">Los valores de comida de fuera son estimaciones promedio.</p></section>`;
+}
+function vMetasMacros() { const M = metasM() || {}, P = comC().perfil || {};
+  return `<section class="t s6"><h2>Calculadora rápida</h2><form class="f fg" data-form="macro-calc"><label class="campo">Peso (kg)<input type="number" name="peso" value="${P.peso || ""}" step="0.1" required></label><label class="campo">Objetivo<select name="obj">${["Mantener", "Bajar grasa", "Ganar músculo"].map(o => `<option ${o === P.obj ? "selected" : ""}>${o}</option>`).join("")}</select></label>
+      <label class="campo">Actividad<select name="act">${[["1.3", "Poco movimiento"], ["1.5", "Entreno 2 a 3 veces por semana"], ["1.7", "Entreno 4 o más veces por semana"]].map(([v, t]) => `<option value="${v}" ${v === P.act ? "selected" : ""}>${t}</option>`).join("")}</select></label><div class="fila-btn full"><button class="btn am">Calcular mis metas</button></div></form>
+      <p class="sub">Es una estimación general (proteína de 1,6 a 2 g por kg, grasa alrededor del 25 % de las calorías). Para un plan a tu medida consulta a un nutricionista.</p></section>
+    <section class="t s6 am"><h2>Mis metas diarias</h2><form class="f fg" data-form="macro-metas"><label class="campo">Calorías<input type="number" name="kcal" value="${M.kcal || ""}"></label><label class="campo">Proteína g<input type="number" name="p" value="${M.p || ""}"></label><label class="campo">Carbohidratos g<input type="number" name="c" value="${M.c || ""}"></label><label class="campo">Grasa g<input type="number" name="g" value="${M.g || ""}"></label><div class="fila-btn full"><button class="btn">Guardar metas</button></div></form></section>`; }
+function tarjetaPlato2(p, k, d = hoy()) {
+  const C = comC(); if (!p) return `<div class="plato vacio">No encontré platos con tus filtros.</div>`; const comido = regC().some(x => x.d === d && x.m === k && x.ref === p.id);
+  return `<div class="plato ${comido ? "comido" : ""}">${p.foto ? `<img src="${p.foto}" alt="">` : ""}<div class="plato-t"><b>${esc(p.n)}</b><span class="chips">${chip(`⏱ ${p.min} min`, "am")}${p.tags.filter(t => ETIQ[t]).slice(0, 2).map(t => `<span class="chip mini-c">${ETIQ[t]}</span>`).join("")}</span>${macroChips(macros(p))}</div>
+    <div class="fila-btn"><button class="btn cl mini" data-act="rec-abrir" data-id="${p.id}">📖 Receta y gramos</button><button class="btn cl mini" data-act="com-otra" data-k="${k}" data-d="${d}">🔀 Otra</button><button class="btn ${comido ? "am" : "ro"} mini" data-act="rec-comi" data-id="${p.id}" data-k="${k}" data-d="${d}">${comido ? "✓ Comido" : "Lo comí"}</button><button class="btn cl mini" data-act="com-fav" data-id="${p.id}">${C.fav.includes(p.id) ? "❤️" : "🤍"}</button><button class="btn cl mini" data-act="com-no" data-id="${p.id}" title="No me lo recomiendes">🚫</button></div></div>`;
+}
+function vComidasN() {
+  const C = comC(), S = ["Hoy", "Recetario", "Mi registro", "Plan de la semana", "Con lo que tengo", "Mis metas", "Preferencias"], s = S.includes(ui.comSub) ? ui.comSub : S[0];
+  let c;
+  if (s === "Hoy") { const fz = typeof faseGym === "function" ? faseGym() : null;
+    c = `<section class="t s12 hoy-macros"><h2>Mis macros de hoy</h2>${panelMacros()}</section>${fz && fz[2] < 0 ? `<section class="t s12"><p class="aviso-ciclo">🌸 Estás en tu periodo: te sugiero platos con hierro (lentejas, espinaca, carne, garbanzos) y algo calentito.</p></section>` : ""}
+      ${COMIDAS3.map(([k, t, ic]) => `<section class="t s4 ${k === "d" ? "am" : k === "a" ? "ro" : ""}"><h2>${ic} ${t}</h2>${tarjetaPlato2(hoyPlato(k), k)}</section>`).join("")}${formAgregar()}<section class="t s12"><h2>Lo que comí hoy</h2>${listaReg(hoy())}</section>`; }
+  else if (s === "Recetario") c = vRecetario();
+  else if (s === "Mi registro") c = formAgregar() + vRegistro();
+  else if (s === "Mis metas") c = vMetasMacros();
+  else { const viejo = ui.comSub; ui.comSub = s === "Preferencias" ? "Preferencias" : s; const h = vComidasV(); ui.comSub = viejo; c = h.replace(/^<nav class="subtabs sub2">[\s\S]*?<\/nav>/, "");
+    if (s === "Preferencias" && C.no.length) c += `<section class="t s12"><h2>Platos que no quieres ver</h2><ul class="lista">${C.no.map(platoId).filter(Boolean).map(p => `<li><span class="txt">${esc(p.n)}</span><button class="btn cl mini" data-act="com-no" data-id="${p.id}">Volver a mostrar</button></li>`).join("")}</ul></section>`; }
+  return `<nav class="subtabs sub2">${S.map(x => `<button class="${x === s ? "on" : ""}" data-act="com-sub" data-id="${x}">${x}</button>`).join("")}</nav>` + c;
+}
+const vComidasV = vComidas; vComidas = vComidasN;
+{ const t0 = tarjetaPlato; tarjetaPlato = (p, k, d, compacto) => compacto ? t0(p, k, d, compacto) : tarjetaPlato2(p, k, d); }
+Object.assign(ACT, {
+  "rec-abrir": el => { ui.recPor = 1; pantalla = {modo: "receta", id: el.dataset.id, forzar: true}; pintarPantalla(); return false; },
+  "rec-por": el => { ui.recPor = Math.max(.5, (ui.recPor || 1) + +el.dataset.id); pantalla.forzar = true; pintarPantalla(); return false; },
+  "rec-editar": el => { pantalla = null; pintarPantalla(); regAbierto = {c: "recetas", id: el.dataset.id}; },
+  "rec-f": el => { ui.recF = el.dataset.id; },
+  "rec-comi": el => { const p = platoId(el.dataset.id), d = el.dataset.d || hoy(), k = el.dataset.k, ya = regC().find(x => x.d === d && x.m === k && x.ref === p?.id); if (!p) return;
+    if (ya) { comC().reg = regC().filter(x => x !== ya); aviso("Quitado del registro"); } else { const por = pantalla?.modo === "receta" ? ui.recPor || 1 : 1, m = macros(p, por) || {}; agregarReg({d, m: k, tipo: "receta", ref: p.id, n: p.n, por, ...m}); aviso(`Registrado: ${Math.round(m.kcal || 0)} kcal ✓`); }
+    if (pantalla?.modo === "receta") { pantalla = null; } },
+  "reg-x": el => { comC().reg = regC().filter(x => x.id !== el.dataset.id); },
+  "reg-dia": el => { const d = masDias(ui.regDia || hoy(), +el.dataset.id); ui.regDia = d > hoy() ? hoy() : d; },
+  "add-tipo": el => { ui.addTipo = el.dataset.id; }
+});
+Object.assign(FORM, {
+  "reg-fuera": d => { const x = FUERA[+d.i], k = TAM[d.tam] || 1; agregarReg({m: d.m, tipo: "fuera", n: `${x[1]}${d.tam !== "Normal" ? ` (${d.tam.toLowerCase()})` : ""}${d.nota ? " · " + d.nota.trim() : ""}`, kcal: x[2] * k, p: x[3] * k, c: x[4] * k, g: x[5] * k}); aviso("Comida de fuera registrada 🍽"); },
+  "reg-receta": d => { const p = platoId(d.id), por = +d.por || 1; if (!p) return; agregarReg({m: d.m, tipo: "receta", ref: p.id, n: p.n, por, ...(macros(p, por) || {})}); aviso("Registrado ✓"); },
+  "reg-manual": d => { agregarReg({m: d.m, tipo: "manual", n: d.n.trim(), kcal: +d.kcal || (+d.p || 0) * 4 + (+d.c || 0) * 4 + (+d.g || 0) * 9, p: +d.p, c: +d.c, g: +d.g}); aviso("Registrado ✓"); },
+  "macro-calc": d => { const peso = +d.peso, act = +d.act || 1.5; if (!(peso > 0)) return; comC().perfil = {peso, obj: d.obj, act: d.act};
+    let kcal = peso * 22 * act; kcal = d.obj === "Bajar grasa" ? kcal * .85 : d.obj === "Ganar músculo" ? kcal * 1.1 : kcal;
+    const p = Math.round(peso * (d.obj === "Mantener" ? 1.6 : 2)), g = Math.round(kcal * .25 / 9), c = Math.round((kcal - p * 4 - g * 9) / 4);
+    comC().metas = {kcal: Math.round(kcal / 10) * 10, p, c, g}; aviso("Metas calculadas ✓ Ajústalas si quieres"); },
+  "macro-metas": d => { comC().metas = {kcal: +d.kcal || 0, p: +d.p || 0, c: +d.c || 0, g: +d.g || 0}; aviso("Metas guardadas"); }
+});
+document.addEventListener("input", e => { const t = e.target; if (t.matches?.("[data-rec-q]")) { ui.recQ = t.value; clearTimeout(t._t); t._t = setTimeout(() => { pintar(); const i = document.querySelector("[data-rec-q]"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 300); } });
+{ const m0 = MONTAR.casa; MONTAR.casa = () => { m0?.(); if (ui.sub.casa !== "Comidas" || ui.comSub !== "Mi registro" || !window.Chart || !document.getElementById("ch-macros")) return;
+  const dias = Array.from({length: 14}, (_, i) => masDias(hoy(), i - 13)), M = metasM();
+  graf("ch-macros", {type: "bar", data: {labels: dias.map(fCorta), datasets: [{label: "Calorías", data: dias.map(d => Math.round(totalesDia(d).kcal)), backgroundColor: PAL.ro, borderColor: PAL.ma, borderWidth: 2, borderRadius: 6, yAxisID: "y"}, {type: "line", label: "Proteína (g)", data: dias.map(d => Math.round(totalesDia(d).p)), borderColor: "#3B82C4", backgroundColor: "#3B82C4", yAxisID: "y2", tension: .3}, ...(M?.kcal ? [{type: "line", label: "Meta kcal", data: dias.map(() => M.kcal), borderColor: PAL.vi, borderDash: [6, 4], pointRadius: 0, yAxisID: "y"}] : [])]},
+    options: {maintainAspectRatio: false, scales: {y: {beginAtZero: true, title: {display: true, text: "kcal"}}, y2: {beginAtZero: true, position: "right", grid: {display: false}, title: {display: true, text: "proteína g"}}}}}); }; }
+// los «Lo comí» anteriores pasan al registro
+{ const C = comC(); if (!C._migReg) { Object.entries(C.comi || {}).forEach(([d, v]) => Object.entries(v).forEach(([k, id]) => { const p = platoId(id); if (p) agregarReg({id: `comi-${d}-${k}`, d, m: k, tipo: "receta", ref: id, n: p.n, ...(macros(p) || {})}); })); C._migReg = 1; guardar(); } }
+{ const ci = comidasInicio; comidasInicio = () => { const h = ci(); if (!h) return h; const t = totalesDia(hoy()), M = metasM();
+  return h.replace("</section>", `<p class="sub com-ini-m">Hoy llevas <b>${Math.round(t.kcal)}${M?.kcal ? " de " + M.kcal : ""} kcal</b> y <b>${Math.round(t.p)}${M?.p ? " de " + M.p : ""} g de proteína</b>.</p></section>`); }; }
+
 { const h = decodeURIComponent(location.hash.slice(1)), g = localStorage.getItem("hub:vista"); actual = h in VISTAS ? h : g in VISTAS ? g : "inicio"; }
 pintar();
 iniciarSync();

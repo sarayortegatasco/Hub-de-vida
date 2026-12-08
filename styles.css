@@ -910,3 +910,32 @@ fieldset{border:0;padding:0}legend{font-weight:800;margin-bottom:2px}
 .f.ph-form{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
 .ph-form input[name=t],.ph-form .ph-rapido{grid-column:1/-1}.ph-form .ph-rapido{order:1}.ph-form .ph-cuando{order:2}.ph-form>.btn{order:3}
 .ph-cuando input{flex:1;min-width:0}
+/* v17 macros y recetario */
+.macros{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:.78rem;margin-top:4px}
+.macros b{background:var(--ma);color:var(--cr);border-radius:999px;padding:2px 8px}
+.macros span{border-radius:999px;padding:2px 7px;font-weight:700;border:1.5px solid var(--ma)}
+.macros .mp{background:#DCEBFA}.macros .mc{background:var(--am2)}.macros .mg{background:var(--ro2)}
+.panel-macros .anillos{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:6px}
+.anillo{position:relative;display:grid;place-items:center}.anillo svg{width:min(110px,100%);height:auto;display:block}
+.anillo>div{position:absolute;inset:0;display:grid;place-content:center;text-align:center;line-height:1.05}
+.anillo b{font-size:clamp(.85rem,2.2vw,1.15rem)}.anillo small{font-size:.58rem;font-weight:700;opacity:.8;max-width:64px}
+.reg-l li{align-items:flex-start}.reg-l .txt{flex:1}
+.rec-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.rec-card{display:flex;flex-direction:column;gap:4px;text-align:left;background:var(--cr);border:2px solid var(--ma);border-radius:18px;padding:12px;cursor:pointer;font:inherit;color:var(--ma);box-shadow:3px 3px 0 var(--ma);transition:transform .15s}
+.rec-card:hover{transform:translate(-2px,-2px);box-shadow:5px 5px 0 var(--ma)}
+.rec-card img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px}.rec-ic{font-size:2rem}
+.rec-card small{opacity:.75;font-size:.78rem}
+.buscar{width:100%;border:2px solid var(--ma);border-radius:14px;padding:10px 12px;background:var(--cr);font:inherit}
+.pt-receta{overflow:auto}.receta{max-width:720px;margin:0 auto;padding:18px 20px 60px}
+.receta h1{font-family:var(--ft,inherit);margin:4px 0 8px}.receta h2{margin:20px 0 8px;font-size:1.1rem}
+.rec-foto{width:100%;max-height:300px;object-fit:cover;border-radius:18px;margin-bottom:10px}
+.rec-macros{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--am2);border:2px solid var(--ma);border-radius:16px;padding:10px 12px;margin-top:12px}
+.rec-macros .macros{font-size:.9rem;margin:0}.porc{display:flex;gap:6px;align-items:center;font-weight:700}
+.ing-g{list-style:none;padding:0;margin:0;display:grid;gap:4px}
+.ing-g li{display:flex;justify-content:space-between;gap:10px;border-bottom:1.5px dashed var(--ma2);padding:6px 2px}
+.ing-g li span::first-letter{text-transform:uppercase}.ing-g b{white-space:nowrap}
+.rec-como{line-height:1.6;font-size:1.02rem}
+.plato.comido{opacity:.85;outline:3px solid var(--am)}
+.com-ini-m{margin:8px 0 0}
+@media (max-width:600px){.panel-macros .anillos{grid-template-columns:repeat(2,1fr)}}
+.chips-check label{display:inline-flex;align-items:center;gap:6px}.chips-check input{width:18px;height:18px;min-height:0;flex:none;accent-color:var(--vi)}
