@@ -379,6 +379,7 @@ function vincularFinanzas() {
   const quiero = new Map();
   (db.c?.colabs || []).forEach(c => { if (c.pago === "Pagado" && +c.tarifa > 0) quiero.set("colab:" + c.id, {tipo: "ingreso", c: `${c.tipo === "UGC" ? "UGC" : c.tipo || "Colaboración"}: ${c.marca}`, m: +c.tarifa, mon: c.moneda || monBase(), cat: c.tipo === "UGC" ? "UGC" : "Colaboraciones", d: c.fechaPago || c.entrega || hoy()}); });
   (db.c?.ventas || []).forEach(v => { if (+v.importe > 0) quiero.set("venta:" + v.id, {tipo: "ingreso", c: `Venta: ${v.producto || "infoproducto"}`, m: +v.importe, mon: v.moneda || monBase(), cat: "Infoproductos", d: v.fecha || hoy()}); });
+  if (typeof finanzasViajes === "function") try { finanzasViajes(quiero); } catch {}
   let cambio = false; const fuera = [];
   db.movs.forEach(x => { if (!x.origen) return; const q = quiero.get(x.origen);
     if (!q) { fuera.push(x); return; }
@@ -1155,7 +1156,7 @@ function vSalud() {
     <label class="campo full">Contacto de emergencia<input name="emergencia" value="${esc(i.emergencia || "")}"></label>
     <div class="fila-btn full"><button class="btn am">Guardar</button></div></form></section>`;
 }
-function vViajes() {
+function vViajesAnt() {
   const vs = col("viajes"), prox = vs.filter(v => v.inicio >= hoy() && v.estado !== "Hecho").sort((a, b) => a.inicio.localeCompare(b.inicio))[0];
   return `${prox ? `<section class="hero hero-viaje"><div><h2>Próximo viaje: ${esc(prox.destino)}</h2><p>${fLarga(prox.inicio)}${prox.fin ? " → " + fLarga(prox.fin) : ""}</p>
       <p class="cuenta-atras">${cuenta(Math.max(0, difDias(hoy(), prox.inicio)))} días</p></div>
@@ -1171,7 +1172,7 @@ function vViajes() {
 function inicioExtra() {
   const g = tieneGratitud(db.diario[hoy()]);
   const tarjetaG = `<section class="t s12 ${g ? "cr" : "ro"} g-inicio"><h2>${g ? "✓ Hoy ya agradeciste 💛" : "🙏 ¿Qué agradeces hoy?"} <button class="btn ${g ? "cl" : ""} mini" data-act="ir" data-id="diario">${g ? "Ver" : "Escribir"}</button></h2>${g ? `<p>${esc([db.diario[hoy()].g1, db.diario[hoy()].g2, db.diario[hoy()].g3].filter(Boolean).join(" · ") || "")}</p>` : `<p>${PREGUNTAS[new Date().getDate() % PREGUNTAS.length]}</p>`}<p class="sub">🔥 ${rachaGratitud()} días seguidos</p></section>`;
-  return revInicio() + tarjetaG + uniInicio() + volInicio() + cicloInicio() + inicioExtra2();
+  return revInicio() + tarjetaG + uniInicio() + volInicio() + viajesInicio() + cicloInicio() + inicioExtra2();
 }
 function inicioExtra2() {
   const cont = col("contenido").filter(c => c.fecha >= hoy() && c.estado !== "Publicado").sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(0, 3);
@@ -1190,7 +1191,7 @@ function inicioExtra2() {
 /* =========================================================
    CONEXIÓN CON LA APP: vistas, acciones, formularios, montajes
    ========================================================= */
-Object.assign(VISTAS, {redes: vRedes, colabs: vColabs, agencia: vAgencia, libro: vLibro, lecturas: vLecturas, cursos: vCursos, salud: vSalud, viajes: vViajes});
+Object.assign(VISTAS, {redes: vRedes, colabs: vColabs, agencia: vAgencia, libro: vLibro, lecturas: vLecturas, cursos: vCursos, salud: vSalud, viajes: vViajesAnt});
 const _vInicio = VISTAS.inicio; VISTAS.inicio = () => _vInicio() + inicioExtra();
 
 function modalMas() {
@@ -1209,6 +1210,7 @@ function eventosExtra() {
     ev.push({id: `x|viajes|${r.id}|inicio`, title: `✈ ${r.destino}`, start: fecha(r.inicio), end: fin, allDay: true, backgroundColor: PAL.ma, textColor: PAL.cr}); });
   try { ev.push(...eventosUni()); } catch (err) { console.warn(err); }
   try { ev.push(...eventosVol()); } catch (err) { console.warn(err); }
+  try { ev.push(...eventosViajes()); } catch (err) { console.warn(err); }
   return ev;
 }
 
@@ -2537,6 +2539,494 @@ MONTAR.vol = () => {
 Object.assign(VISTAS, {vol: vVol});
 { const subOrig = ACT.sub; ACT.sub = el => { const r = subOrig(el); if (el.dataset.s === "libro" && el.dataset.id === "Escribir" && col("capitulos").length) setTimeout(() => ACT.pantalla({dataset: {modo: "escribir"}}), 0); return r; }; }
 try { if (volSemilla2()) guardar(); } catch (err) { console.warn(err); }
+
+/* =========================================================
+   v9: VIAJES (mapa, lugares, rutas GPS, gastos, reservas, diario, fotos, maletas, estadísticas)
+   ========================================================= */
+const CAT_L = {Comida: ["🍽", PAL.ro], Museo: ["🏛", PAL.vi], Naturaleza: ["🌿", "#5FAE73"], Hospedaje: ["🛏", PAL.ma], Compras: ["🛍", "#E0B800"], Cultura: ["🎭", "#9B6FB5"], Transporte: ["🚉", "#3B82C4"], Otro: ["📍", "#888"]};
+const MODOS = {"A pie": ["🚶", 0], "Bici": ["🚲", 0], "Moto": ["🏍", .11], "Carro": ["🚗", .17], "Bus": ["🚌", .03], "Tren": ["🚆", .035], "Avión": ["✈️", .15], "Barco": ["⛴", .12]};
+const CAT_G = ["Transporte", "Hospedaje", "Comida", "Actividades", "Compras", "Otros"];
+const T_RES = {Vuelo: "✈️", Hotel: "🏨", Seguro: "🛡", Tren: "🚆", Bus: "🚌", Auto: "🚗", Tour: "🎟", Otro: "📄"};
+const MALETAS_DEF = {
+  "Ciudad": "Documentos y billetera|Cargador y power bank|Ropa cómoda (1 por día)|Zapatos para caminar|Chaqueta ligera|Kit de aseo|Medicamentos|Gafas de sol|Bolso pequeño",
+  "Playa": "Vestido de baño|Protector solar|Gafas de sol|Sombrero|Sandalias|Toalla de playa|Ropa ligera|After sun|Bolsa impermeable",
+  "Montaña": "Chaqueta abrigada|Impermeable|Botas de caminata|Linterna|Botella de agua|Snacks|Botiquín|Bloqueador|Gorro y guantes",
+  "Trabajo o evento": "Portátil y cargador|Outfit formal|Tarjetas o QR de contacto|Agenda|Adaptador|Plancha de viaje|Kit de maquillaje",
+  "Contenido UGC": "Trípode|Luz LED|Micrófono|Celular extra o cámara|Baterías y memorias|Outfits para grabar|Props de marcas|Power bank"
+};
+const viajeA = () => porId(col("viajes"), ui.viaje);
+const deV = (c, v) => col(c).filter(x => x.viaje === v.id);
+const haversine = (a, b) => { const R = 6371, r = x => x * Math.PI / 180, dLa = r(b[0] - a[0]), dLo = r(b[1] - a[1]); const h = Math.sin(dLa / 2) ** 2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+const kmTxt = n => n >= 100 ? num(Math.round(n)) + " km" : (Math.round(n * 10) / 10).toLocaleString("es") + " km";
+const durTxt = s => { s = Math.round(s / 60); return s >= 60 ? `${Math.floor(s / 60)} h ${s % 60} min` : `${s} min`; };
+const diasViaje = v => v.inicio ? difDias(v.inicio, v.fin || v.inicio) + 1 : 0;
+const nombreV = v => v.destino || "Viaje";
+Object.assign(DEF, {
+  vlugares: {uno: "lugar", tit: "nombre", campos: [F("foto", "Foto", "img"), F("nombre", "Lugar", "text", {req: 1, full: 1}), F("cat", "Categoría", "sel", {o: Object.keys(CAT_L)}),
+    F("dia", "Día del itinerario", "date"), F("hora", "Hora", "time"), F("visitado", "Ya fui", "check"), F("nota", "Notas, recuerdos o recomendación", "area", {rows: 3})]},
+  vreservas: {uno: "reserva", tit: "titulo", campos: [F("tipo", "Tipo", "sel", {o: Object.keys(T_RES)}), F("titulo", "Qué es", "text", {req: 1, ph: "Vuelo BGA–MEX, Hotel Centro…"}),
+    F("fecha", "Fecha", "date"), F("hora", "Hora (local del lugar)", "time"), F("hasta", "Hasta (check-out, regreso)", "date"), F("codigo", "Código de confirmación"),
+    F("direccion", "Dirección o terminal", "text", {full: 1}), F("precio", "Precio", "num"), F("moneda", "Moneda", "sel", {o: () => monOpc()}), F("nota", "Notas", "area", {rows: 2})]},
+  vgastos: {uno: "gasto del viaje", tit: "c", campos: [F("c", "Concepto", "text", {req: 1}), F("m", "Monto", "num", {req: 1}), F("mon", "Moneda", "sel", {o: () => monOpc()}),
+    F("cat", "Categoría", "sel", {o: CAT_G}), F("fecha", "Fecha", "date")]},
+  vtracks: {uno: "ruta", tit: "nombre", campos: [F("nombre", "Nombre", "text", {req: 1}), F("modo", "Transporte", "sel", {o: Object.keys(MODOS)}), F("nota", "Notas", "area", {rows: 2})]}
+});
+{ const d = DEF.viajes; if (!d.campos.some(k => k.n === "portada")) {
+  d.campos.unshift(F("portada", "Portada o foto principal", "img"));
+  d.campos.find(k => k.n === "destino").l = "Nombre del viaje o destino";
+  d.campos.splice(d.campos.findIndex(k => k.n === "pais") + 1, 0, F("destinos", "Destinos (ciudades separadas por comas)", "text", {full: 1}), F("tipo", "Tipo de viaje", "sel", {o: Object.keys(MALETAS_DEF)}),
+    F("modo", "Transporte principal", "sel", {o: Object.keys(MODOS)}), F("km", "Distancia aprox. ida y vuelta (km)", "num", {ph: "vacío = la calculo"}));
+  d.campos = d.campos.filter(k => !["gastado", "maleta"].includes(k.n));
+  const p = d.campos.find(k => k.n === "presupuesto"); if (p) p.l = "Presupuesto (en tu moneda principal)";
+} }
+
+/* --- mapas --- */
+let mapaV = null;
+function cargarLeaflet() {
+  if (window.L) return Promise.resolve();
+  return cargarLeaflet.p ||= new Promise((ok, mal) => { const c = document.createElement("link"); c.rel = "stylesheet"; c.href = "lib/leaflet/leaflet.css"; document.head.append(c);
+    const s = document.createElement("script"); s.src = "lib/leaflet/leaflet.js"; s.onload = ok; s.onerror = mal; document.head.append(s); });
+}
+function nuevoMapa(id, clave) {
+  const el = document.getElementById(id); if (!el || !window.L) return null;
+  if (mapaV) { try { mapaV.remove(); } catch {} mapaV = null; }
+  const m = L.map(el, {zoomControl: true, worldCopyJump: true}).setView([12, -75], 3);
+  L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {subdomains: "abcd", maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/attributions">CARTO</a>'}).addTo(m);
+  m.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>'); m._clave = clave; m.on("moveend", () => { ui.vistaMapa = {clave, c: m.getCenter(), z: m.getZoom()}; });
+  return mapaV = m;
+}
+const icono = (color, txt = "") => L.divIcon({className: "pin-hub", html: `<span style="--c:${color}"><i>${txt}</i></span>`, iconSize: [32, 32], iconAnchor: [16, 32], popupAnchor: [0, -30]});
+const iconoFoto = src => L.divIcon({className: "pin-foto", html: `<img src="${src}" alt="">`, iconSize: [44, 44], iconAnchor: [22, 22]});
+function encuadrar(m, pts, clave) {
+  if (ui.vistaMapa?.clave === clave) return m.setView(ui.vistaMapa.c, ui.vistaMapa.z);
+  if (pts.length === 1) m.setView(pts[0], 11); else if (pts.length) m.fitBounds(L.latLngBounds(pts), {padding: [30, 30], maxZoom: 14});
+}
+function dibujar(m, {viajes = [], lugares = [], tracks = [], fotos = [], calor = false, alClick}) {
+  const pts = [];
+  viajes.forEach(v => { if (!v.geo) return; const c = v.estado === "Hecho" ? PAL.vi : v.estado === "Soñando" ? "#E0B800" : PAL.ro;
+    L.marker([v.geo.lat, v.geo.lng], {icon: icono(c, "✈")}).addTo(m).bindPopup(`${v.portada ? `<img class="pop-img" src="${v.portada}">` : ""}<b>${esc(nombreV(v))}</b><br>${v.inicio ? fCorta(v.inicio) + (v.fin ? " – " + fCorta(v.fin) : "") : esc(v.estado || "")}<br><button class="btn mini" data-act="v-abrir" data-id="${v.id}">Abrir viaje</button>`); pts.push([v.geo.lat, v.geo.lng]); });
+  lugares.forEach(l => { if (l.lat == null) return; const [ic, c] = CAT_L[l.cat] || CAT_L.Otro;
+    L.marker([l.lat, l.lng], {icon: icono(c, ic), opacity: l.visitado ? 1 : .85}).addTo(m).bindPopup(`${l.foto ? `<img class="pop-img" src="${l.foto}">` : ""}<b>${esc(l.nombre)}</b><br>${esc(l.cat || "")}${l.dia ? " · " + fCorta(l.dia) : ""}${l.hora ? " " + l.hora : ""}${l.nota ? `<br><small>${esc(l.nota.slice(0, 140))}</small>` : ""}<br><button class="btn mini" data-act="reg-abrir" data-c="vlugares" data-id="${l.id}">Editar</button>`); pts.push([l.lat, l.lng]); });
+  tracks.forEach(t => { (t.segs || []).forEach(sg => { if (sg.length < 2) return; L.polyline(sg.map(p => [p[0], p[1]]), {color: PAL.vi, weight: 5, opacity: .85}).addTo(m).bindPopup(`<b>${esc(t.nombre)}</b><br>${MODOS[t.modo]?.[0] || ""} ${kmTxt(t.dist || 0)} · ${durTxt(t.dur || 0)}`); sg.forEach((p, i) => i % 10 === 0 && pts.push([p[0], p[1]])); }); });
+  fotos.forEach(f => { if (f.lat == null) return; L.marker([f.lat, f.lng], {icon: iconoFoto(f.src)}).addTo(m).bindPopup(`<img class="pop-img grande" src="${f.src}"><br>${f.fecha ? fCorta(f.fecha) : ""} ${esc(f.nota || "")}`); pts.push([f.lat, f.lng]); });
+  if (calor) pts.forEach(p => L.circleMarker(p, {radius: 26, stroke: false, fillColor: PAL.vi, fillOpacity: .12, interactive: false}).addTo(m));
+  if (alClick) m.on("click", e => alClick(e.latlng));
+  return pts;
+}
+
+/* --- búsqueda de lugares (OpenStreetMap Nominatim, gratis) --- */
+async function geocodificar(q, n = 5) {
+  const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&accept-language=es&limit=${n}&q=${encodeURIComponent(q)}`);
+  if (!r.ok) throw 0; return (await r.json()).map(x => ({nombre: x.name || x.display_name.split(",")[0], dir: x.display_name, lat: +x.lat, lng: +x.lon, cc: x.address?.country_code?.toUpperCase(), pais: x.address?.country, ciudad: x.address?.city || x.address?.town || x.address?.village || x.address?.state, tipo: x.type}));
+}
+let colaGeo = Promise.resolve();
+function ubicarViaje(v) {
+  if (v.geo || v._buscando || !navigator.onLine) return; v._buscando = true;
+  colaGeo = colaGeo.then(() => geocodificar([v.destinos?.split(",")[0], v.destino, v.pais].filter(Boolean).join(", "), 1)).then(r => { delete v._buscando; if (r[0]) { v.geo = r[0]; if (!v.pais && r[0].pais) v.pais = r[0].pais; guardar(); if (actual === "viajes") pintar(); } })
+    .catch(() => { delete v._buscando; }).then(() => new Promise(ok => setTimeout(ok, 1100)));
+}
+
+/* --- GPS --- */
+const GRAB_K = "hub:grabacion";
+let grab = null; try { grab = JSON.parse(localStorage.getItem(GRAB_K) || "null"); if (grab) grab.estado = "pausa"; } catch {}
+const MUESTREO = {alta: {txt: "Alta precisión (cada ~5 m)", d: 5, acc: 35, hi: true}, normal: {txt: "Normal (cada ~15 m)", d: 15, acc: 50, hi: true}, ahorro: {txt: "Ahorro de batería (cada ~40 m)", d: 40, acc: 120, hi: false}};
+function statsTrack(segs) {
+  let dist = 0, dur = 0, sube = 0, maxEle = null, minEle = null;
+  segs.forEach(sg => { for (let i = 1; i < sg.length; i++) dist += haversine(sg[i - 1], sg[i]);
+    if (sg.length > 1 && sg[0][3] && sg[sg.length - 1][3]) dur += (sg[sg.length - 1][3] - sg[0][3]) / 1000;
+    let ref = null; sg.forEach(p => { if (p[2] == null) return; maxEle = Math.max(maxEle ?? p[2], p[2]); minEle = Math.min(minEle ?? p[2], p[2]); if (ref == null) ref = p[2]; else if (p[2] - ref > 3) { sube += p[2] - ref; ref = p[2]; } else if (ref - p[2] > 3) ref = p[2]; }); });
+  return {dist, dur, sube: Math.round(sube), maxEle: maxEle == null ? null : Math.round(maxEle), minEle: minEle == null ? null : Math.round(minEle), vel: dur ? dist / (dur / 3600) : 0};
+}
+const guardarGrab = () => { try { localStorage.setItem(GRAB_K, JSON.stringify({...grab, wid: null, wake: null})); } catch {} };
+async function grabIniciar() {
+  if (!("geolocation" in navigator)) return aviso("Este dispositivo no tiene GPS disponible");
+  const v = viajeA(); grab ||= {viaje: v?.id, modo: ui.grabModo || "A pie", muestreo: ui.grabMuestreo || "normal", segs: [], inicio: Date.now()};
+  grab.segs.push([]); grab.estado = "grabando";
+  const M = MUESTREO[grab.muestreo] || MUESTREO.normal;
+  grab.wid = navigator.geolocation.watchPosition(pos => {
+    if (grab?.estado !== "grabando") return; const c = pos.coords; if (c.accuracy > M.acc) return;
+    const p = [c.latitude, c.longitude, c.altitude != null ? Math.round(c.altitude) : null, pos.timestamp], sg = grab.segs[grab.segs.length - 1], u = sg[sg.length - 1];
+    if (u && haversine(u, p) * 1000 < M.d) return; sg.push(p); guardarGrab(); grabPintar();
+  }, err => aviso(err.code === 1 ? "Permite el acceso a tu ubicación para grabar la ruta" : "No pude leer el GPS"), {enableHighAccuracy: M.hi, maximumAge: M.hi ? 0 : 30000, timeout: 30000});
+  try { grab.wake = await navigator.wakeLock?.request("screen"); } catch {}
+  guardarGrab(); pintar();
+}
+function grabPausar() { if (!grab) return; if (grab.wid != null) navigator.geolocation.clearWatch(grab.wid); grab.wid = null; grab.estado = "pausa"; try { grab.wake?.release(); } catch {} guardarGrab(); }
+function grabTerminar() {
+  if (!grab) return; grabPausar(); const segs = grab.segs.filter(s => s.length > 1);
+  if (segs.length) { const st = statsTrack(segs); col("vtracks").push({id: uid(), creado: hoy(), viaje: grab.viaje || ui.viaje || "", nombre: `Ruta ${grab.modo.toLowerCase()} ${fCorta(hoy())}`, modo: grab.modo, segs, ...st, fecha: hoy()}); aviso(`Ruta guardada: ${kmTxt(st.dist)}`); }
+  else aviso("No se registraron suficientes puntos");
+  grab = null; localStorage.removeItem(GRAB_K);
+}
+function grabPintar() {
+  const el = document.getElementById("grab-stats"); if (!el || !grab) return; const st = statsTrack(grab.segs), u = grab.segs.flat().slice(-1)[0];
+  el.innerHTML = `<div><b>${kmTxt(st.dist)}</b><small>distancia</small></div><div><b>${durTxt(st.dur)}</b><small>en movimiento</small></div><div><b>${st.vel ? (Math.round(st.vel * 10) / 10).toLocaleString("es") : 0} km/h</b><small>vel. media</small></div><div><b>${st.sube} m</b><small>desnivel +</small></div><div><b>${u?.[2] != null ? u[2] + " m" : "–"}</b><small>altitud</small></div>`;
+  if (mapaV && u) { const ll = grab.segs.filter(s => s.length).map(s => s.map(p => [p[0], p[1]])); if (mapaV._vivo) mapaV._vivo.setLatLngs(ll); else mapaV._vivo = L.polyline(ll, {color: PAL.ro, weight: 6}).addTo(mapaV); mapaV.panTo([u[0], u[1]]); }
+}
+document.addEventListener("visibilitychange", async () => { if (document.visibilityState === "visible" && grab?.estado === "grabando") { try { grab.wake = await navigator.wakeLock?.request("screen"); } catch {} } });
+
+/* --- GPX / KML --- */
+function leerRutas(txt, nombreArchivo) {
+  const x = new DOMParser().parseFromString(txt, "application/xml"), out = {tracks: [], puntos: []};
+  if (/\.kml$/i.test(nombreArchivo) || x.querySelector("kml")) {
+    x.querySelectorAll("Placemark").forEach(pm => { const nom = pm.querySelector("name")?.textContent || "Ruta importada";
+      pm.querySelectorAll("LineString coordinates").forEach(c => out.tracks.push({nombre: nom, segs: [c.textContent.trim().split(/\s+/).map(s => { const [lng, lat, ele] = s.split(",").map(Number); return [lat, lng, isNaN(ele) ? null : ele, null]; })]}));
+      const pt = pm.querySelector("Point coordinates"); if (pt) { const [lng, lat] = pt.textContent.trim().split(",").map(Number); out.puntos.push({nombre: nom, lat, lng}); } });
+  } else {
+    const pt = p => [+p.getAttribute("lat"), +p.getAttribute("lon"), p.querySelector("ele") ? +p.querySelector("ele").textContent : null, p.querySelector("time") ? Date.parse(p.querySelector("time").textContent) : null];
+    x.querySelectorAll("trk").forEach(t => out.tracks.push({nombre: t.querySelector("name")?.textContent || "Ruta importada", segs: [...t.querySelectorAll("trkseg")].map(s => [...s.querySelectorAll("trkpt")].map(pt))}));
+    x.querySelectorAll("rte").forEach(t => out.tracks.push({nombre: t.querySelector("name")?.textContent || "Ruta importada", segs: [[...t.querySelectorAll("rtept")].map(pt)]}));
+    x.querySelectorAll("wpt").forEach(w => out.puntos.push({nombre: w.querySelector("name")?.textContent || "Punto", lat: +w.getAttribute("lat"), lng: +w.getAttribute("lon")}));
+  }
+  return out;
+}
+function gpxDe(v) {
+  const e = s => esc(s || ""), t = ms => ms ? `<time>${new Date(ms).toISOString()}</time>` : "";
+  const trks = deV("vtracks", v).map(tr => `<trk><name>${e(tr.nombre)}</name>${(tr.segs || []).map(sg => `<trkseg>${sg.map(p => `<trkpt lat="${p[0]}" lon="${p[1]}">${p[2] != null ? `<ele>${p[2]}</ele>` : ""}${t(p[3])}</trkpt>`).join("")}</trkseg>`).join("")}</trk>`).join("\n");
+  const wpts = deV("vlugares", v).filter(l => l.lat != null).map(l => `<wpt lat="${l.lat}" lon="${l.lng}"><name>${e(l.nombre)}</name><type>${e(l.cat)}</type></wpt>`).join("\n");
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Hub de Vida" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>${e(nombreV(v))}</name></metadata>\n${wpts}\n${trks}\n</gpx>`;
+}
+
+/* --- EXIF (ubicación y fecha de las fotos) --- */
+function exifDe(buf) {
+  try {
+    const dv = new DataView(buf); if (dv.getUint16(0) !== 0xFFD8) return {};
+    let o = 2; while (o + 4 < dv.byteLength) { const m = dv.getUint16(o); if (m === 0xFFE1 && dv.getUint32(o + 4) === 0x45786966) return tiff(dv, o + 10); if ((m & 0xFF00) !== 0xFF00) break; o += 2 + dv.getUint16(o + 2); }
+  } catch {} return {};
+  function tiff(dv, t) {
+    const le = dv.getUint16(t) === 0x4949, u16 = p => dv.getUint16(p, le), u32 = p => dv.getUint32(p, le);
+    const ifd = p => { const n = u16(p), r = {}; for (let i = 0; i < n; i++) { const e = p + 2 + i * 12; r[u16(e)] = {type: u16(e + 2), count: u32(e + 4), off: e + 8}; } return r; };
+    const val = ({type, count, off}) => { const sz = ({1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8}[type] || 1) * count, p = sz > 4 ? t + u32(off) : off;
+      if (type === 2) { let s = ""; for (let i = 0; i < count - 1; i++) s += String.fromCharCode(dv.getUint8(p + i)); return s; }
+      if (type === 5) return Array.from({length: count}, (_, i) => u32(p + i * 8) / u32(p + i * 8 + 4));
+      if (type === 3) return u16(p); if (type === 4) return u32(p); return dv.getUint8(p); };
+    const i0 = ifd(t + u32(t + 4)), r = {};
+    if (i0[0x8769]) { const ex = ifd(t + val(i0[0x8769])); if (ex[0x9003]) r.fecha = val(ex[0x9003]); }
+    if (!r.fecha && i0[0x0132]) r.fecha = val(i0[0x0132]);
+    if (r.fecha) r.fecha = r.fecha.slice(0, 10).replace(/:/g, "-");
+    if (i0[0x8825]) { const g = ifd(t + val(i0[0x8825]));
+      if (g[2] && g[4]) { const la = val(g[2]), lo = val(g[4]); let lat = la[0] + la[1] / 60 + la[2] / 3600, lng = lo[0] + lo[1] / 60 + lo[2] / 3600;
+        if (g[1] && val(g[1]) === "S") lat = -lat; if (g[3] && val(g[3]) === "W") lng = -lng; if (lat || lng) { r.lat = lat; r.lng = lng; } }
+      if (g[6]) r.ele = Math.round(val(g[6])[0]); }
+    return r;
+  }
+}
+async function subirFotos(files, v) {
+  let con = 0, n = 0;
+  for (const f of files) { const [ex, src] = await Promise.all([f.arrayBuffer().then(exifDe).catch(() => ({})), reducirImg(f, 900, .72)]); if (!src) continue;
+    col("vfotos").push({id: uid(), viaje: v.id, src, fecha: ex.fecha || "", lat: ex.lat ?? null, lng: ex.lng ?? null, nota: ""}); n++; if (ex.lat != null) con++; }
+  guardar(); pintar(); aviso(`${n} foto${n === 1 ? "" : "s"} añadida${n === 1 ? "" : "s"}${n ? ` · ${con} con ubicación` : ""}`);
+}
+
+/* --- reproducción animada --- */
+function reproducir(v, trackId) {
+  if (!mapaV) return; const tr = trackId ? [porId(col("vtracks"), trackId)] : deV("vtracks", v);
+  const pts = tr.filter(Boolean).flatMap(t => (t.segs || []).flat()).map(p => [p[0], p[1]]); if (pts.length < 2) return aviso("Este viaje no tiene rutas para reproducir");
+  const fotos = deV("vfotos", v).filter(f => f.lat != null), vistas = new Set();
+  mapaV.fitBounds(L.latLngBounds(pts), {padding: [40, 40]});
+  const linea = L.polyline([pts[0]], {color: PAL.ro, weight: 7}).addTo(mapaV), mk = L.marker(pts[0], {icon: icono(PAL.ma, "★")}).addTo(mapaV);
+  const total = pts.length, dur = Math.min(25000, Math.max(8000, total * 15)), t0 = performance.now();
+  const paso = now => { const k = Math.min(1, (now - t0) / dur), i = Math.floor(k * (total - 1)); linea.setLatLngs(pts.slice(0, i + 1)); mk.setLatLng(pts[i]);
+    fotos.forEach(f => { if (!vistas.has(f.id) && haversine(pts[i], [f.lat, f.lng]) < .2) { vistas.add(f.id); L.popup({autoClose: false, closeButton: false, className: "pop-anim"}).setLatLng([f.lat, f.lng]).setContent(`<img class="pop-img" src="${f.src}">`).openOn(mapaV); } });
+    if (k < 1 && mapaV) requestAnimationFrame(paso); else setTimeout(() => { try { linea.remove(); mk.remove(); } catch {} }, 4000); };
+  requestAnimationFrame(paso);
+}
+
+/* --- estadísticas --- */
+function statsViajes(año) {
+  const vs = col("viajes").filter(v => !año || (v.inicio || "").startsWith(año)), ids = new Set(vs.map(v => v.id)), enV = c => col(c).filter(x => !año || ids.has(x.viaje));
+  const base = db.viajeBase || {lat: 7.1193, lng: -73.1227, nombre: "Bucaramanga"};
+  const kmV = v => +v.km || (v.geo && v.estado === "Hecho" ? haversine([base.lat, base.lng], [v.geo.lat, v.geo.lng]) * 2 : 0);
+  const hechos = vs.filter(v => v.estado === "Hecho" || (v.fin && v.fin < hoy())), tr = enV("vtracks");
+  const kmTr = tr.reduce((s, t) => s + (t.dist || 0), 0), kmViaje = hechos.reduce((s, v) => s + kmV(v), 0);
+  const paises = new Set([...hechos.map(v => v.geo?.pais || v.pais).filter(Boolean), ...enV("vlugares").filter(l => l.visitado && l.pais).map(l => l.pais)]);
+  const ciudades = new Set([...hechos.flatMap(v => (v.destinos || v.geo?.ciudad || "").split(",").map(x => x.trim())).filter(Boolean), ...enV("vlugares").filter(l => l.visitado && l.ciudad).map(l => l.ciudad)]);
+  const dias = hechos.reduce((s, v) => s + diasViaje(v), 0);
+  const co2 = hechos.reduce((s, v) => s + kmV(v) * (MODOS[v.modo]?.[1] ?? .15), 0) + tr.reduce((s, t) => s + (t.dist || 0) * (MODOS[t.modo]?.[1] || 0), 0);
+  const largoV = [...hechos].sort((a, b) => diasViaje(b) - diasViaje(a))[0], largaR = [...tr].sort((a, b) => (b.dist || 0) - (a.dist || 0))[0], alta = [...tr].filter(t => t.maxEle != null).sort((a, b) => b.maxEle - a.maxEle)[0];
+  const lejos = [...hechos].filter(v => v.geo).sort((a, b) => haversine([base.lat, base.lng], [b.geo.lat, b.geo.lng]) - haversine([base.lat, base.lng], [a.geo.lat, a.geo.lng]))[0];
+  return {vs, hechos, km: kmTr + kmViaje, kmTr, paises, ciudades, dias, co2, largoV, largaR, alta, lejos, fotos: enV("vfotos").length, lugares: enV("vlugares").filter(l => l.visitado).length, base};
+}
+
+/* --- vistas --- */
+function tarjetaViaje(v) {
+  const n = diasViaje(v), falta = v.inicio && v.inicio > hoy() ? difDias(hoy(), v.inicio) : null, enCurso = v.inicio && v.inicio <= hoy() && (v.fin || v.inicio) >= hoy();
+  return `<button class="tv" data-act="v-abrir" data-id="${v.id}">${v.portada ? `<img src="${esc(v.portada)}" alt="">` : `<div class="tv-ph">${MODOS[v.modo]?.[0] || "✈️"}</div>`}
+    <div class="tv-txt"><b>${esc(nombreV(v))}</b><small>${v.inicio ? fCorta(v.inicio) + (v.fin && v.fin !== v.inicio ? " – " + fCorta(v.fin) : "") + ` · ${n} día${n === 1 ? "" : "s"}` : "Sin fechas"}</small>
+    <span class="chips">${chip(enCurso ? "En curso" : v.estado || "Soñando", enCurso ? "vi" : v.estado === "Hecho" ? "ma" : "ro")}${v.pais || v.geo?.pais ? chip(v.pais || v.geo.pais) : ""}${falta != null ? chip(`en ${falta} días`, "am") : ""}</span></div></button>`;
+}
+function vViajes() {
+  col("viajes").forEach(ubicarViaje);
+  if (ui.viaje && viajeA()) return vViajeDetalle(viajeA());
+  ui.viaje = null;
+  const S = ["Mapa", "Mis viajes", "Estadísticas", "Documentos y maletas"], s = subDe("viajes", S), vs = col("viajes");
+  const prox = vs.filter(v => v.inicio && (v.fin || v.inicio) >= hoy()).sort((a, b) => a.inicio.localeCompare(b.inicio))[0];
+  const hero = `<section class="hero hero-viaje" ${prox?.portada ? `style="--img:url('${prox.portada}')"` : ""}><div>
+    ${prox ? `<h2>${prox.inicio <= hoy() ? "Estás de viaje: " : "Próximo viaje: "}${esc(nombreV(prox))}</h2><p>${fLarga(prox.inicio)}${prox.fin ? " → " + fLarga(prox.fin) : ""}</p>
+      ${prox.inicio > hoy() ? `<p class="cuenta-atras">${cuenta(difDias(hoy(), prox.inicio))} días</p>` : `<p class="cuenta-atras">Día ${difDias(prox.inicio, hoy()) + 1}</p>`}` : `<h2>Mis viajes ✈️</h2><p>Planea, registra y recuerda cada viaje.</p>`}
+    <div class="fila-btn" style="margin-top:12px">${prox ? `<button class="btn am" data-act="v-abrir" data-id="${prox.id}">Abrir viaje</button>` : ""}${btnNuevo("viajes", "+ Nuevo viaje", prox ? "ro" : "am")}</div></div>
+    ${viajesAvisos().length ? `<div class="avisos-c">${viajesAvisos().map(([i, t]) => `<span>${i} ${t}</span>`).join("")}</div>` : ""}</section>`;
+  let cuerpo = "";
+  if (s === "Mapa") cuerpo = `<section class="t s12 mapa-t"><h2>Mi mapa de viajes</h2>
+      <div class="chips capas">${[["viajes", "✈ Viajes"], ["lugares", "📍 Lugares"], ["rutas", "〰 Rutas"], ["fotos", "📷 Fotos"], ["calor", "🔥 Mapa de calor"]].map(([k, t]) => `<button class="chip ${(ui.capas ||= {viajes: 1, lugares: 1, rutas: 1, fotos: 1})[k] ? "vi" : ""}" data-act="v-capa" data-id="${k}">${t}</button>`).join("")}</div>
+      <div id="mapa-v" class="mapa grande"></div><p class="sub">Toca un pin para ver el viaje o el lugar. Los mapas que ya viste quedan guardados para usarlos sin datos.</p></section>`;
+  else if (s === "Mis viajes") { const orden = [...vs].sort((a, b) => (b.inicio || "9999").localeCompare(a.inicio || "9999")), años = [...new Set(orden.map(v => (v.inicio || "Sin fecha").slice(0, 4)))];
+    cuerpo = `<section class="t s12"><h2>Línea de tiempo ${btnNuevo("viajes", "+ Viaje", "mini")}</h2>${orden.length ? años.map(a => `<div class="tl-año"><h3>${a === "Sin " ? "Sin fecha" : a}</h3><div class="tl-viajes">${orden.filter(v => (v.inicio || "Sin fecha").slice(0, 4) === a).map(tarjetaViaje).join("")}</div></div>`).join("") : `<p class="vacio">Crea tu primer viaje: el intercambio a Puebla puede ser el primero 🇲🇽</p>`}</section>`; }
+  else if (s === "Estadísticas") cuerpo = vViajesStats();
+  else cuerpo = vViajesDocs();
+  return hero + subtabs("viajes", S) + cuerpo;
+}
+function vViajesStats() {
+  const años = [...new Set(col("viajes").map(v => (v.inicio || "").slice(0, 4)).filter(Boolean))].sort().reverse(), a = ui.vAño || "";
+  const st = statsViajes(a), r = st;
+  return `<div class="chips filtro-casa">${["", ...años].map(x => `<button class="chip ${x === a ? "vi" : ""}" data-act="v-año" data-id="${x}">${x || "Siempre"}</button>`).join("")}</div>
+  <section class="t s12 am"><h2>${a ? `Tu ${a} en viajes ✨` : "Tus viajes en números"}</h2>
+    <div class="rev-cifras">${[[kmTxt(st.km), "recorridos"], [st.paises.size, "países"], [st.ciudades.size, "ciudades"], [st.dias, "días de viaje"], [st.hechos.length, "viajes"], [st.fotos, "fotos"]].map(([n, t]) => `<div><span class="num">${n}</span><small>${t}</small></div>`).join("")}</div>
+    ${st.hechos.length ? `<p class="rev-frase" style="text-align:left">${a ? `En ${a} ` : ""}visitaste ${[...st.paises].join(", ") || "nuevos lugares"}${st.lugares ? `, conociste ${st.lugares} lugares` : ""} y pasaste ${st.dias} días viajando. ${st.largoV ? `Tu viaje más largo fue ${esc(nombreV(st.largoV))} (${diasViaje(st.largoV)} días).` : ""}</p>` : `<p class="vacio">Marca tus viajes como «Hecho» para ver aquí tu resumen.</p>`}</section>
+  <section class="t s6"><h2>🏆 Récords personales</h2><ul class="lista">
+    <li><span class="txt">Viaje más largo</span><span class="der">${r.largoV ? `${esc(nombreV(r.largoV))} · ${diasViaje(r.largoV)} días` : "–"}</span></li>
+    <li><span class="txt">Ruta más larga</span><span class="der">${r.largaR ? `${esc(r.largaR.nombre)} · ${kmTxt(r.largaR.dist)}` : "–"}</span></li>
+    <li><span class="txt">Mayor altitud</span><span class="der">${r.alta ? `${num(r.alta.maxEle)} m · ${esc(r.alta.nombre)}` : "–"}</span></li>
+    <li><span class="txt">Más lejos de ${esc(r.base.nombre)}</span><span class="der">${r.lejos ? `${esc(nombreV(r.lejos))} · ${kmTxt(haversine([r.base.lat, r.base.lng], [r.lejos.geo.lat, r.lejos.geo.lng]))}` : "–"}</span></li>
+    <li><span class="txt">Distancia en rutas grabadas</span><span class="der">${kmTxt(r.kmTr)}</span></li></ul></section>
+  <section class="t s6 ro"><h2>🌱 Huella de carbono estimada</h2><p class="num" style="font-family:Fredoka;font-size:2.2rem;margin:4px 0">${num(Math.round(st.co2))} kg CO₂</p>
+    <p class="sub">Estimación por tipo de transporte: avión ${MODOS["Avión"][1]}, carro ${MODOS.Carro[1]}, bus ${MODOS.Bus[1]} y tren ${MODOS.Tren[1]} kg por km. Caminar o ir en bici: 0. Equivale a unos ${num(Math.round(st.co2 / 21))} árboles absorbiendo CO₂ durante un año.</p></section>
+  <section class="t s12"><h2>Días de viaje por año</h2><div class="fig" style="min-height:220px"><canvas id="ch-viajes"></canvas></div></section>`;
+}
+function vViajesDocs() {
+  const D = db.viajeDocs ||= {pasaporte: "", pasaportePais: "", visas: [], vacunas: []}, B = db.viajeBase || {nombre: "Bucaramanga"};
+  const mal = db.maletasPl ||= Object.fromEntries(Object.entries(MALETAS_DEF).map(([k, v]) => [k, v.split("|")]));
+  return `<section class="t s6"><h2>🛂 Mis documentos</h2>
+    <form class="f fg" data-form="v-docs"><label class="campo">Mi pasaporte vence<input type="date" name="pasaporte" value="${D.pasaporte}"></label><label class="campo">País del pasaporte<input name="pasaportePais" value="${esc(D.pasaportePais)}" placeholder="Colombia"></label>
+      <label class="campo full">Mi ciudad de origen (para calcular distancias)<input name="base" value="${esc(B.nombre)}"></label><div class="fila-btn full"><button class="btn">Guardar</button></div></form>
+    <h3>Visas</h3><ul class="lista">${D.visas.map(x => `<li><span class="txt">${esc(x.pais)}</span><span class="chip ${x.vence && x.vence < masDias(hoy(), 60) ? "vi" : ""}">vence ${x.vence ? fCorta(x.vence) + " " + x.vence.slice(0, 4) : "–"}</span><button class="x" data-act="v-docx" data-k="visas" data-id="${x.id}">✕</button></li>`).join("") || `<li class="vacio">Sin visas registradas</li>`}</ul>
+    <form class="f" data-form="v-visa"><input name="pais" placeholder="País de la visa" required><input type="date" name="vence" aria-label="Vence"><button class="btn mini">+</button></form>
+    <h3>Vacunas</h3><ul class="lista">${D.vacunas.map(x => `<li><span class="txt">${esc(x.nombre)}${x.fecha ? ` <span class="sub">· ${fCorta(x.fecha)} ${x.fecha.slice(0, 4)}</span>` : ""}</span>${x.refuerzo ? `<span class="chip ${x.refuerzo < masDias(hoy(), 60) ? "vi" : ""}">refuerzo ${fCorta(x.refuerzo)} ${x.refuerzo.slice(0, 4)}</span>` : ""}<button class="x" data-act="v-docx" data-k="vacunas" data-id="${x.id}">✕</button></li>`).join("") || `<li class="vacio">Sin vacunas registradas</li>`}</ul>
+    <form class="f" data-form="v-vacuna"><input name="nombre" placeholder="Vacuna" required><input type="date" name="fecha" aria-label="Fecha"><input type="date" name="refuerzo" aria-label="Refuerzo"><button class="btn mini">+</button></form></section>
+  <section class="t s6 am"><h2>🧳 Plantillas de maleta</h2><p class="sub">Se cargan en cada viaje según su tipo. Edítalas a tu gusto.</p>
+    ${Object.entries(mal).map(([k, its]) => `<details><summary><b>${esc(k)}</b> <span class="sub">(${its.length})</span></summary><textarea data-maleta-pl="${esc(k)}" rows="5">${esc(its.join("\n"))}</textarea></details>`).join("")}
+    <form class="f" data-form="v-maleta-pl"><input name="n" placeholder="Nueva plantilla (ej: Intercambio)" required><button class="btn mini">+</button></form></section>`;
+}
+function viajesAvisos() {
+  const a = [], D = db.viajeDocs || {}, prox = col("viajes").filter(v => v.inicio && v.inicio >= hoy()).sort((x, y) => x.inicio.localeCompare(y.inicio));
+  if (D.pasaporte) { const fin = prox[0]?.fin || prox[0]?.inicio; if (D.pasaporte < hoy()) a.push(["🛂", "Tu pasaporte está vencido"]); else if (fin && difDias(fin, D.pasaporte) < 183) a.push(["🛂", `Tu pasaporte vence el ${fCorta(D.pasaporte)}: muchos países piden 6 meses de vigencia`]); else if (difDias(hoy(), D.pasaporte) < 240) a.push(["🛂", `Tu pasaporte vence en ${difDias(hoy(), D.pasaporte)} días`]); }
+  (D.visas || []).forEach(x => { if (x.vence && x.vence >= hoy() && difDias(hoy(), x.vence) <= 60) a.push(["📑", `La visa de ${x.pais} vence el ${fCorta(x.vence)}`]); });
+  (D.vacunas || []).forEach(x => { if (x.refuerzo && x.refuerzo >= hoy() && difDias(hoy(), x.refuerzo) <= 45) a.push(["💉", `Refuerzo de ${x.nombre} el ${fCorta(x.refuerzo)}`]); });
+  col("vreservas").filter(r => r.tipo === "Vuelo" && r.fecha && r.fecha >= hoy() && difDias(hoy(), r.fecha) <= 2).forEach(r => a.push(["✈️", `Check-in de ${r.titulo}: ${r.fecha === hoy() ? "hoy" : "ya está abierto o abre pronto"}`]));
+  return a;
+}
+function viajesInicio() {
+  const prox = col("viajes").filter(v => v.inicio && (v.fin || v.inicio) >= hoy() && difDias(hoy(), v.inicio) <= 45).sort((a, b) => a.inicio.localeCompare(b.inicio))[0], av = viajesAvisos();
+  if (!prox && !av.length) return "";
+  return `<section class="t s12 v-inicio"><h2>✈️ ${prox ? (prox.inicio <= hoy() ? `De viaje en ${esc(nombreV(prox))} · día ${difDias(prox.inicio, hoy()) + 1}` : `${esc(nombreV(prox))} en ${difDias(hoy(), prox.inicio)} días`) : "Viajes"} <button class="btn mini" data-act="v-abrir" data-id="${prox?.id || ""}">${prox ? "Abrir" : "Ver"}</button></h2>${av.length ? `<div class="avisos-c">${av.map(([i, t]) => `<span>${i} ${t}</span>`).join("")}</div>` : ""}</section>`;
+}
+
+function vViajeDetalle(v) {
+  const T = ["Resumen", "Itinerario", "Lugares", "Rutas", "Gastos", "Reservas", "Diario", "Fotos", "Maleta"], t = ui.vTab && T.includes(ui.vTab) ? ui.vTab : "Resumen";
+  const n = diasViaje(v), gastos = deV("vgastos", v), total = gastos.reduce((s, g) => s + conv(g.m, g.mon), 0), lug = deV("vlugares", v), tr = deV("vtracks", v), fotos = deV("vfotos", v);
+  const enCurso = v.inicio && v.inicio <= hoy() && (v.fin || v.inicio) >= hoy();
+  const cab = `<div class="v-cab" ${v.portada ? `style="--img:url('${v.portada}')"` : ""}><button class="btn cl mini" data-act="v-cerrar">‹ Mis viajes</button>
+    <div><h2>${esc(nombreV(v))}</h2><p>${v.inicio ? `${fLarga(v.inicio)}${v.fin ? " → " + fLarga(v.fin) : ""} · ${n} día${n === 1 ? "" : "s"}` : "Ponle fechas a tu viaje"}${v.destinos ? " · " + esc(v.destinos) : ""}</p>
+    <div class="chips">${chip(enCurso ? `En curso · día ${difDias(v.inicio, hoy()) + 1}` : v.estado || "Soñando", "am")}${v.inicio > hoy() ? chip(`faltan ${difDias(hoy(), v.inicio)} días`, "ro") : ""}${v.modo ? chip(MODOS[v.modo]?.[0] + " " + v.modo) : ""}</div></div>
+    <button class="btn am mini" data-act="reg-abrir" data-c="viajes" data-id="${v.id}">✎ Editar</button></div>
+    <nav class="subtabs v-tabs">${T.map(x => `<button class="${x === t ? "on" : ""}" data-act="v-tab" data-id="${x}">${x}</button>`).join("")}</nav>`;
+  const mapa = (alto = "") => `<div id="mapa-viaje" class="mapa ${alto}"></div>`;
+  let c = "";
+  if (t === "Resumen") c = `<section class="t s8">${mapa()}<div class="fila-btn" style="margin-top:10px">${tr.length ? `<button class="btn ro mini" data-act="v-play">▶ Reproducir la ruta</button>` : ""}<button class="btn cl mini" data-act="v-pdf">📄 PDF del viaje</button>${tr.length || lug.length ? `<button class="btn cl mini" data-act="v-gpx">⬇ Exportar GPX</button>` : ""}<button class="btn cl mini" data-act="v-ubicar">📍 Ubicar destino</button></div></section>
+    <section class="t s4 am"><div class="stats v-stats">
+      <div class="stat"><span class="num">${dinero(total)}</span><small>${v.presupuesto ? `de ${dinero(+v.presupuesto)} de presupuesto` : "gastado"}</small></div>
+      <div class="stat"><span class="num">${lug.filter(l => l.visitado).length}/${lug.length}</span><small>lugares visitados</small></div>
+      <div class="stat"><span class="num">${kmTxt(tr.reduce((s, x) => s + (x.dist || 0), 0))}</span><small>en rutas</small></div>
+      <div class="stat"><span class="num">${fotos.length}</span><small>fotos</small></div></div>
+      ${v.presupuesto ? `<div class="barra-p ${total > +v.presupuesto ? "pasado" : ""}" style="margin-top:12px"><div style="width:${Math.min(100, pct(total, +v.presupuesto))}%"></div></div>` : ""}
+      ${lineas(v.ruta).length ? `<h3>Ruta</h3><ol class="ruta">${lineas(v.ruta).map(p => `<li>${esc(p)}</li>`).join("")}</ol>` : ""}${v.nota ? `<h3>Notas</h3><p>${esc(v.nota)}</p>` : ""}</section>
+    ${fotos.length ? `<section class="t s12"><h2>Recuerdos</h2><div class="v-fotos mini">${fotos.slice(0, 12).map(f => `<img src="${f.src}" alt="">`).join("")}</div></section>` : ""}`;
+  else if (t === "Itinerario") {
+    const dias = v.inicio ? Array.from({length: Math.min(n, 120)}, (_, i) => masDias(v.inicio, i)) : [], res = deV("vreservas", v);
+    c = dias.length ? `<section class="t s12"><h2>Día por día</h2><p class="sub">Arrastra los lugares para ordenar las paradas. Asigna lugares a un día desde «Lugares».</p><div class="itin">${dias.map((d, i) => { const ls = lug.filter(l => l.dia === d).sort((a, b) => (a.orden ?? 99) - (b.orden ?? 99) || (a.hora || "99").localeCompare(b.hora || "99")), rs = res.filter(r => r.fecha === d);
+      return `<div class="itin-dia ${d === hoy() ? "hoy" : ""}"><h3>Día ${i + 1} <span class="sub">${fecha(d).toLocaleDateString("es", {weekday: "long", day: "numeric", month: "short"})}</span></h3>
+        ${rs.map(r => `<div class="itin-res">${T_RES[r.tipo] || "📄"} ${r.hora ? `<b>${r.hora}</b> ` : ""}${esc(r.titulo)}</div>`).join("")}
+        <ol class="itin-l" data-sortv="${d}">${ls.map(l => `<li data-id="${l.id}"><span class="asa">⋮⋮</span><span class="pin-mini" style="--c:${(CAT_L[l.cat] || CAT_L.Otro)[1]}">${(CAT_L[l.cat] || CAT_L.Otro)[0]}</span><button class="txt enlace-n" data-act="reg-abrir" data-c="vlugares" data-id="${l.id}">${l.hora ? `<b>${l.hora}</b> ` : ""}${esc(l.nombre)}</button>${check("v-visitado", l.id, l.visitado)}</li>`).join("")}</ol>
+        ${lug.filter(l => !l.dia).length ? `<select data-v-asignar="${d}" aria-label="Añadir lugar a este día"><option value="">+ Añadir lugar de mi lista…</option>${lug.filter(l => !l.dia).map(l => `<option value="${l.id}">${esc(l.nombre)}</option>`).join("")}</select>` : ""}
+        ${(v.diario || {})[d] ? `<p class="sub">📝 ${esc(v.diario[d].slice(0, 120))}</p>` : ""}</div>`; }).join("")}</div></section>` : `<section class="t s12"><p class="vacio">Ponle fechas al viaje para armar el itinerario día por día.</p></section>`;
+  }
+  else if (t === "Lugares") { const f = ui.vCat || "Todos", ls = lug.filter(l => f === "Todos" || l.cat === f);
+    c = `<section class="t s7">${mapa()}<p class="sub">Toca el mapa para marcar un lugar, o búscalo por nombre.</p></section>
+    <section class="t s5"><h2>Lugares por visitar</h2>
+      <form class="f" data-form="v-buscar"><input name="q" placeholder="Buscar: Museo Amparo, Cholula…" value="${esc(ui.vBusq || "")}" required><button class="btn mini">Buscar</button></form>
+      ${ui.vRes ? `<ul class="lista v-res">${ui.vRes.map((r, i) => `<li><span class="txt"><b>${esc(r.nombre)}</b><br><span class="sub">${esc(r.dir.slice(0, 80))}</span></span><button class="btn mini" data-act="v-res-add" data-id="${i}">+</button></li>`).join("") || `<li class="vacio">Sin resultados</li>`}</ul>` : ""}
+      ${ui.vPin ? `<form class="f nuevo-pin" data-form="v-pin"><b>📍 Nuevo lugar en el mapa</b><input name="nombre" placeholder="Nombre del lugar" required><select name="cat">${Object.entries(CAT_L).map(([k, [ic]]) => `<option value="${k}">${ic} ${k}</option>`).join("")}</select><button class="btn mini">Guardar</button><button type="button" class="btn cl mini" data-act="v-pin-x">Cancelar</button></form>` : ""}
+      <div class="chips" style="margin:10px 0">${["Todos", ...Object.keys(CAT_L)].map(k => `<button class="chip ${k === f ? "vi" : ""}" data-act="v-cat" data-id="${k}">${k === "Todos" ? "Todos" : CAT_L[k][0] + " " + k}</button>`).join("")}</div>
+      <ul class="lista">${ls.map(l => `<li><span class="pin-mini" style="--c:${(CAT_L[l.cat] || CAT_L.Otro)[1]}">${(CAT_L[l.cat] || CAT_L.Otro)[0]}</span><button class="txt enlace-n" data-act="v-centrar" data-id="${l.id}">${esc(l.nombre)}${l.dia ? `<br><span class="sub">${fCorta(l.dia)}${l.hora ? " " + l.hora : ""}</span>` : ""}</button>${check("v-visitado", l.id, l.visitado)}<button class="x" data-act="reg-abrir" data-c="vlugares" data-id="${l.id}" aria-label="Editar">✎</button></li>`).join("") || `<li class="vacio">Tu lista de deseos está vacía</li>`}</ul></section>`; }
+  else if (t === "Rutas") { const g = grab && (grab.viaje === v.id || !grab.viaje);
+    c = `<section class="t s7">${mapa()}</section>
+    <section class="t s5 grabador"><h2>🎙 Grabar ruta con GPS</h2>
+      ${g ? `<div id="grab-stats" class="grab-stats"></div><p class="sub">${grab.estado === "grabando" ? "● Grabando… deja la app abierta y la pantalla encendida." : "⏸ En pausa"}</p>
+        <div class="fila-btn">${grab.estado === "grabando" ? `<button class="btn am" data-act="g-pausa">⏸ Pausar</button>` : `<button class="btn ro" data-act="g-seguir">▶ Reanudar</button>`}<button class="btn" data-act="g-fin">■ Terminar y guardar</button><button class="btn cl mini" data-act="g-descartar">Descartar</button></div>`
+      : `<div class="f"><label class="campo">Transporte<select data-g="modo">${Object.entries(MODOS).map(([k, [ic]]) => `<option value="${k}" ${k === (ui.grabModo || "A pie") ? "selected" : ""}>${ic} ${k}</option>`).join("")}</select></label>
+        <label class="campo">Frecuencia del GPS<select data-g="muestreo">${Object.entries(MUESTREO).map(([k, m]) => `<option value="${k}" ${k === (ui.grabMuestreo || "normal") ? "selected" : ""}>${m.txt}</option>`).join("")}</select></label></div>
+        <button class="btn ro" data-act="g-inicio" style="margin-top:8px">● Empezar a grabar</button>
+        <p class="sub" style="margin-top:8px">En iPhone el GPS solo graba con la app abierta: mantén la pantalla encendida (la app evita que se apague). Si sales, al volver puedes reanudar.</p>`}
+      <h3>Importar o exportar</h3><div class="fila-btn"><label class="btn cl mini">⬆ Importar GPX o KML<input type="file" accept=".gpx,.kml,application/gpx+xml,application/vnd.google-earth.kml+xml,text/xml" data-v-import hidden></label>${tr.length || lug.length ? `<button class="btn cl mini" data-act="v-gpx">⬇ Exportar GPX</button>` : ""}</div>
+      <h3>Mis rutas</h3><ul class="lista">${tr.map(x => `<li><span class="txt"><b>${MODOS[x.modo]?.[0] || ""} ${esc(x.nombre)}</b><br><span class="sub">${kmTxt(x.dist || 0)} · ${durTxt(x.dur || 0)}${x.vel ? ` · ${(Math.round(x.vel * 10) / 10).toLocaleString("es")} km/h` : ""}${x.sube ? ` · ↗ ${x.sube} m` : ""}${x.maxEle != null ? ` · máx ${x.maxEle} m` : ""}</span></span><button class="btn cl mini" data-act="v-play" data-id="${x.id}">▶</button><button class="x" data-act="reg-abrir" data-c="vtracks" data-id="${x.id}">✎</button></li>`).join("") || `<li class="vacio">Graba o importa tu primera ruta</li>`}</ul></section>`; }
+  else if (t === "Gastos") { const por = {}; gastos.forEach(g => por[g.cat || "Otros"] = (por[g.cat || "Otros"] || 0) + conv(g.m, g.mon)); const porDia = {}; gastos.forEach(g => porDia[g.fecha || "—"] = (porDia[g.fecha || "—"] || 0) + conv(g.m, g.mon));
+    c = `<section class="t s6"><h2>Nuevo gasto</h2><form class="f" data-form="v-gasto"><input name="c" placeholder="Concepto" required><input name="m" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Monto" required>
+      <select name="mon">${MONEDAS.map(([m, f]) => `<option value="${m}" ${m === (ui.monUlt || (v.pais === "México" ? "MXN" : monBase())) ? "selected" : ""}>${f} ${m}</option>`).join("")}</select><select name="cat">${CAT_G.map(x => `<option>${x}</option>`).join("")}</select>
+      <input type="date" name="fecha" value="${enCurso ? hoy() : v.inicio || hoy()}"><button class="btn">Añadir</button></form>
+      <label class="check-l"><input type="checkbox" class="check" data-act="v-afinanzas" ${v.aFinanzas !== false ? "checked" : ""}> Pasar estos gastos a Finanzas automáticamente</label>
+      <div class="cifras" style="margin-top:12px"><div class="cifra"><small><b>Gastado</b></small><span class="num">${dinero(total)}</span></div><div class="cifra"><small><b>Presupuesto</b></small><span class="num">${v.presupuesto ? dinero(+v.presupuesto) : "–"}</span></div><div class="cifra"><small><b>${v.presupuesto ? (total > +v.presupuesto ? "Te pasaste" : "Te queda") : "Por día"}</b></small><span class="num">${v.presupuesto ? dinero(Math.abs(+v.presupuesto - total)) : dinero(n ? total / n : total)}</span></div></div></section>
+    <section class="t s6 am"><h2>Por categoría</h2>${Object.keys(por).length ? Object.entries(por).sort((a, b) => b[1] - a[1]).map(([k, m]) => `<div class="cat-fila"><div class="top"><span>${k}</span><span>${dinero(m)}</span></div><div class="barra-p"><div style="width:${pct(m, total)}%"></div></div></div>`).join("") : `<p class="vacio">Sin gastos aún</p>`}
+      <h3>Por día</h3><ul class="lista">${Object.entries(porDia).sort().map(([d, m]) => `<li><span class="txt">${d === "—" ? "Sin fecha" : fLarga(d)}</span><span class="der">${dinero(m)}</span></li>`).join("") || `<li class="vacio">—</li>`}</ul></section>
+    <section class="t s12"><h2>Todos los gastos</h2><ul class="lista mov">${[...gastos].sort((a, b) => (b.fecha || "").localeCompare(a.fecha || "")).map(g => `<li><span class="chip">${g.fecha ? fCorta(g.fecha) : "—"}</span><span class="txt">${esc(g.c)} <span class="sub">· ${esc(g.cat || "")}</span></span><span class="der neg">−${dinero(g.m, g.mon)}${(g.mon || monBase()) !== monBase() ? `<small class="conv">≈ ${dinero(conv(g.m, g.mon))}</small>` : ""}</span><button class="x" data-act="reg-abrir" data-c="vgastos" data-id="${g.id}">✎</button></li>`).join("") || `<li class="vacio">Sin gastos</li>`}</ul></section>`; }
+  else if (t === "Reservas") { const rs = deV("vreservas", v).sort((a, b) => ((a.fecha || "9") + (a.hora || "")).localeCompare((b.fecha || "9") + (b.hora || "")));
+    c = `<section class="t s12"><h2>Reservas y documentos <button class="btn mini" data-act="reg-nuevo" data-c="vreservas" data-k="viaje" data-v="${v.id}">+ Reserva</button></h2>
+      <div class="reservas">${rs.map(r => `<div class="reserva"><div class="r-ic">${T_RES[r.tipo] || "📄"}</div><div class="r-txt"><b>${esc(r.titulo)}</b><small>${esc(r.tipo || "")}${r.fecha ? ` · ${fLarga(r.fecha)}${r.hora ? " " + r.hora : ""}` : ""}${r.hasta ? ` → ${fCorta(r.hasta)}` : ""}</small>
+        ${r.codigo ? `<span class="codigo">${esc(r.codigo)}</span>` : ""}${r.direccion ? `<small>📍 ${esc(r.direccion)}</small>` : ""}${r.precio ? `<small>${dinero(+r.precio, r.moneda)}</small>` : ""}
+        ${r.tipo === "Vuelo" && r.fecha && r.fecha >= hoy() ? `<small class="aviso-r">Check-in en línea: suele abrir 24 a 48 h antes (${fCorta(masDias(r.fecha, -2))}–${fCorta(masDias(r.fecha, -1))})</small>` : ""}</div>
+        <div class="r-acc">${r.adj ? `<button class="btn cl mini" data-act="v-adj-ver" data-id="${r.id}">📎 Ver</button>` : ""}<label class="btn cl mini">📎 ${r.adj ? "Cambiar" : "Adjuntar"}<input type="file" accept="image/*,application/pdf" data-v-adj="${r.id}" hidden></label><button class="btn mini" data-act="reg-abrir" data-c="vreservas" data-id="${r.id}">✎</button></div></div>`).join("") || `<p class="vacio">Añade vuelos, hoteles, seguros… con su código de confirmación y el PDF o la captura.</p>`}</div>
+      <p class="sub">Las horas se guardan en la hora local del lugar, como en tu tiquete: así no se descuadran al cruzar zonas horarias.</p></section>`; }
+  else if (t === "Diario") { const dias = v.inicio ? Array.from({length: Math.min(n, 120)}, (_, i) => masDias(v.inicio, i)) : [hoy()];
+    c = `<section class="t s12 diario-v"><h2>Diario de viaje</h2>${dias.map((d, i) => `<label class="dv-dia ${d === hoy() ? "hoy" : ""}"><b>Día ${i + 1} · ${fecha(d).toLocaleDateString("es", {weekday: "long", day: "numeric", month: "long"})}</b>
+      ${lug.filter(l => l.dia === d).length ? `<span class="sub">${lug.filter(l => l.dia === d).map(l => esc(l.nombre)).join(" · ")}</span>` : ""}<textarea data-vdiario="${d}" placeholder="¿Qué viviste hoy? ¿Qué te sorprendió?">${esc((v.diario || {})[d] || "")}</textarea></label>`).join("")}
+      <p class="sub">Para notas de un lugar concreto, ábrelo en «Lugares» y escribe en sus notas.</p></section>`; }
+  else if (t === "Fotos") c = `<section class="t s7">${mapa()}</section><section class="t s5"><h2>Fotos del viaje</h2>
+      <label class="btn ro">📷 Subir fotos<input type="file" accept="image/jpeg,image/*" multiple data-v-fotos hidden></label>
+      <p class="sub" style="margin-top:6px">Leo la ubicación y la fecha de cada foto para ponerla sola en el mapa. En iPhone, al elegirlas toca «Opciones» y activa «Ubicación» para que la incluya.</p>
+      <div class="v-fotos">${fotos.map(f => `<figure><img src="${f.src}" alt="" data-act="pantalla" data-modo="vfoto" data-id="${f.id}"><figcaption>${f.lat != null ? "📍" : `<button class="enlace" data-act="v-foto-ubicar" data-id="${f.id}">ubicar</button>`} ${f.fecha ? fCorta(f.fecha) : ""}<button class="enlace" data-act="v-portada" data-id="${f.id}">portada</button><button class="x" data-act="v-foto-x" data-id="${f.id}">✕</button></figcaption></figure>`).join("") || `<p class="vacio">Sin fotos todavía</p>`}</div></section>`;
+  else { if (!v.maleta2) { v.maleta2 = lineas(v.maleta).map((t, i) => ({id: uid(), t, ok: !!(db.maleta?.[v.id] || {})[i]})); }
+    const its = v.maleta2, ok = its.filter(x => x.ok).length, pl = db.maletasPl || Object.fromEntries(Object.entries(MALETAS_DEF).map(([k, x]) => [k, x.split("|")]));
+    c = `<section class="t s8 ro"><h2>Mi maleta <span class="chip">${ok}/${its.length}</span></h2><div class="barra-p"><div style="width:${pct(ok, its.length)}%"></div></div>
+      <ul class="lista maleta">${its.map(x => `<li class="${x.ok ? "hecha" : ""}">${check("v-mal", x.id, x.ok)}<span class="txt">${esc(x.t)}</span><button class="x" data-act="v-mal-x" data-id="${x.id}">✕</button></li>`).join("") || `<li class="vacio">Carga una plantilla o añade cosas</li>`}</ul>
+      <form class="f" data-form="v-mal"><input name="t" placeholder="Añadir a la maleta" required><button class="btn">+</button></form></section>
+    <section class="t s4"><h2>Plantillas</h2><p class="sub">Carga una lista reutilizable según el tipo de viaje.</p>${Object.keys(pl).map(k => `<button class="btn ${k === v.tipo ? "am" : "cl"} mini" style="margin:4px 4px 0 0" data-act="v-mal-pl" data-id="${esc(k)}">+ ${esc(k)}</button>`).join("")}
+      <button class="btn cl mini" style="margin-top:12px" data-act="v-mal-guardar">💾 Guardar esta maleta como plantilla</button></section>`; }
+  return cab + c;
+}
+
+/* --- montaje de mapas y gráficas --- */
+MONTAR.viajes = () => {
+  const v = viajeA(), sub = subDe("viajes", ["Mapa", "Mis viajes", "Estadísticas", "Documentos y maletas"]);
+  if (!v && sub === "Estadísticas" && window.Chart) { const años = [...new Set(col("viajes").map(x => (x.inicio || "").slice(0, 4)).filter(Boolean))].sort();
+    graf("ch-viajes", {type: "bar", data: {labels: años, datasets: [{label: "Días de viaje", data: años.map(a => col("viajes").filter(x => (x.inicio || "").startsWith(a) && (x.estado === "Hecho" || (x.fin && x.fin < hoy()))).reduce((s, x) => s + diasViaje(x), 0)), backgroundColor: PAL.ro, borderColor: PAL.ma, borderWidth: 2, borderRadius: 8}]}, options: {maintainAspectRatio: false, plugins: {legend: {display: false}}}}); }
+  const id = v ? "mapa-viaje" : sub === "Mapa" ? "mapa-v" : null; if (!id || !document.getElementById(id)) { if (mapaV) { try { mapaV.remove(); } catch {} mapaV = null; } return; }
+  cargarLeaflet().then(() => {
+    const clave = v ? v.id + "|" + ui.vTab : "global", m = nuevoMapa(id, clave); if (!m) return;
+    const cap = ui.capas || {viajes: 1, lugares: 1, rutas: 1, fotos: 1};
+    const pts = v ? dibujar(m, {viajes: [v], lugares: deV("vlugares", v), tracks: deV("vtracks", v), fotos: deV("vfotos", v),
+        alClick: ui.vTab === "Lugares" ? ll => { ui.vPin = {lat: ll.lat, lng: ll.lng}; pintar(); setTimeout(() => document.querySelector("[data-form=v-pin] input")?.focus(), 50); } : null})
+      : dibujar(m, {viajes: cap.viajes ? col("viajes") : [], lugares: cap.lugares ? col("vlugares") : [], tracks: cap.rutas ? col("vtracks") : [], fotos: cap.fotos ? col("vfotos") : [], calor: cap.calor});
+    if (ui.vPin && v) L.marker([ui.vPin.lat, ui.vPin.lng], {icon: icono(PAL.ma, "+")}).addTo(m);
+    encuadrar(m, pts, clave); if (grab) grabPintar();
+    setTimeout(() => m.invalidateSize(), 120);
+  }).catch(() => { const el = document.getElementById(id); if (el) el.innerHTML = `<p class="vacio" style="padding:20px">No pude cargar el mapa.</p>`; });
+};
+
+/* --- acciones --- */
+const archivoA64 = f => new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = mal; r.readAsDataURL(f); });
+function pdfViaje(v) {
+  const lug = deV("vlugares", v), gas = deV("vgastos", v), res = deV("vreservas", v), tr = deV("vtracks", v), fotos = deV("vfotos", v), n = diasViaje(v), dias = v.inicio ? Array.from({length: Math.min(n, 120)}, (_, i) => masDias(v.inicio, i)) : [];
+  const total = gas.reduce((s, g) => s + conv(g.m, g.mon), 0);
+  const html = `<div class="rep-barra"><button class="btn" onclick="print()">🖨️ Imprimir o guardar PDF</button><button class="btn cl" data-act="rep-cerrar">Cerrar</button></div>
+  <article class="rep">${v.portada ? `<img src="${v.portada}" style="max-height:260px;width:100%;object-fit:cover;border-radius:8px">` : ""}
+    <h1>${esc(nombreV(v))}</h1><p>${v.inicio ? `${fLarga(v.inicio)}${v.fin ? " → " + fLarga(v.fin) : ""} · ${n} días` : ""}${v.destinos ? " · " + esc(v.destinos) : ""}</p>
+    ${res.length ? `<h2>Reservas</h2><table>${res.map(r => `<tr><td>${T_RES[r.tipo] || ""} ${esc(r.titulo)}</td><td>${r.fecha ? fCorta(r.fecha) + (r.hora ? " " + r.hora : "") : ""}</td><td>${esc(r.codigo || "")}</td></tr>`).join("")}</table>` : ""}
+    ${dias.length ? `<h2>Itinerario</h2>${dias.map((d, i) => { const ls = lug.filter(l => l.dia === d).sort((a, b) => (a.orden ?? 99) - (b.orden ?? 99)); const dd = (v.diario || {})[d]; return ls.length || dd ? `<p><b>Día ${i + 1} · ${fLarga(d)}</b><br>${ls.map(l => `${l.hora ? l.hora + " " : ""}${esc(l.nombre)}`).join(" → ")}${dd ? `<br><i>${esc(dd)}</i>` : ""}</p>` : ""; }).join("")}` : ""}
+    ${lug.filter(l => !l.dia).length ? `<h2>Lugares por visitar</h2><ul>${lug.filter(l => !l.dia).map(l => `<li>${esc(l.nombre)} (${esc(l.cat || "")})</li>`).join("")}</ul>` : ""}
+    ${tr.length ? `<h2>Rutas</h2><table>${tr.map(x => `<tr><td>${esc(x.nombre)}</td><td>${kmTxt(x.dist || 0)}</td><td>${durTxt(x.dur || 0)}</td><td>${x.sube ? "↗ " + x.sube + " m" : ""}</td></tr>`).join("")}</table>` : ""}
+    ${gas.length ? `<h2>Gastos: ${dinero(total)}${v.presupuesto ? ` de ${dinero(+v.presupuesto)}` : ""}</h2><table>${CAT_G.map(cg => { const m = gas.filter(g => (g.cat || "Otros") === cg).reduce((s, g) => s + conv(g.m, g.mon), 0); return m ? `<tr><td>${cg}</td><td>${dinero(m)}</td></tr>` : ""; }).join("")}</table>` : ""}
+    ${fotos.length ? `<h2>Fotos</h2><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${fotos.slice(0, 24).map(f => `<img src="${f.src}" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:4px">`).join("")}</div>` : ""}
+    <p class="rep-pie">Generado con Hub de Vida.</p></article>`;
+  let r = document.getElementById("reporte"); if (!r) { r = document.createElement("div"); r.id = "reporte"; document.body.append(r); }
+  r.innerHTML = html; r.hidden = false; document.body.classList.add("con-reporte"); scrollTo(0, 0);
+}
+Object.assign(ACT, {
+  "v-abrir": el => { if (!el.dataset.id) { ir("viajes"); return false; } ui.viaje = el.dataset.id; ui.vTab = "Resumen"; ui.vRes = null; ui.vPin = null; if (actual !== "viajes") { ir("viajes"); return false; } scrollTo(0, 0); },
+  "v-cerrar": () => { ui.viaje = null; },
+  "v-tab": el => { ui.vTab = el.dataset.id; ui.vPin = null; },
+  "v-capa": el => { const c = ui.capas ||= {}; c[el.dataset.id] = !c[el.dataset.id]; ui.vistaMapa = mapaV ? {clave: "global", c: mapaV.getCenter(), z: mapaV.getZoom()} : null; },
+  "v-año": el => { ui.vAño = el.dataset.id; },
+  "v-cat": el => { ui.vCat = el.dataset.id; },
+  "v-ubicar": () => { const v = viajeA(); if (v) { delete v.geo; ubicarViaje(v); aviso("Buscando el destino en el mapa…"); } return false; },
+  "v-res-add": el => { const r = ui.vRes?.[+el.dataset.id], v = viajeA(); if (!r || !v) return; col("vlugares").push({id: uid(), viaje: v.id, nombre: r.nombre, lat: r.lat, lng: r.lng, cat: /museum|gallery/.test(r.tipo) ? "Museo" : /restaurant|cafe|bar|food/.test(r.tipo) ? "Comida" : /hotel|hostel/.test(r.tipo) ? "Hospedaje" : /park|peak|beach|nature|water/.test(r.tipo) ? "Naturaleza" : "Otro", pais: r.pais, ciudad: r.ciudad, dia: "", hora: "", visitado: false, nota: ""}); ui.vRes = null; ui.vistaMapa = null; aviso("Añadido a tu lista ✓"); },
+  "v-pin-x": () => { ui.vPin = null; },
+  "v-visitado": el => { const l = porId(col("vlugares"), el.dataset.id); if (l) l.visitado = !l.visitado; },
+  "v-centrar": el => { const l = porId(col("vlugares"), el.dataset.id); if (l?.lat != null && mapaV) { mapaV.setView([l.lat, l.lng], 16); scrollTo({top: 0, behavior: "smooth"}); } return false; },
+  "v-play": el => { const v = viajeA(); if (v) { if (ui.vTab !== "Resumen" && ui.vTab !== "Rutas") { ui.vTab = "Resumen"; pintar(); } setTimeout(() => reproducir(v, el.dataset.id), 700); } return false; },
+  "v-gpx": () => { const v = viajeA(); if (v) descargar(`${nombreV(v).replace(/[^\p{L}\d]+/gu, "-")}.gpx`, gpxDe(v), "application/gpx+xml"); return false; },
+  "v-pdf": () => { const v = viajeA(); if (v) pdfViaje(v); return false; },
+  "v-afinanzas": el => { const v = viajeA(); if (v) v.aFinanzas = v.aFinanzas === false; },
+  "v-portada": el => { const f = porId(col("vfotos"), el.dataset.id), v = viajeA(); if (f && v) { v.portada = f.src; aviso("Portada actualizada"); } },
+  "v-foto-x": el => doble(el, "¿Quitar?", () => { db.c.vfotos = col("vfotos").filter(f => f.id !== el.dataset.id); guardar(); pintar(); }),
+  "v-foto-ubicar": el => { ui.fotoUbicar = el.dataset.id; aviso("Toca en el mapa dónde tomaste la foto"); if (mapaV) mapaV.once("click", e => { const f = porId(col("vfotos"), ui.fotoUbicar); if (f) { f.lat = e.latlng.lat; f.lng = e.latlng.lng; guardar(); pintar(); } }); return false; },
+  "v-adj-ver": el => { const r = porId(col("vreservas"), el.dataset.id); if (!r?.adj) return false; fetch(r.adj).then(x => x.blob()).then(b => { const u = URL.createObjectURL(b); window.open(u, "_blank") || (location.href = u); }); return false; },
+  "v-mal": el => { const v = viajeA(), x = v && (v.maleta2 || []).find(i => i.id === el.dataset.id); if (x) x.ok = !x.ok; },
+  "v-mal-x": el => { const v = viajeA(); if (v) v.maleta2 = (v.maleta2 || []).filter(i => i.id !== el.dataset.id); },
+  "v-mal-pl": el => { const v = viajeA(), pl = (db.maletasPl || {})[el.dataset.id] || (MALETAS_DEF[el.dataset.id] || "").split("|"); if (!v) return; const ya = new Set((v.maleta2 ||= []).map(i => i.t.toLowerCase())); pl.filter(t => t && !ya.has(t.toLowerCase())).forEach(t => v.maleta2.push({id: uid(), t, ok: false})); aviso("Plantilla cargada"); },
+  "v-mal-guardar": () => { const v = viajeA(); if (!v) return; const k = v.tipo || nombreV(v); (db.maletasPl ||= {})[k] = (v.maleta2 || []).map(i => i.t); aviso(`Guardada como plantilla «${k}»`); },
+  "v-docx": el => { const D = db.viajeDocs; D[el.dataset.k] = D[el.dataset.k].filter(x => x.id !== el.dataset.id); },
+  "g-inicio": () => { grabIniciar(); return false; },
+  "g-pausa": () => { grabPausar(); },
+  "g-seguir": () => { grabIniciar(); return false; },
+  "g-fin": () => { grabTerminar(); },
+  "g-descartar": el => doble(el, "¿Seguro?", () => { grabPausar(); grab = null; localStorage.removeItem(GRAB_K); pintar(); })
+});
+Object.assign(FORM, {
+  "v-buscar": d => { ui.vBusq = d.q; geocodificar(d.q).then(r => { ui.vRes = r; pintar(); }).catch(() => { aviso("Sin conexión para buscar lugares"); }); },
+  "v-pin": d => { const v = viajeA(); if (!v || !ui.vPin) return; col("vlugares").push({id: uid(), viaje: v.id, nombre: d.nombre.trim(), cat: d.cat, lat: ui.vPin.lat, lng: ui.vPin.lng, dia: "", hora: "", visitado: false, nota: ""}); ui.vPin = null; aviso("Lugar guardado 📍"); },
+  "v-gasto": d => { const v = viajeA(), m = parseFloat(String(d.m).replace(",", ".")); if (!v || !(m > 0)) return; ui.monUlt = d.mon; col("vgastos").push({id: uid(), viaje: v.id, c: d.c.trim(), m, mon: d.mon, cat: d.cat, fecha: d.fecha}); },
+  "v-mal": d => { const v = viajeA(); if (v && d.t.trim()) (v.maleta2 ||= []).push({id: uid(), t: d.t.trim(), ok: false}); },
+  "v-docs": d => { const D = db.viajeDocs ||= {visas: [], vacunas: []}; D.pasaporte = d.pasaporte; D.pasaportePais = d.pasaportePais.trim();
+    const nb = d.base.trim(); if (nb && nb !== (db.viajeBase?.nombre)) geocodificar(nb, 1).then(r => { if (r[0]) { db.viajeBase = {nombre: nb, lat: r[0].lat, lng: r[0].lng}; guardar(); aviso("Ciudad de origen guardada"); } }).catch(() => {}); aviso("Guardado"); },
+  "v-visa": d => { (db.viajeDocs.visas ||= []).push({id: uid(), pais: d.pais.trim(), vence: d.vence}); },
+  "v-vacuna": d => { (db.viajeDocs.vacunas ||= []).push({id: uid(), nombre: d.nombre.trim(), fecha: d.fecha, refuerzo: d.refuerzo}); },
+  "v-maleta-pl": d => { (db.maletasPl ||= {})[d.n.trim()] = []; }
+});
+document.addEventListener("change", async e => {
+  const t = e.target;
+  if (t.dataset.g) { if (t.dataset.g === "modo") ui.grabModo = t.value; else ui.grabMuestreo = t.value; }
+  if (t.dataset.vAsignar && t.value) { const l = porId(col("vlugares"), t.value); if (l) { l.dia = t.dataset.vAsignar; l.orden = 99; guardar(); pintar(); } }
+  if (t.matches?.("[data-v-fotos]") && t.files.length) { const v = viajeA(); if (v) { aviso("Procesando fotos…"); await subirFotos([...t.files], v); } }
+  if (t.matches?.("[data-v-import]") && t.files[0]) { const v = viajeA(), f = t.files[0]; try { const r = leerRutas(await f.text(), f.name);
+      r.tracks.forEach(x => { const segs = x.segs.filter(s => s.length > 1); if (segs.length) col("vtracks").push({id: uid(), viaje: v.id, nombre: x.nombre, modo: "A pie", segs, ...statsTrack(segs), fecha: hoy()}); });
+      r.puntos.forEach(p => col("vlugares").push({id: uid(), viaje: v.id, nombre: p.nombre, lat: p.lat, lng: p.lng, cat: "Otro", dia: "", hora: "", visitado: false, nota: ""}));
+      guardar(); ui.vistaMapa = null; pintar(); aviso(`Importado: ${r.tracks.length} ruta(s) y ${r.puntos.length} punto(s)`); } catch { aviso("No pude leer ese archivo"); } }
+  if (t.dataset.vAdj && t.files[0]) { const r = porId(col("vreservas"), t.dataset.vAdj), f = t.files[0]; if (!r) return;
+    if (f.type.startsWith("image/")) r.adj = await reducirImg(f, 1600, .8); else if (f.size > 1.5e6) return aviso("El PDF pesa más de 1,5 MB: mejor sube una captura"); else r.adj = await archivoA64(f);
+    guardar(); pintar(); aviso("Adjunto guardado 📎"); }
+  if (t.dataset.maletaPl) { (db.maletasPl ||= {})[t.dataset.maletaPl] = lineas(t.value); guardar(); }
+});
+document.addEventListener("input", e => { const t = e.target; if (t.dataset.vdiario) { const v = viajeA(); if (v) { (v.diario ||= {})[t.dataset.vdiario] = t.value; guardarLuego(); } } });
+function montarItinerario() {
+  if (!window.Sortable) return;
+  document.querySelectorAll("ol[data-sortv]").forEach(ol => Sortable.create(ol, {animation: 160, handle: ".asa", group: "itin", ghostClass: "fantasma",
+    onEnd: ev => { document.querySelectorAll("ol[data-sortv]").forEach(o => [...o.children].forEach((li, i) => { const l = porId(col("vlugares"), li.dataset.id); if (l) { l.dia = o.dataset.sortv; l.orden = i; } })); guardar(); }}));
+}
+{ const m0 = MONTAR.viajes; MONTAR.viajes = () => { m0(); montarItinerario(); }; }
+function eventosViajes() {
+  const ev = [];
+  col("vreservas").forEach(r => { if (!r.fecha) return; const ini = r.hora ? new Date(`${r.fecha}T${r.hora}`) : fecha(r.fecha), fin = new Date(ini); if (r.hora) fin.setHours(fin.getHours() + 1); else fin.setDate(fin.getDate() + 1);
+    ev.push({id: `x|vreservas|${r.id}`, title: `${T_RES[r.tipo] || "📄"} ${r.titulo}`, start: ini, end: fin, allDay: !r.hora, backgroundColor: PAL.ma, textColor: PAL.cr});
+    if (r.tipo === "Vuelo") { const d = masDias(r.fecha, -1), f2 = fecha(d); f2.setDate(f2.getDate() + 1); ev.push({id: `x|vreservas|${r.id}|ci`, title: `✈️ Check-in: ${r.titulo}`, start: fecha(d), end: f2, allDay: true, backgroundColor: PAL.am, textColor: PAL.ma}); } });
+  col("vlugares").forEach(l => { if (!l.dia) return; const ini = l.hora ? new Date(`${l.dia}T${l.hora}`) : fecha(l.dia), fin = new Date(ini); if (l.hora) fin.setHours(fin.getHours() + 1); else fin.setDate(fin.getDate() + 1);
+    ev.push({id: `x|vlugares|${l.id}`, title: `${(CAT_L[l.cat] || CAT_L.Otro)[0]} ${l.nombre}`, start: ini, end: fin, allDay: !l.hora, backgroundColor: PAL.cr, textColor: PAL.ma}); });
+  const D = db.viajeDocs || {}; if (D.pasaporte) { const f2 = fecha(D.pasaporte); f2.setDate(f2.getDate() + 1); ev.push({id: "x|viajes||pasaporte", title: "🛂 Vence mi pasaporte", start: fecha(D.pasaporte), end: f2, allDay: true, backgroundColor: PAL.vi, textColor: PAL.cr}); }
+  return ev;
+}
+VISTAS.viajes = vViajes;
+{ let ch = false; col("viajes").forEach(v => { if (+v.gastado > 0 && !v._migG) { col("vgastos").push({id: "mig-" + v.id, viaje: v.id, c: "Gastos registrados antes", m: +v.gastado, mon: monBase(), cat: "Otros", fecha: v.inicio || ""}); v._migG = 1; ch = true; } }); if (ch) guardar(); }
+{ const ph = pantallaHTML; pantallaHTML = () => { const p = pantalla;
+  if (p?.modo !== "vfoto") return ph();
+  const f0 = porId(col("vfotos"), p.id); if (!f0) return ""; const l = col("vfotos").filter(f => f.viaje === f0.viaje), i = l.indexOf(f0), ant = l[i - 1], sig = l[i + 1];
+  return `<div class="pantalla tema-noche pt-mood"><div class="pt-barra"><button class="btn cl mini" data-act="pantalla-cerrar">✕ Salir</button><span class="sp"></span>${ant ? `<button class="btn cl mini" data-act="pantalla" data-modo="vfoto" data-id="${ant.id}">‹</button>` : ""}<span class="chip">${i + 1} de ${l.length}</span>${sig ? `<button class="btn cl mini" data-act="pantalla" data-modo="vfoto" data-id="${sig.id}">›</button>` : ""}</div>
+    <figure><img src="${esc(f0.src)}" alt="">${f0.fecha || f0.nota ? `<figcaption>${f0.fecha ? fLarga(f0.fecha) : ""} ${esc(f0.nota || "")}</figcaption>` : ""}</figure></div>`; }; }
+{ const r0 = FORM.reg; FORM.reg = (d, f) => { const pre = !f.dataset.id && regAbierto?.preset, l = col(f.dataset.c), n = l.length; const out = r0(d, f);
+  if (pre && l.length > n) { const nombres = new Set(DEF[f.dataset.c].campos.map(k => k.n)), r = l[l.length - 1]; Object.entries(pre).forEach(([k, v]) => { if (!nombres.has(k) && r[k] == null) r[k] = v; }); }
+  return out; }; }
+if (!CATS_G.includes("Viajes")) CATS_G.splice(CATS_G.length - 1, 0, "Viajes");
+function finanzasViajes(quiero) {
+  col("vgastos").forEach(g => { const v = porId(col("viajes"), g.viaje); if (!v || v.aFinanzas === false || !(+g.m > 0)) return;
+    quiero.set("viaje:" + g.id, {tipo: "gasto", c: `${nombreV(v)}: ${g.c}`, m: +g.m, mon: g.mon || monBase(), cat: "Viajes", d: g.fecha || v.inicio || hoy()}); });
+}
 
 { const h = decodeURIComponent(location.hash.slice(1)), g = localStorage.getItem("hub:vista"); actual = h in VISTAS ? h : g in VISTAS ? g : "inicio"; }
 pintar();
