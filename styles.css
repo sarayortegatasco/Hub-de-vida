@@ -903,3 +903,10 @@ fieldset{border:0;padding:0}legend{font-weight:800;margin-bottom:2px}
 .por-hacer h3{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
 .por-hacer .barra-p{margin-bottom:8px}
 .ph-ini .por-hacer{margin-top:0}
+.ph-form{flex-wrap:wrap}.ph-form input[name=t]{flex:1 1 100%}.ph-cuando{display:flex;align-items:center;gap:6px;font-size:.85rem;font-weight:700}.ph-cuando input{border:2px solid var(--ma);border-radius:10px;padding:4px 6px;background:var(--cr)}
+.ph-rapido{flex:1}.ph-rapido .chip{cursor:pointer}
+.ph-mover{position:relative;display:inline-grid;place-items:center;width:28px;height:28px;cursor:pointer;flex:none}.ph-mover input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.ph-prox li{font-size:.9rem}
+.f.ph-form{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+.ph-form input[name=t],.ph-form .ph-rapido{grid-column:1/-1}.ph-form .ph-rapido{order:1}.ph-form .ph-cuando{order:2}.ph-form>.btn{order:3}
+.ph-cuando input{flex:1;min-width:0}
