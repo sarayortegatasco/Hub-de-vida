@@ -2422,7 +2422,7 @@ const colOrg = n => VOL_COL[orgDe(n)?.color] || PAL.ro;
 const oscuro = c => [PAL.ma, PAL.vi].includes(c);
 Object.assign(DEF, {
   volorgs: {uno: "organización", tit: "nombre", campos: [
-    F("nombre", "Organización", "text", {req: 1, full: 1}), F("rol", "Mi cargo o rol"), F("area", "Área o comité"),
+    F("nombre", "Organización o grupo", "text", {req: 1, full: 1}), F("estado", "Estado", "sel", {o: ["Activo", "En pausa", "Terminado"]}), F("rol", "Mi cargo o rol"), F("area", "Área o comité"),
     F("desde", "Desde", "date"), F("color", "Color", "sel", {o: Object.keys(VOL_COL)}), F("horasMeta", "Meta de horas al mes", "num"),
     F("link", "Enlace (web, Drive, Slack…)", "url", {full: 1}), F("contacto", "Contactos clave", "area", {rows: 2}), F("nota", "Notas", "area", {rows: 3})]},
   volproy: {uno: "proyecto", tit: "nombre", estado: "estado", fin: "Terminado", campos: [
@@ -2444,6 +2444,22 @@ function volSemilla() {
   [["RAS Col", "Vino", "IEEE Robotics and Automation Society, Colombia"], ["Space Generation", "Marino", "Space Generation Advisory Council"], ["IEEE México", "Rosa", "IEEE Sección México"]]
     .forEach(([nombre, color, nota], i) => { if (!orgDe(nombre)) col("volorgs").push({id: "org-" + i, creado: hoy(), nombre, color, nota, rol: "", area: "", desde: "", horasMeta: "", link: "", contacto: ""}); });
 }
+function volSemilla2() {
+  if (db.volSemilla2) return false; db.volSemilla2 = true; volSemilla();
+  const org = (id, nombre, color, extra = {}) => { let o = orgDe(nombre); if (!o) { o = {id, creado: hoy(), nombre, color, rol: "", area: "", desde: "", horasMeta: "", link: "", contacto: "", nota: ""}; col("volorgs").push(o); } Object.keys(extra).forEach(k => { if (!o[k]) o[k] = extra[k]; }); return o; };
+  org("org-0", "RAS Col", "Vino", {estado: "Activo"}); org("org-1", "Space Generation", "Marino", {estado: "En pausa"}); org("org-2", "IEEE México", "Rosa", {estado: "En pausa"});
+  org("org-3", "Proyectos académicos", "Verde", {estado: "Activo", nota: "Proyectos académicos y personales, como el rover aeroespacial."});
+  const proy = (id, d) => { if (!porId(col("volproy"), id) && !col("volproy").some(p => p.nombre === d.nombre)) col("volproy").push({id, creado: hoy(), inicio: "", fin: "", avance: "", equipo: "", link: "", nota: "", ...d}); };
+  proy("vp-nextgen", {nombre: "NextGen Robotics", org: "RAS Col", estado: "Planeando", rol: "Organizadora principal", inicio: "2027-01-01",
+    objetivo: "Bootcamp para futuros estudiantes y jóvenes ingenieros que quieran aprender y conocer la industria de la robótica. Virtual, con un cierre presencial.",
+    equipo: "Por convocar: patrocinios, marketing, industria y más."});
+  proy("vp-mkt", {nombre: "Marketing del comité", org: "RAS Col", estado: "En curso", rol: "Marketing y contenido", objetivo: "Posts, videos y más de lo que se vive y se hace en el equipo."});
+  proy("vp-roscon", {nombre: "ROSCon Latinoamérica", org: "RAS Col", estado: "Planeando", rol: "Apoyo y participación", inicio: "2027-01-01", objetivo: "Primera versión de ROSCon Latinoamérica en 2027, de la mano de RAS Col."});
+  proy("vp-rover", {nombre: "Rover aeroespacial", org: "Proyectos académicos", estado: "Planeando", rol: "Co-creadora", objetivo: "Crear un rover junto a un compañero, de la mano del mundo aeroespacial.", equipo: "Saray y un compañero"});
+  [["vt-ng1", "Convocar al equipo de patrocinios"], ["vt-ng2", "Convocar al equipo de marketing"], ["vt-ng3", "Convocar al equipo de industria"], ["vt-ng4", "Definir el formato: fases virtuales y cierre presencial"]]
+    .forEach(([id, t]) => { if (!porId(col("voltareas"), id)) col("voltareas").push({id, t, org: "RAS Col", proy: "vp-nextgen", fecha: "", prio: "Normal", hecha: false, creado: hoy()}); });
+  return true;
+}
 function filaTarea(t) {
   const p = porId(col("volproy"), t.proy), venc = t.fecha && t.fecha < hoy() && !t.hecha;
   return `<li class="vt ${t.hecha ? "hecha" : ""}" style="--mc:${colOrg(t.org)}">${check("vt-check", t.id, t.hecha)}
@@ -2451,7 +2467,7 @@ function filaTarea(t) {
     <button class="x" data-act="vt-borrar" data-id="${t.id}" aria-label="Borrar">✕</button></li>`;
 }
 function vVol() {
-  volSemilla();
+  volSemilla(); volSemilla2();
   const f = ui.volOrg || "Todas", orgs = volOrgs(), enF = x => f === "Todas" || x.org === f || x.nombre === f;
   const ps = col("volproy").filter(enF), ts = col("voltareas").filter(enF), hs = col("volhoras").filter(enF), mes = hoy().slice(0, 7);
   const pend = ts.filter(t => !t.hecha).sort((a, b) => (a.fecha || "9999").localeCompare(b.fecha || "9999")), hechas = ts.filter(t => t.hecha);
@@ -2461,7 +2477,7 @@ function vVol() {
   const org = f !== "Todas" ? orgDe(f) : null;
   return `
   <section class="hero hero-vol"><div>
-    <h2>${org ? esc(org.nombre) : "Mis voluntariados"} 🌍</h2><p>${org ? esc([org.rol, org.area].filter(Boolean).join(" · ") || "Toca «Editar» para poner tu cargo") : "RAS Col, Space Generation, IEEE México y las que sumes"}</p>
+    <h2>${org ? esc(org.nombre) : "Mis voluntariados"} 🌍</h2><p>${org ? esc([org.rol, org.area].filter(Boolean).join(" · ") || "Toca «Editar» para poner tu cargo") : "Tus organizaciones y proyectos: suma los que quieras con «+ Organización»"}</p>
     <div class="fila-btn" style="margin-top:14px">${btnNuevo("volproy", "+ Proyecto", "am")}<button class="btn ro" data-act="reg-nuevo" data-c="volhoras" ${org ? `data-k="org" data-v="${esc(org.nombre)}"` : ""}>+ Horas</button>${org ? `<button class="btn cl" data-act="reg-abrir" data-c="volorgs" data-id="${org.id}">✎ Editar</button>${org.link ? `<a class="btn cl" href="${esc(org.link)}" target="_blank" rel="noopener">Abrir enlace ↗</a>` : ""}` : ""}</div></div>
     <div class="stats">
       <div class="stat"><span class="num">${activos.length}</span><small>proyectos activos</small></div>
@@ -2472,7 +2488,7 @@ function vVol() {
   <div class="chips filtro-casa">${["Todas", ...orgs.map(o => o.nombre)].map(n => `<button class="chip ${n === f ? "vi" : ""}" data-act="vol-f" data-id="${esc(n)}">${n}</button>`).join("")}<button class="chip" data-act="reg-nuevo" data-c="volorgs">+ Organización</button></div>
   ${f === "Todas" ? `<div class="vol-orgs">${orgs.map(o => { const op = col("volproy").filter(p => p.org === o.nombre), ot = col("voltareas").filter(t => t.org === o.nombre && !t.hecha), act = op.filter(p => p.estado !== "Terminado"), c = VOL_COL[o.color] || PAL.ro;
       const av = act.length ? Math.round(act.reduce((s, p) => s + avanceProy(p), 0) / act.length) : 0;
-      return `<button class="vol-org" style="--mc:${c};--mt:${oscuro(c) ? PAL.cr : PAL.ma}" data-act="vol-f" data-id="${esc(o.nombre)}"><div class="vo-cab"><b>${esc(o.nombre)}</b><small>${esc(o.rol || "Sin cargo aún")}</small></div>
+      return `<button class="vol-org ${o.estado === "En pausa" ? "pausa" : ""}" style="--mc:${c};--mt:${oscuro(c) ? PAL.cr : PAL.ma}" data-act="vol-f" data-id="${esc(o.nombre)}"><div class="vo-cab"><b>${esc(o.nombre)}${o.estado && o.estado !== "Activo" ? ` <span class="chip">${esc(o.estado)}</span>` : ""}</b><small>${esc(o.rol || (o.estado === "En pausa" ? "En pausa por ahora" : "Sin cargo aún"))}</small></div>
         <div class="vo-cuerpo"><div class="anillo" style="--p:${av}"><span>${av}%</span></div><div><p><b>${act.length}</b> proyecto${act.length === 1 ? "" : "s"} activo${act.length === 1 ? "" : "s"}</p><p><b>${ot.length}</b> tarea${ot.length === 1 ? "" : "s"} pendiente${ot.length === 1 ? "" : "s"}</p>${ot[0] ? `<p class="sub">Próxima: ${esc(ot.sort((a, b) => (a.fecha || "9999").localeCompare(b.fecha || "9999"))[0].t)}</p>` : ""}</div></div></button>`; }).join("")}</div>` : ""}
   <section class="t s6 am"><h2>✅ Mis tareas</h2>
     <form class="f" data-form="vt-add"><input name="t" placeholder="Nueva tarea" required autocomplete="off">
@@ -2518,6 +2534,7 @@ MONTAR.vol = () => {
     options: {maintainAspectRatio: false, scales: {x: {stacked: true}, y: {stacked: true, beginAtZero: true, ticks: {callback: v => v + " h"}}}}});
 };
 Object.assign(VISTAS, {vol: vVol});
+try { if (volSemilla2()) guardar(); } catch (err) { console.warn(err); }
 
 { const h = decodeURIComponent(location.hash.slice(1)), g = localStorage.getItem("hub:vista"); actual = h in VISTAS ? h : g in VISTAS ? g : "inicio"; }
 pintar();
