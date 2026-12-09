@@ -271,7 +271,7 @@ function vFinanzas() {
   ${monedasPanel(mm)}
   <section class="t s12"><h2>Últimos 6 meses</h2><div class="fig" style="min-height:260px"><canvas id="ch-meses"></canvas></div></section>
   <section class="t s12"><h2>Movimientos</h2>
-    <ul class="lista mov">${mm.length ? [...mm].sort((a, b) => b.d.localeCompare(a.d)).map(x => `<li><span class="chip ${x.tipo === "ingreso" ? "am" : ""}">${fCorta(x.d)}</span><span class="txt">${esc(x.c)} <span class="sub">· ${x.cat}</span></span><span class="der ${x.tipo === "gasto" ? "neg" : ""}">${x.tipo === "gasto" ? "−" : "+"}${dinero(x.m, x.mon)}${(x.mon || monBase()) !== monBase() ? `<small class="conv">≈ ${dinero(mBase(x))}</small>` : ""}</span>${x.origen ? `<button class="chip am" data-act="ir" data-id="${x.origen.startsWith("colab") ? "colabs" : "redes"}" title="Se actualiza solo">auto</button>` : `<button class="x" data-act="mov-borrar" data-id="${x.id}" aria-label="Borrar">✕</button>`}</li>`).join("") : `<li class="vacio">Sin movimientos</li>`}</ul>
+    <ul class="lista mov">${mm.length ? [...mm].sort((a, b) => b.d.localeCompare(a.d)).map(x => `<li><span class="chip ${x.tipo === "ingreso" ? "am" : ""}">${fCorta(x.d)}</span><span class="txt">${esc(x.c)} <span class="sub">· ${x.cat}</span></span><span class="der ${x.tipo === "gasto" ? "neg" : ""}">${x.tipo === "gasto" ? "−" : "+"}${dinero(x.m, x.mon)}${(x.mon || monBase()) !== monBase() ? `<small class="conv">≈ ${dinero(mBase(x))}</small>` : ""}</span>${x.origen ? `<button class="chip am" data-act="ir" data-id="${(typeof ORIGEN_SEC !== "undefined" && ORIGEN_SEC[x.origen.split(":")[0]]) || "redes"}" title="Se actualiza solo">auto</button>` : `<button class="x" data-act="mov-borrar" data-id="${x.id}" aria-label="Borrar">✕</button>`}</li>`).join("") : `<li class="vacio">Sin movimientos</li>`}</ul>
   </section>`;
 }
 
@@ -4373,6 +4373,141 @@ Object.assign(FORM, { "inv-calc": d => { ui.calc = {ini: +d.ini || 0, mes: +d.me
 { const vi = VISTAS.inicio; VISTAS.inicio = (...a) => { const h = vi(...a); try { const f = resumenMes(hoy().slice(0, 7))[0]; return h.replace(/(<section class="t s6 cr"><h2>Este mes[\s\S]*?<\/h2>)/, `$1<p class="fin-frase">${f}</p>`); } catch { return h; } }; }
 
 document.addEventListener("change", e => { const i = e.target; if (i.closest?.(".estrellas-in")) { const o = i.closest(".estrellas-in").querySelector(".est-val"); if (o) o.textContent = String(+i.value).replace(".", ","); } });
+/* =========================================================
+   v20: TODO CONECTADO (Finanzas y Agenda), BUSCADOR GLOBAL, COPIAS AUTOMÁTICAS
+   ========================================================= */
+// --- campos de costo donde faltaban ---
+if (!DEF.citas.campos.some(k => k.n === "costo")) DEF.citas.campos.push(F("costo", "Costo de la cita", "num"), F("moneda", "Moneda", "sel", {o: () => monOpc()}));
+if (!DEF.cursos.campos.some(k => k.n === "moneda")) { const i = DEF.cursos.campos.findIndex(k => k.n === "precio"); DEF.cursos.campos.splice(i + 1, 0, F("moneda", "Moneda", "sel", {o: () => monOpc()})); }
+// --- más orígenes automáticos para Finanzas (se recalculan cada vez que algo cambia) ---
+const mesesEntre = (a, b) => { const r = []; let [y, m] = a.split("-").map(Number); const [y2, m2] = b.split("-").map(Number); while ((y < y2 || (y === y2 && m <= m2)) && r.length < 120) { r.push(`${y}-${String(m).padStart(2, "0")}`); m++; if (m > 12) { m = 1; y++; } } return r; };
+function finanzasExtra(quiero) {
+  const set = (k, o) => { if (+o.m > 0 && !(o.d > hoy())) quiero.set(k, {mon: monBase(), d: hoy(), ...o, m: +o.m}); };
+  col("cursos").forEach(c => { if (c.estado !== "Quiero hacer") set("curso:" + c.id, {tipo: "gasto", c: `Curso: ${c.nombre}`, m: c.precio, mon: c.moneda || monBase(), cat: "Educación", d: c.inicio || c.creado || hoy()}); });
+  col("citas").forEach(c => set("cita:" + c.id, {tipo: "gasto", c: `Cita: ${c.especialidad}${c.doctor ? " · " + c.doctor : ""}`, m: c.costo, mon: c.moneda || monBase(), cat: "Salud", d: c.fecha || c.creado || hoy()}));
+  col("vreservas").forEach(r => { const v = porId(col("viajes"), r.viaje); if (v?.aFinanzas === false) return; set("reserva:" + r.id, {tipo: "gasto", c: `${v ? nombreV(v) + ": " : ""}${r.titulo}`, m: r.precio, mon: r.moneda || monBase(), cat: "Viajes", d: r.creado || r.fecha || hoy()}); });
+  col("inversiones").forEach(x => set("inv:" + x.id, {tipo: "gasto", c: `Inversión: ${x.n}`, m: x.aporte, mon: x.mon || monBase(), cat: "Ahorro", d: x.desde || x.creado || hoy()}));
+  col("almaherr").forEach(h => { if (!(+h.m > 0)) return; const ini = (h.fecha || h.creado || hoy()).slice(0, 7);
+    mesesEntre(ini, hoy().slice(0, 7)).forEach((mes, i) => { if (h.ciclo === "Año" && i % 12) return; set(`herr:${h.id}:${mes}`, {tipo: "gasto", c: `Alma Studio · ${h.n}`, m: h.m, mon: h.mon || monBase(), cat: "Negocio", d: mes === ini ? (h.fecha || h.creado || mes + "-01") : mes + "-" + ((h.fecha || h.creado || "-01").slice(8, 10) || "01")}); }); });
+  (db.comidas?.reg || []).forEach(x => { if (x.tipo === "fuera" && +x.pago > 0) set("comida:" + x.id, {tipo: "gasto", c: `Comí fuera: ${x.n}`, m: x.pago, mon: x.mon || monBase(), cat: "Comida", d: x.d}); });
+}
+{ const fa = finanzasAlma; finanzasAlma = q => { fa(q); try { finanzasExtra(q); } catch (err) { console.warn(err); } }; }
+const ORIGEN_SEC = {colab: "colabs", venta: "redes", viaje: "viajes", alma: "agencia", herr: "agencia", curso: "cursos", cita: "salud", reserva: "viajes", inv: "finanzas", comida: "casa"};
+// «Comí fuera» con lo que pagué
+{ const ff = FORM["reg-fuera"]; FORM["reg-fuera"] = d => { ff(d); const r = regC()[regC().length - 1]; if (r && +d.pago > 0) { r.pago = +d.pago; r.mon = d.mon || monBase(); aviso("Registrado en Comidas y en Finanzas 🍽"); } }; }
+{ const fa = formAgregar; formAgregar = () => fa().replace('<label class="campo">Dónde o nota', `<label class="campo">¿Cuánto pagaste? (opcional)<input type="number" name="pago" min="0" step="0.01" placeholder="Pasa solo a Finanzas"></label><label class="campo">Moneda<select name="mon">${MONEDAS.map(([m, f]) => `<option value="${m}" ${m === monBase() ? "selected" : ""}>${f} ${m}</option>`).join("")}</select></label><label class="campo">Dónde o nota`); }
+// --- Tareas de todas las secciones en la Agenda ---
+function tareasTodas() {
+  const t = [], add = (o) => t.push(o);
+  col("almatareas").forEach(x => add({c: "almatareas", id: x.id, t: x.t + (x.cliente ? " · " + x.cliente : ""), d: x.fecha, h: x.hora, hecha: !!x.hecha, sec: "agencia", ic: "✨", de: "Alma Studio"}));
+  col("voltareas").forEach(x => add({c: "voltareas", id: x.id, t: x.t, d: x.fecha, hecha: !!x.hecha, sec: "vol", ic: "🌍", de: "Voluntariado"}));
+  col("evals").forEach(x => add({c: "evals", id: x.id, t: `${x.tipo ? x.tipo + ": " : ""}${x.titulo}${x.materia ? " · " + x.materia : ""}`, d: x.fecha, h: x.hora, hecha: hecha(x), sec: "uni", ic: "📝", de: "Universidad"}));
+  db.tablero.forEach(x => add({c: "tablero", id: x.id, t: x.t, d: x.f, hecha: x.col === 2, sec: "negocio", ic: "💼", de: "Negocio"}));
+  col("contenido").forEach(x => x.fecha && add({c: "contenido", id: x.id, t: `Publicar: ${x.titulo}`, d: x.fecha, h: x.hora, hecha: x.estado === "Publicado", sec: "redes", ic: "📱", de: "Redes"}));
+  col("colabs").forEach(x => x.entrega && add({c: "colabs", id: x.id, t: `Entrega para ${x.marca}`, d: x.entrega, hecha: ["Entregada", "Pagada"].includes(x.estado), sec: "colabs", ic: "📦", de: "UGC"}));
+  col("citas").forEach(x => x.fecha && add({c: "citas", id: x.id, t: x.especialidad + (x.doctor ? " · " + x.doctor : ""), d: x.fecha, h: x.hora, hecha: x.fecha < hoy(), sec: "salud", ic: "🩺", de: "Salud"}));
+  col("volproy").forEach(x => x.fin && add({c: "volproy", id: x.id, t: `Entrega: ${x.nombre}`, d: x.fin, hecha: x.estado === "Terminado", sec: "vol", ic: "🚀", de: "Voluntariado"}));
+  return t;
+}
+function tareasPanel(d = ui.dia) {
+  const T = tareasTodas(), delDia = T.filter(x => x.d === d), atras = d === hoy() ? T.filter(x => x.d && x.d < d && !x.hecha) : [], sin = d === hoy() ? T.filter(x => !x.d && !x.hecha && ["almatareas", "voltareas", "tablero"].includes(x.c)) : [];
+  if (!delDia.length && !atras.length && !sin.length) return `<div class="tx-panel"><h3>📋 Tareas de tus secciones</h3><p class="sub">Nada de otras secciones para este día.</p></div>`;
+  const li = x => `<li class="${x.hecha ? "hecha" : ""}"><button class="tx-check ${x.hecha ? "on" : ""}" data-act="tx-hecha" data-c="${x.c}" data-id="${x.id}" aria-label="Hecha">${x.hecha ? "✓" : ""}</button><span class="txt"><b>${x.ic} ${esc(x.t)}</b><br><small>${x.de}${x.h ? " · " + x.h : ""}${x.d && x.d !== d ? " · " + fCorta(x.d) : ""}</small></span><button class="chip mini-c" data-act="ir" data-id="${x.sec}">Ir</button></li>`;
+  return `<div class="tx-panel"><h3>📋 Tareas de tus secciones</h3>${atras.length ? `<p class="tx-sub atras">Atrasadas (${atras.length})</p><ul class="lista tx-l">${atras.sort((a, b) => a.d.localeCompare(b.d)).map(li).join("")}</ul>` : ""}
+    ${delDia.length ? `<ul class="lista tx-l">${delDia.sort((a, b) => (a.h || "99").localeCompare(b.h || "99")).map(li).join("")}</ul>` : ""}
+    ${sin.length ? `<details><summary class="tx-sub">Sin fecha (${sin.length})</summary><ul class="lista tx-l">${sin.map(li).join("")}</ul></details>` : ""}</div>`;
+}
+{ const la = ladoAgenda; ladoAgenda = () => { const h = la(), m = '<h3 style="margin-top:14px">📅 Eventos</h3>'; if (h.includes(m)) return h.replace(m, tareasPanel() + m); const i = h.lastIndexOf("</section>"); return i < 0 ? h + tareasPanel() : h.slice(0, i) + tareasPanel() + h.slice(i); }; }
+{ const ee = eventosExtra; eventosExtra = () => { const ev = ee(); db.tablero.forEach(x => { if (!x.f || x.col === 2) return; const f2 = fecha(x.f); f2.setDate(f2.getDate() + 1); ev.push({id: `x|tablero|${x.id}|f`, title: `💼 ${x.t}`, start: fecha(x.f), end: f2, allDay: true, backgroundColor: PAL.am, textColor: PAL.ma}); }); return ev; }; }
+Object.assign(ACT, {
+  "tx-hecha": el => { const c = el.dataset.c, id = el.dataset.id;
+    if (c === "tablero") { const x = porId(db.tablero, id); if (x) x.col = x.col === 2 ? 0 : 2; }
+    else { const x = porId(col(c), id); if (!x) return;
+      if (c === "almatareas" || c === "voltareas") x.hecha = !x.hecha;
+      else if (c === "evals") x.estado = hecha(x) ? "Pendiente" : "Entregado";
+      else if (c === "contenido") x.estado = x.estado === "Publicado" ? "Programado" : "Publicado";
+      else if (c === "colabs") x.estado = ["Entregada", "Pagada"].includes(x.estado) ? "En producción" : "Entregado";
+      else if (c === "volproy") x.estado = x.estado === "Terminado" ? "En curso" : "Terminado";
+      else { regAbierto = {c, id}; return; } }
+    if (actual === "agenda") { guardar(); const l = document.getElementById("lado-agenda"); if (l) l.outerHTML = ladoAgenda(); try { ec?.setOption("events", [...db.eventos.map(aEc), ...eventosExtra()]); } catch {} return false; } }
+});
+// --- Buscador global ---
+const COL_SEC = {contenido: "redes", metricas: "redes", productos: "redes", ventas: "redes", banco: "redes", colabs: "colabs", tarifas: "colabs", agencia: "agencia", servicios: "agencia", almatareas: "agencia", almapagos: "agencia", almaherr: "agencia",
+  capitulos: "libro", personajes: "libro", linea: "libro", mundo: "libro", libros: "lecturas", citas: "salud", medicamentos: "salud", registros: "salud", contactos: "salud", cursos: "cursos", viajes: "viajes", vlugares: "viajes", vreservas: "viajes", vgastos: "viajes", vfotos: "viajes", vtracks: "viajes",
+  materias: "uni", evals: "uni", volorgs: "vol", volproy: "vol", voltareas: "vol", volhoras: "vol", recetas: "casa", notas: "ideas", entrenos: "gym", inversiones: "finanzas", metasahorro: "finanzas"};
+const SEC_N = Object.fromEntries(SECC.map(s => [s[0], s[2] + " " + s[1]]));
+function indiceBusqueda() {
+  const r = [], txt = o => Object.values(o).filter(v => typeof v === "string" && !v.startsWith("data:")).join(" ");
+  Object.keys(DEF).forEach(c => { let l; try { l = col(c); } catch { return; } (l || []).forEach(x => r.push({t: x[DEF[c].tit] || "(sin título)", q: txt(x), de: DEF[c].uno, sec: COL_SEC[c] || null, abrir: {c, id: x.id}})); });
+  db.eventos.forEach(e => r.push({t: e.t, q: `${e.t} ${e.nota || ""}`, de: `evento · ${fCorta(e.d)}`, sec: "agenda", dia: e.d}));
+  (db.porHacer || []).forEach(e => r.push({t: e.t, q: e.t, de: `quiero hacer · ${fCorta(e.d)}`, sec: "agenda", dia: e.d}));
+  db.metas.forEach(m => r.push({t: m.t, q: `${m.t} ${m.porque || ""} ${(m.acciones || []).map(a => a.t || a).join(" ")}`, de: "meta", sec: "metas", meta: m.id}));
+  db.movs.forEach(m => r.push({t: m.c, q: `${m.c} ${m.cat}`, de: `${m.tipo} · ${dinero(m.m, m.mon)} · ${fCorta(m.d)}`, sec: "finanzas", mes: m.d.slice(0, 7)}));
+  db.tablero.forEach(x => r.push({t: x.t, q: x.t, de: "tarea de negocio", sec: "negocio"}));
+  db.habitos.forEach(h => r.push({t: h.t, q: h.t, de: "hábito", sec: "habitos"}));
+  (db.dejar || []).forEach(h => r.push({t: h.t, q: h.t, de: "hábito por dejar", sec: "habitos"}));
+  Object.entries(db.listas || {}).forEach(([k, ls]) => (ls || []).forEach(x => r.push({t: x.t, q: x.t, de: `lista ${k}`, sec: "casa"})));
+  (db.casaX?.items || []).forEach(x => r.push({t: x.t, q: `${x.t} ${x.nota || ""}`, de: `intercambio · ${x.cat}`, sec: "casa"}));
+  Object.entries(db.diario || {}).forEach(([d, e]) => { const q = txt(e); if (q.trim()) r.push({t: `Agradecimiento del ${fCorta(d)}`, q, de: "diario", sec: "diario", ddia: d}); });
+  try { PLATOS.forEach(p => r.push({t: p.n, q: `${p.n} ${p.ing.join(" ")}`, de: "receta", sec: "casa", plato: p.id})); } catch {}
+  return r;
+}
+function buscarHTML() {
+  const q = sinTilde((ui.bq || "").trim()), ws = q.split(/\s+/).filter(Boolean);
+  const res = ws.length ? indiceBusqueda().map(x => { const s = sinTilde(x.q + " " + x.t), tt = sinTilde(x.t); if (!ws.every(w => s.includes(w))) return null; return {...x, p: (tt.startsWith(ws[0]) ? 3 : 0) + (ws.every(w => tt.includes(w)) ? 2 : 0)}; }).filter(Boolean).sort((a, b) => b.p - a.p).slice(0, 60) : [];
+  ui.bres = res;
+  return `<div class="buscador" role="dialog" aria-label="Buscar en toda la app"><div class="bq-caja"><span>🔎</span><input id="bq" data-bq placeholder="Busca lo que sea: una tarea, un libro, un gasto, una marca…" value="${esc(ui.bq || "")}" autocomplete="off"><button class="btn cl mini" data-act="buscar-cerrar">Esc</button></div>
+    <ul class="bq-res">${res.map((x, i) => `<li><button data-act="buscar-ir" data-id="${i}"><b>${esc(x.t)}</b><small>${esc(x.de)}${x.sec ? " · " + (SEC_N[x.sec] || x.sec) : ""}</small></button></li>`).join("") || (ws.length ? `<li class="vacio">No encontré nada con «${esc(ui.bq)}»</li>` : `<li class="vacio">Escribe para buscar en todas tus secciones. Atajo: Ctrl + K</li>`)}</ul></div>`;
+}
+function abrirBuscador() { let b = document.getElementById("buscador"); if (!b) { b = document.createElement("div"); b.id = "buscador"; b.className = "buscador-fondo"; document.body.appendChild(b); b.addEventListener("click", e => { if (e.target === b) cerrarBuscador(); }); }
+  b.hidden = false; b.innerHTML = buscarHTML(); const i = b.querySelector("#bq"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+function cerrarBuscador() { const b = document.getElementById("buscador"); if (b) b.hidden = true; }
+document.addEventListener("input", e => { if (e.target.matches?.("[data-bq]")) { ui.bq = e.target.value; const ul = document.querySelector(".bq-res"); const tmp = document.createElement("div"); tmp.innerHTML = buscarHTML(); ul.replaceWith(tmp.querySelector(".bq-res")); } });
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); abrirBuscador(); }
+  else if (e.key === "Escape" && !document.getElementById("buscador")?.hidden) cerrarBuscador();
+  else if (e.key === "Enter" && e.target.matches?.("[data-bq]")) document.querySelector(".bq-res button")?.click();
+});
+Object.assign(ACT, {
+  "buscar": () => { abrirBuscador(); return false; },
+  "buscar-cerrar": () => { cerrarBuscador(); return false; },
+  "buscar-ir": el => { const x = ui.bres?.[+el.dataset.id]; if (!x) return false; cerrarBuscador();
+    if (x.dia) ui.dia = x.dia; if (x.mes) ui.fmes = x.mes; if (x.ddia) ui.ddia = x.ddia;
+    if (x.plato) { ui.sub.casa = "Comidas"; ui.comSub = "Recetario"; }
+    if (x.abrir?.c === "recetas" || x.abrir?.c === "notas") { ui.sub.casa = "Comidas"; ui.comSub = "Recetario"; }
+    if (x.abrir?.c === "inversiones" || x.abrir?.c === "metasahorro") ui.finSub = "Inversiones";
+    if (x.sec) ir(x.sec);
+    if (x.abrir) { regAbierto = x.abrir; }
+    if (x.meta) { metaAbierta = x.meta; }
+    if (x.plato) { ui.recPor = 1; pantalla = {modo: "receta", id: x.plato, forzar: true}; }
+    pintar(); return false; }
+});
+{ const cab = document.querySelector(".cabecera > .btn-icono"); if (cab && !document.querySelector("[data-act=buscar]")) cab.insertAdjacentHTML("beforebegin", `<button class="btn-icono btn-buscar" data-act="buscar" aria-label="Buscar en toda la app" title="Buscar (Ctrl + K)">🔎</button>`); }
+// --- Copias de seguridad automáticas (en este dispositivo, una por día, se guardan 14) ---
+const COPIAS_DB = "hub-copias";
+function idbCopias() { return new Promise((ok, mal) => { const r = indexedDB.open(COPIAS_DB, 1); r.onupgradeneeded = () => r.result.createObjectStore("copias", {keyPath: "d"}); r.onsuccess = () => ok(r.result); r.onerror = () => mal(r.error); }); }
+async function copiasLista() { const b = await idbCopias(); return new Promise(ok => { const q = b.transaction("copias").objectStore("copias").getAll(); q.onsuccess = () => ok((q.result || []).sort((a, b) => b.d.localeCompare(a.d))); q.onerror = () => ok([]); }); }
+async function hacerCopia(forzar = false) {
+  try { const b = await idbCopias(), d = hoy(), ls = await copiasLista(); if (!forzar && ls[0]?.d === d) return false;
+    const json = JSON.stringify(db), st = b.transaction("copias", "readwrite").objectStore("copias");
+    st.put({d, t: new Date().toISOString(), json, kb: Math.round(json.length / 1024)});
+    ls.filter(x => x.d !== d).slice(13).forEach(x => st.delete(x.d)); localStorage.setItem("hub:ultCopia", new Date().toISOString()); return true; } catch (err) { console.warn(err); return false; }
+}
+async function restaurarCopia(d) { const ls = await copiasLista(), c = ls.find(x => x.d === d); if (!c) return;
+  await hacerCopia(true); db = Object.assign(VACIO(), JSON.parse(c.json)); guardar(); aviso(`Restaurada la copia del ${fCorta(d)} ✓`); pintar(); }
+function descargarCopiaJSON(json, nombre) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([json], {type: "application/json"})); a.download = nombre; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+setTimeout(() => hacerCopia(), 4000); setInterval(() => hacerCopia(), 60 * 60 * 1000);
+async function pintarCopias() { const el = document.getElementById("copias-l"); if (!el) return; const ls = await copiasLista();
+  el.innerHTML = ls.length ? ls.map(c => `<li><span class="txt"><b>${fLarga(c.d)}</b><br><small>${new Date(c.t).toLocaleTimeString("es", {hour: "2-digit", minute: "2-digit"})} · ${c.kb} KB</small></span><button class="btn cl mini" data-act="copia-bajar" data-id="${c.d}">⬇ Descargar</button><button class="btn am mini" data-act="copia-restaurar" data-id="${c.d}">↺ Restaurar</button></li>`).join("") : `<li class="vacio">Aún no hay copias. Se hace la primera en unos segundos.</li>`; }
+{ const va = VISTAS.ajustes; VISTAS.ajustes = (...a) => `<section class="t s12 copias"><h2>🛟 Copias de seguridad automáticas</h2><p class="sub">Cada día la app guarda sola una copia de todo en este dispositivo y conserva las últimas 14. Si algo se borra o la sincronización falla, puedes volver a una copia anterior. Antes de restaurar, guardo una copia de cómo está todo ahora, por si te arrepientes.</p>
+  <div class="fila-btn" style="margin:8px 0"><button class="btn mini" data-act="copia-ya">Hacer una copia ahora</button></div><ul class="lista" id="copias-l"><li class="vacio">Cargando…</li></ul></section>` + va(...a); }
+{ const m0 = MONTAR.ajustes; MONTAR.ajustes = () => { m0?.(); pintarCopias(); }; }
+Object.assign(ACT, {
+  "copia-ya": () => { hacerCopia(true).then(ok => { aviso(ok ? "Copia guardada ✓" : "No se pudo guardar la copia"); pintarCopias(); }); return false; },
+  "copia-bajar": el => { copiasLista().then(ls => { const c = ls.find(x => x.d === el.dataset.id); if (c) descargarCopiaJSON(c.json, `hub-de-vida-${c.d}.json`); }); return false; },
+  "copia-restaurar": el => { const d = el.dataset.id; if (el.dataset.ok !== "1") { el.dataset.ok = "1"; el.textContent = "¿Seguro? Toca otra vez"; setTimeout(() => { el.dataset.ok = ""; el.textContent = "↺ Restaurar"; }, 4000); return false; } restaurarCopia(d); return false; }
+});
+
 { const h = decodeURIComponent(location.hash.slice(1)), g = localStorage.getItem("hub:vista"); actual = h in VISTAS ? h : g in VISTAS ? g : "inicio"; }
 pintar();
 iniciarSync();

@@ -970,3 +970,18 @@ fieldset{border:0;padding:0}legend{font-weight:800;margin-bottom:2px}
 .sagas-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
 .saga{border:2px solid var(--ma);border-radius:16px;padding:12px;background:var(--cr);box-shadow:3px 3px 0 var(--ro);display:grid;gap:6px}
 .saga ol{margin:4px 0 0;padding:0;list-style:none;display:grid;gap:3px;font-size:.9rem}
+/* v20 buscador, tareas, copias */
+.cabecera{gap:10px}.btn-buscar{margin-left:auto}
+.buscador-fondo{position:fixed;inset:0;background:rgba(20,33,61,.45);z-index:90;display:flex;justify-content:center;align-items:flex-start;padding:8vh 12px 12px}
+.buscador-fondo[hidden]{display:none}
+.buscador{width:min(680px,100%);background:var(--cr);border:3px solid var(--ma);border-radius:22px;box-shadow:6px 6px 0 var(--ro);overflow:hidden;max-height:80vh;display:flex;flex-direction:column}
+.bq-caja{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:2px solid var(--ma);background:var(--am2)}
+.bq-caja input{flex:1;border:0;background:none;font:inherit;font-size:1.1rem;outline:none;min-width:0}
+.bq-res{list-style:none;margin:0;padding:6px;overflow:auto}
+.bq-res button{width:100%;text-align:left;background:none;border:0;border-radius:12px;padding:9px 12px;font:inherit;color:var(--ma);cursor:pointer;display:grid}
+.bq-res button:hover,.bq-res button:focus-visible{background:var(--ro2);outline:none}.bq-res small{opacity:.7}.bq-res .vacio{padding:14px}
+.tx-panel{margin-top:16px;border-top:2px dashed var(--ma);padding-top:12px}.tx-panel h3{margin:0 0 6px}
+.tx-sub{font-weight:700;font-size:.85rem;margin:8px 0 4px}.tx-sub.atras{color:var(--vi)}
+.tx-l li{align-items:center}.tx-l li.hecha .txt{opacity:.5;text-decoration:line-through}
+.tx-check{width:26px;height:26px;border-radius:8px;border:2px solid var(--ma);background:var(--cr);flex:none;cursor:pointer;font-weight:700;color:var(--cr)}.tx-check.on{background:var(--vi)}
+.tx-panel{margin-bottom:6px}
