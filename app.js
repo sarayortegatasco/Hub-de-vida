@@ -4821,6 +4821,93 @@ Object.assign(FORM, {
 function ajedrezInicio() { const A = db.ajedrez; if (!A) return ""; const d = azDia(); return `<section class="t s6 az-ini"><h2>♟ Ajedrez hoy <button class="btn cl mini" data-act="ir" data-id="ajedrez">Entrenar</button></h2><p class="sub">🧩 ${d.ej}/5 ejercicios · ${d.ap ? "📖 ✓" : "📖 apertura pendiente"} · ${d.pj ? "♟ ✓" : "♟ partida pendiente"}</p></section>`; }
 
 window.__hub = {get ui() { return ui; }};
+/* =========================================================
+   v22: REVISIÓN SEMANAL MÁS COMPLETA + RECORDATORIOS
+   ========================================================= */
+// --- más datos en la revisión ---
+{ const r0 = revision; revision = (tipo, off = 0) => { const r = r0(tipo, off); try {
+  const [a, b] = rangoRev(tipo, off), finR = b < hoy() ? b : hoy(), dias = difDias(a, finR) + 1;
+  // gastos: en qué se fue y comparación con el periodo anterior
+  const [pa, pb] = rangoRev(tipo, off - 1), gas = l => l.filter(x => x.tipo === "gasto" && x.cat !== "Ahorro"), mv = gas(db.movs.filter(x => enR(x.d, a, b))), ant = gas(db.movs.filter(x => enR(x.d, pa, pb)));
+  const tot = mv.reduce((s, x) => s + mBase(x), 0), totA = ant.reduce((s, x) => s + mBase(x), 0), por = {}; mv.forEach(x => por[x.cat] = (por[x.cat] || 0) + mBase(x));
+  const top = Object.entries(por).sort((x, y) => y[1] - x[1])[0];
+  if (top) r.bien.push(`🧾 Tu mayor gasto fue en ${top[0].toLowerCase()}: ${dinero(top[1])}${totA ? `. En total gastaste ${Math.abs(Math.round((tot - totA) / totA * 100))} % ${tot > totA ? "más" : "menos"} que ${tipo === "semana" ? "la semana" : tipo === "mes" ? "el mes" : "el año"} anterior` : ""}.`);
+  // gimnasio
+  const ent = col("entrenos").filter(e => enR(e.fecha, a, b)), min = ent.reduce((s, e) => s + (+e.min || 0), 0);
+  if (ent.length) { r.bien.push(`💪 Entrenaste ${ent.length} ${ent.length === 1 ? "vez" : "veces"} (${min} minutos).`); r.cifras.push([ent.length, "entrenos"]); }
+  else if (db.gym) r.falta.push("💪 No registraste entrenos en este periodo.");
+  // comidas
+  const reg = (db.comidas?.reg || []).filter(x => enR(x.d, a, b));
+  if (reg.length) { const dReg = new Set(reg.map(x => x.d)), kc = Math.round(reg.reduce((s, x) => s + (+x.kcal || 0), 0) / dReg.size), pr = Math.round(reg.reduce((s, x) => s + (+x.p || 0), 0) / dReg.size), M = db.comidas?.metas, fuera = reg.filter(x => x.tipo === "fuera").length;
+    r.bien.push(`🍽 Registraste tus comidas ${dReg.size} de ${dias} días: promedio de ${kc} kcal y ${pr} g de proteína al día${M?.kcal ? ` (tu meta: ${M.kcal} kcal y ${M.p} g)` : ""}.`);
+    if (fuera) (fuera > dias / 2 ? r.falta : r.bien).push(`🍔 Comiste fuera ${fuera} ${fuera === 1 ? "vez" : "veces"}.`);
+    if (M?.p && pr < M.p * .8) r.act.push(`🥚 Te faltó proteína: llevas ${pr} g de ${M.p} g en promedio. Mira las recetas con «Alta proteína».`); }
+  // idiomas y ajedrez
+  const I = db.idiomas; if (I) { let s = 0; for (const d in I.dias) if (enR(d, a, b)) s += I.dias[d].seg || 0; const m = Math.round(s / 60); if (m) { r.bien.push(`🗣 Practicaste idiomas ${m} minutos.`); r.cifras.push([m, "min de idiomas"]); } else r.falta.push("🗣 No practicaste idiomas."); }
+  const A = db.ajedrez; if (A) { let ej = 0, pj = 0; for (const d in A.dias) if (enR(d, a, b)) { ej += A.dias[d].ej || 0; pj += A.dias[d].pj || 0; } if (ej || pj) r.bien.push(`♟ Hiciste ${ej} ejercicios de ajedrez${pj ? ` y jugaste ${pj} ${pj === 1 ? "partida" : "partidas"}` : ""}.`); }
+  // lecturas en curso
+  const leyendo = col("libros").filter(l => l.estado === "Leyendo"); if (leyendo.length && !r.bien.some(x => x.startsWith("📚"))) r.falta.push(`📚 Sigues leyendo ${leyendo.map(l => `«${esc(l.titulo)}»`).join(", ")}.`);
+  } catch (err) { console.warn(err); } return r; }; }
+// --- planear la semana siguiente ---
+const planSem = () => db.planSem ||= {};
+const lunesSig = () => masDias(lunes(hoy()), 7);
+function bloquePlan() { const k = new Date().getDay() === 0 || new Date().getDay() >= 5 ? lunesSig() : lunes(hoy()), P = planSem()[k] || {}, pr = P.pr || ["", "", ""];
+  return `<div class="rev-bloque plan"><h3>🗓 Planea tu semana del ${fCorta(k)}</h3><form class="f fg plan-f" data-form="rev-plan" data-k="${k}">
+    ${[0, 1, 2].map(i => `<label class="campo full">Prioridad ${i + 1}<input name="p${i}" value="${esc(pr[i] || "")}" placeholder="${["Lo más importante que quiero lograr", "Algo que me acerque a mis metas 2027", "Algo para mí (descanso, salud, alegría)"][i]}"></label>`).join("")}
+    <label class="campo full">¿Qué harás distinto esta semana?<input name="dist" value="${esc(P.dist || "")}" placeholder="Ej: dormir antes de las 11, no comer fuera entre semana…"></label>
+    <label class="campo full">Algo que te ilusiona<input name="ilu" value="${esc(P.ilu || "")}" placeholder="Ej: la llamada con la marca, el viaje…"></label>
+    <div class="fila-btn full"><button class="btn am">Guardar mi plan</button></div></form><p class="sub">Tus 3 prioridades pasan a «Prioridades de la semana» en Inicio.</p></div>`; }
+{ const h0 = revisionHTML; revisionHTML = (tipo, off) => { const h = h0(tipo, off); return tipo === "semana" && off >= -1 ? h.replace('<p class="rev-frase">', bloquePlan() + '<p class="rev-frase">') : h; }; }
+Object.assign(FORM, {"rev-plan": (d, f) => { const k = f.dataset.k, pr = [d.p0, d.p1, d.p2].map(x => (x || "").trim()).filter(Boolean);
+  planSem()[k] = {pr, dist: (d.dist || "").trim(), ilu: (d.ilu || "").trim(), creado: hoy()};
+  if (pr.length) { db.prioridades = db.prioridades.filter(x => !x.plan || x.hecha); pr.forEach(t => { if (!db.prioridades.some(x => x.t === t && !x.hecha)) db.prioridades.push({id: uid(), t, hecha: false, plan: k}); }); }
+  aviso("Plan de la semana guardado 💛"); fiesta(40); if (pantalla?.modo === "rev") { pantalla.forzar = true; setTimeout(pintarPantalla, 0); } }});
+// al empezar la semana, las prioridades hechas de la anterior se limpian
+{ const k = "hub:prio-sem", l = lunes(hoy()); if (localStorage.getItem(k) !== l) { if (localStorage.getItem(k)) db.prioridades = db.prioridades.filter(x => !x.hecha); localStorage.setItem(k, l); } }
+// --- Recordatorios ---
+const RC = () => db.recordar ||= {tareas: true, habitos: true, citas: true, horaH: "20:00", horaT: "08:00", revision: true};
+const medsActivos = () => col("medicamentos").filter(m => m.activo && (!m.hasta || m.hasta >= hoy()) && (!m.desde || m.desde <= hoy()));
+const horasMed = m => String(m.horarios || "").split(/[,;\s]+/).map(x => x.trim()).filter(x => /^\d{1,2}:\d{2}$/.test(x)).map(x => x.padStart(5, "0"));
+const difHM = (a, b) => (+a.slice(0, 2) * 60 + +a.slice(3)) - (+b.slice(0, 2) * 60 + +b.slice(3));
+function avisosHoy() { const R = RC(), av = [], d = hoy(), ahora = new Date(), hm = ahora.toTimeString().slice(0, 5);
+  if (R.tareas && hm >= (R.horaT || "08:00")) { const t = tareasTodas().filter(x => !x.hecha && x.d === d), ph = (db.porHacer || []).filter(x => x.d === d && !x.hecha), ev = db.eventos.filter(e => e.d === d);
+    if (t.length + ph.length + ev.length) av.push(["📋", `Hoy tienes ${[ev.length && `${ev.length} ${ev.length === 1 ? "evento" : "eventos"}`, t.length && `${t.length} ${t.length === 1 ? "tarea" : "tareas"} de tus secciones`, ph.length && `${ph.length} en «Quiero hacer hoy»`].filter(Boolean).join(", ")}.`, "tareas-" + d]);
+    const atras = tareasTodas().filter(x => !x.hecha && x.d && x.d < d && x.c !== "citas"); if (atras.length) av.push(["⏰", `Tienes ${atras.length} ${atras.length === 1 ? "tarea atrasada" : "tareas atrasadas"}.`, "atras-" + d]); }
+  if (R.citas) { col("citas").filter(c => c.fecha === masDias(d, 1) || c.fecha === d).forEach(c => av.push(["🩺", `${c.fecha === d ? "Hoy" : "Mañana"}${c.hora ? " a las " + c.hora : ""}: ${c.especialidad}${c.lugar ? " en " + c.lugar : ""}.`, "cita-" + c.id + c.fecha]));
+    medsActivos().forEach(m => horasMed(m).forEach(h => { if (hm >= h && difHM(hm, h) < 180) av.push(["💊", `Hora de ${m.nombre}${m.dosis ? " · " + m.dosis : ""} (${h})`, "med-" + m.id + d + h]); })); }
+  if (R.habitos && hm >= (R.horaH || "20:00")) { const f = db.habitos.filter(h => !h.dias[d]); if (f.length) av.push(["✔", `Te faltan ${f.length} ${f.length === 1 ? "hábito" : "hábitos"} hoy: ${f.slice(0, 3).map(h => h.t).join(", ")}.`, "hab-" + d]); }
+  if (R.revision && new Date().getDay() === 0 && hm >= "17:00") av.push(["📊", "Es domingo: mira tu revisión de la semana y planea la siguiente.", "rev-" + d]);
+  return av; }
+function notificarTodo() { try { if (!("Notification" in window) || Notification.permission !== "granted") return; const K = "hub:avisos:" + hoy(), ya = JSON.parse(localStorage.getItem(K) || "[]");
+  avisosHoy().forEach(([i, t, id]) => { if (ya.includes(id)) return; ya.push(id); navigator.serviceWorker?.ready.then(r => r.showNotification("Hub de Vida", {body: `${i} ${t}`, icon: "icons/icon-192.png", tag: id})).catch(() => { try { new Notification("Hub de Vida", {body: `${i} ${t}`}); } catch {} }); });
+  localStorage.setItem(K, JSON.stringify(ya)); } catch {} }
+setTimeout(notificarTodo, 3000); setInterval(() => { if (!document.hidden) notificarTodo(); }, 5 * 60 * 1000); document.addEventListener("visibilitychange", () => { if (!document.hidden) notificarTodo(); });
+function icsTodo() { const R = RC(), f = d => d.replace(/-/g, ""), st = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z", esI = s => String(s || "").replace(/[\\;,]/g, m => "\\" + m).replace(/\n/g, "\\n");
+  const L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Hub de Vida//Recordatorios//ES", "CALSCALE:GREGORIAN", "X-WR-CALNAME:Hub de Vida"], al = (t, trig) => ["BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${esI(t)}`, `TRIGGER:${trig}`, "END:VALARM"];
+  const ev = (uid_, d, h, t, trig, dur = "PT30M") => L.push("BEGIN:VEVENT", `UID:${uid_}@hubdevida`, `DTSTAMP:${st}`, ...(h ? [`DTSTART:${f(d)}T${h.replace(":", "")}00`, `DURATION:${dur}`] : [`DTSTART;VALUE=DATE:${f(d)}`, `DTEND;VALUE=DATE:${f(masDias(d, 1))}`]), `SUMMARY:${esI(t)}`, ...al(t, trig), "END:VEVENT");
+  const hT = R.horaT || "08:00", trigDia = `PT${hT.split(":")[0]}H${hT.split(":")[1]}M`;
+  if (R.tareas) { tareasTodas().filter(x => !x.hecha && x.d && x.d >= hoy() && x.c !== "citas").forEach(x => ev(`${x.c}-${x.id}`, x.d, x.h, `${x.ic} ${x.t}`, x.h ? "-PT30M" : trigDia));
+    db.eventos.filter(e => e.d >= hoy()).forEach(e => ev("ev-" + e.id, e.d, e.h, `📅 ${e.t}`, e.h ? "-PT15M" : trigDia)); }
+  if (R.citas) col("citas").filter(c => c.fecha && c.fecha >= hoy()).forEach(c => L.push("BEGIN:VEVENT", `UID:cita2-${c.id}@hubdevida`, `DTSTAMP:${st}`, ...(c.hora ? [`DTSTART:${f(c.fecha)}T${c.hora.replace(":", "")}00`, "DURATION:PT1H"] : [`DTSTART;VALUE=DATE:${f(c.fecha)}`]), `SUMMARY:${esI("🩺 " + c.especialidad)}`, `LOCATION:${esI(c.lugar)}`, ...al("Mañana: " + c.especialidad, "-P1D"), ...al("Cita: " + c.especialidad, c.hora ? "-PT1H" : "PT8H"), "END:VEVENT"));
+  if (R.habitos && db.habitos.length) { const [h, m] = (R.horaH || "20:00").split(":"); L.push("BEGIN:VEVENT", "UID:habitos-diario@hubdevida", `DTSTAMP:${st}`, `DTSTART:${f(hoy())}T${h}${m}00`, "DURATION:PT5M", "RRULE:FREQ=DAILY", `SUMMARY:${esI("✔ Marca tus hábitos: " + db.habitos.map(x => x.t).slice(0, 4).join(", "))}`, ...al("Revisa tus hábitos de hoy en Hub de Vida", "PT0M"), "END:VEVENT"); }
+  if (R.citas) medsActivos().forEach(m => horasMed(m).forEach(h => L.push("BEGIN:VEVENT", `UID:med-${m.id}-${h.replace(":", "")}@hubdevida`, `DTSTAMP:${st}`, `DTSTART:${f(hoy())}T${h.replace(":", "")}00`, "DURATION:PT5M", `RRULE:FREQ=DAILY${m.hasta ? ";UNTIL=" + f(m.hasta) + "T235959" : ""}`, `SUMMARY:${esI("💊 " + m.nombre + (m.dosis ? " · " + m.dosis : ""))}`, ...al("Hora de " + m.nombre, "PT0M"), "END:VEVENT")));
+  if (db.idiomas) L.push("BEGIN:VEVENT", "UID:idiomas-diario@hubdevida", `DTSTAMP:${st}`, `DTSTART:${f(hoy())}T190000`, "DURATION:PT10M", "RRULE:FREQ=DAILY", "SUMMARY:🗣 10 minutos de idiomas", ...al("Tus 10 minutos de idiomas", "PT0M"), "END:VEVENT");
+  if (R.revision) { const dom = masDias(lunes(hoy()), 6); L.push("BEGIN:VEVENT", "UID:revision-semanal@hubdevida", `DTSTAMP:${st}`, `DTSTART:${f(dom)}T180000`, "DURATION:PT20M", "RRULE:FREQ=WEEKLY;BYDAY=SU", "SUMMARY:📊 Revisión semanal y plan de la semana", ...al("Abre Hub de Vida: revisa tu semana y planea la siguiente", "PT0M"), "END:VEVENT"); }
+  L.push("END:VCALENDAR"); descargar("hub-de-vida-recordatorios.ics", L.join("\r\n"), "text/calendar"); localStorage.setItem("hub:ics", hoy()); aviso("Abre el archivo y toca «Añadir todo» en tu calendario"); }
+function tarjetaRecordar() { const R = RC(), perm = "Notification" in window ? Notification.permission : "no", ics = localStorage.getItem("hub:ics");
+  return `<section class="t s12 recordar"><h2>🔔 Recordatorios</h2>
+    <div class="rec-g"><div><h3>1. Avisos de la app</h3><p class="sub">Te avisa de tus tareas de hoy, hábitos pendientes, citas y medicamentos cada vez que abres o usas la app.</p>${perm === "granted" ? `<p class="chip am">✓ Activados</p> <button class="btn cl mini" data-act="rec-prueba">Probar aviso</button>` : perm === "denied" ? `<p class="sub">Los bloqueaste. Actívalos en Ajustes del iPhone › Notificaciones › Hub de Vida.</p>` : perm === "no" ? `<p class="sub">Este navegador no permite avisos. En iPhone, usa la app instalada en la pantalla de inicio.</p>` : `<button class="btn am" data-act="rec-permiso">Activar avisos</button>`}</div>
+    <div><h3>2. Alarmas en tu calendario</h3><p class="sub">Suenan aunque la app esté cerrada: tareas y citas con fecha, recordatorio diario de hábitos, 10 minutos de idiomas y la revisión del domingo. Vuelve a añadirlo cuando tengas tareas nuevas.</p><button class="btn ro" data-act="rec-ics">📅 Añadir a mi calendario</button>${ics ? `<p class="sub">Última vez: ${fCorta(ics)}</p>` : ""}</div></div>
+    <form class="f fg" data-form="rec-conf" style="margin-top:12px">${[["tareas", "Tareas y eventos del día"], ["habitos", "Hábitos pendientes"], ["citas", "Citas y medicamentos"], ["revision", "Revisión del domingo"]].map(([k, t]) => `<label class="check"><input type="checkbox" name="${k}" ${R[k] ? "checked" : ""}> ${t}</label>`).join("")}
+      <label class="campo">Aviso de tareas a las<input type="time" name="horaT" value="${R.horaT || "08:00"}"></label><label class="campo">Aviso de hábitos a las<input type="time" name="horaH" value="${R.horaH || "20:00"}"></label><div class="fila-btn full"><button class="btn mini">Guardar</button></div></form></section>`; }
+{ const va = VISTAS.ajustes; VISTAS.ajustes = (...a) => tarjetaRecordar() + va(...a); }
+Object.assign(ACT, {
+  "rec-permiso": () => { Notification.requestPermission().then(p => { if (p === "granted") { aviso("Avisos activados 🔔"); localStorage.removeItem("hub:avisos:" + hoy()); notificarTodo(); } pintar(); }); return false; },
+  "rec-prueba": () => { navigator.serviceWorker?.ready.then(r => r.showNotification("Hub de Vida", {body: "🔔 Así te llegarán los avisos", icon: "icons/icon-192.png"})); return false; },
+  "rec-ics": () => { icsTodo(); return false; }
+});
+Object.assign(FORM, {"rec-conf": (d, f) => { const R = RC(), fd = new FormData(f); ["tareas", "habitos", "citas", "revision"].forEach(k => R[k] = fd.has(k)); R.horaT = d.horaT || "08:00"; R.horaH = d.horaH || "20:00"; aviso("Recordatorios guardados"); }});
+
 { const h = decodeURIComponent(location.hash.slice(1)), g = localStorage.getItem("hub:vista"); actual = h in VISTAS ? h : g in VISTAS ? g : "inicio"; }
 pintar();
 iniciarSync();

@@ -1022,3 +1022,7 @@ fieldset{border:0;padding:0}legend{font-weight:800;margin-bottom:2px}
 @media (max-width:800px){.az-grid{grid-template-columns:1fr}.tablero-az{width:100%}}
 .pz.pw{position:relative;color:inherit;-webkit-text-stroke:0;text-shadow:none;display:grid}.pz.pw b,.pz.pw em{grid-area:1/1;font-style:normal;font-weight:400}.pz.pw b{color:#FFFEF7}.pz.pw em{color:#14213D}
 .pz.pw{filter:drop-shadow(0 2px 0 rgba(20,33,61,.3))}
+/* v22 */
+.rev-bloque.plan{background:var(--am2);border:2px solid var(--ma);border-radius:18px;padding:14px}
+.recordar .rec-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}.recordar .rec-g>div{border:2px solid var(--ma);border-radius:16px;padding:12px;background:var(--cr)}.recordar h3{margin:0 0 4px}
+.recordar .check{display:flex;align-items:center;gap:8px;font-weight:700;flex:1 1 200px}.recordar .check input{width:20px;height:20px;min-height:0;accent-color:var(--vi)}
