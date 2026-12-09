@@ -62,12 +62,12 @@ const ui = {mes: hoy().slice(0, 7), dia: hoy(), area: "Todas", fmes: hoy().slice
 const SECC = [
   ["inicio", "Inicio", "☀"], ["agenda", "Agenda", "📅"], ["habitos", "Hábitos", "✔"], ["diario", "Agradecimiento", "🙏"], ["revision", "Mi revisión", "📊"],
   ["redes", "Redes y marca", "📱"], ["colabs", "UGC y marcas", "🤝"], ["agencia", "Agencia", "🚀"], ["negocio", "Negocio", "💼"],
-  ["uni", "Universidad", "🏫"], ["vol", "Voluntariados", "🌍"], ["metas", "Metas 2027", "🎯"], ["libro", "Mi libro", "✍"], ["cursos", "Cursos", "🎓"], ["lecturas", "Lecturas", "📚"], ["ideas", "Mi cerebro", "🧠"],
+  ["uni", "Universidad", "🏫"], ["vol", "Voluntariados", "🌍"], ["metas", "Metas 2027", "🎯"], ["libro", "Mi libro", "✍"], ["cursos", "Cursos", "🎓"], ["lecturas", "Lecturas", "📚"], ["ideas", "Mi cerebro", "🧠"], ["idiomas", "Idiomas", "🗣"], ["ajedrez", "Ajedrez", "♟"],
   ["finanzas", "Finanzas", "💶"], ["salud", "Salud", "🩺"], ["ciclo", "Ciclo", "🌸"], ["casa", "Casa", "🏡"], ["viajes", "Viajes", "✈"], ["gym", "Gimnasio", "💪"],
   ["ajustes", "Ajustes", "⚙"]
 ];
 const GRUPOS = [["Mi día", ["inicio", "agenda", "habitos", "diario", "revision"]], ["Mi marca", ["redes", "colabs", "agencia", "negocio"]],
-  ["Crecer", ["uni", "vol", "metas", "ideas", "libro", "cursos", "lecturas"]], ["Mi vida", ["finanzas", "salud", "ciclo", "gym", "casa", "viajes"]]];
+  ["Crecer", ["uni", "vol", "metas", "ideas", "idiomas", "ajedrez", "libro", "cursos", "lecturas"]], ["Mi vida", ["finanzas", "salud", "ciclo", "gym", "casa", "viajes"]]];
 
 /* ---------- piezas comunes ---------- */
 const check = (act, id, on, extra = "") => `<input type="checkbox" class="check" data-act="${act}" data-id="${id}" ${extra} ${on ? "checked" : ""} aria-label="Hecho">`;
@@ -1178,7 +1178,7 @@ function vViajesAnt() {
 function inicioExtra() {
   const g = tieneGratitud(db.diario[hoy()]);
   const tarjetaG = `<section class="t s12 ${g ? "cr" : "ro"} g-inicio"><h2>${g ? "✓ Hoy ya agradeciste 💛" : "🙏 ¿Qué agradeces hoy?"} <button class="btn ${g ? "cl" : ""} mini" data-act="ir" data-id="diario">${g ? "Ver" : "Escribir"}</button></h2>${g ? `<p>${esc([db.diario[hoy()].g1, db.diario[hoy()].g2, db.diario[hoy()].g3].filter(Boolean).join(" · ") || "")}</p>` : `<p>${PREGUNTAS[new Date().getDate() % PREGUNTAS.length]}</p>`}<p class="sub">🔥 ${rachaGratitud()} días seguidos</p></section>`;
-  return revInicio() + tarjetaG + porHacerInicio() + uniInicio() + volInicio() + viajesInicio() + gymInicio() + comidasInicio() + dejarInicio() + cerebroInicio() + cicloInicio() + inicioExtra2();
+  return revInicio() + tarjetaG + porHacerInicio() + uniInicio() + volInicio() + viajesInicio() + gymInicio() + comidasInicio() + (typeof idiomasInicio === "function" ? idiomasInicio() + ajedrezInicio() : "") + dejarInicio() + cerebroInicio() + cicloInicio() + inicioExtra2();
 }
 function inicioExtra2() {
   const cont = col("contenido").filter(c => c.fecha >= hoy() && c.estado !== "Publicado").sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(0, 3);
@@ -4508,6 +4508,319 @@ Object.assign(ACT, {
   "copia-restaurar": el => { const d = el.dataset.id; if (el.dataset.ok !== "1") { el.dataset.ok = "1"; el.textContent = "¿Seguro? Toca otra vez"; setTimeout(() => { el.dataset.ok = ""; el.textContent = "↺ Restaurar"; }, 4000); return false; } restaurarCopia(d); return false; }
 });
 
+// Frases de uso real: "frase|traducción"; por tema
+const FRASES = {
+en: {
+  "☕ Día a día": ["What are you up to?|¿Qué estás haciendo? / ¿En qué andas?", "I'm running late.|Voy tarde.", "Can you give me a hand?|¿Me echas una mano?", "I'll get back to you.|Te respondo luego.", "No worries.|Tranquilo, no pasa nada.", "It's up to you.|Tú decides.", "I'm on my way.|Voy en camino.", "Let me think about it.|Déjame pensarlo.", "That makes sense.|Tiene sentido.", "I didn't catch that.|No te entendí (no lo capté).", "Could you say that again?|¿Puedes repetirlo?", "Sounds good to me.|Me parece bien.", "I'm about to leave.|Estoy a punto de salir.", "Never mind.|Olvídalo / No importa."],
+  "✈️ Viajes": ["Where is the boarding gate?|¿Dónde está la puerta de embarque?", "I'd like to check in, please.|Quisiera hacer el check-in, por favor.", "Is breakfast included?|¿El desayuno está incluido?", "How do I get to the city center?|¿Cómo llego al centro?", "Could you call me a taxi?|¿Me puede pedir un taxi?", "My flight was delayed.|Mi vuelo se retrasó.", "I lost my luggage.|Perdí mi equipaje.", "Is it within walking distance?|¿Se puede ir caminando?", "Can I pay by card?|¿Puedo pagar con tarjeta?", "What time is check-out?|¿A qué hora es la salida del hotel?", "Do you have any rooms available?|¿Tiene habitaciones disponibles?", "Could you take a picture of us?|¿Nos podría tomar una foto?"],
+  "🍽 Restaurante": ["Can I see the menu, please?|¿Me trae la carta, por favor?", "I'd like to order.|Quisiera pedir.", "What do you recommend?|¿Qué me recomienda?", "Could we get the check, please?|¿Nos trae la cuenta, por favor?", "I'm allergic to nuts.|Soy alérgica a los frutos secos.", "Is this spicy?|¿Esto es picante?", "Can I get this to go?|¿Me lo puede empacar para llevar?", "A table for two, please.|Una mesa para dos, por favor.", "Keep the change.|Quédese con el cambio.", "It was delicious!|¡Estuvo delicioso!"],
+  "💼 Trabajo y marketing": ["Let's touch base next week.|Hablemos la próxima semana.", "Could you send me a quick update?|¿Me envías una actualización rápida?", "What's the deadline?|¿Cuál es la fecha de entrega?", "I'll send you the proposal by Friday.|Te envío la propuesta antes del viernes.", "Our engagement rate went up.|Nuestra tasa de interacción subió.", "Let's brainstorm some ideas.|Hagamos una lluvia de ideas.", "We need to reach a wider audience.|Necesitamos llegar a más público.", "Can we schedule a call?|¿Podemos agendar una llamada?", "I'm looking forward to working with you.|Tengo muchas ganas de trabajar contigo.", "That's out of scope.|Eso está fuera del alcance acordado.", "What's your budget for this campaign?|¿Cuál es tu presupuesto para esta campaña?", "Let me walk you through the results.|Déjame explicarte los resultados paso a paso.", "Please find attached the invoice.|Adjunto la factura.", "We're on track.|Vamos según lo planeado."],
+  "📱 Redes y contenido": ["Link in bio!|¡Enlace en la biografía!", "Drop a comment below.|Déjame un comentario abajo.", "Save this for later.|Guarda esto para después.", "This went viral.|Esto se hizo viral.", "Swipe to see more.|Desliza para ver más.", "Here's a quick tip.|Aquí va un tip rápido.", "Stay tuned!|¡Atentos a lo que viene!", "Behind the scenes.|Detrás de cámaras.", "Tag a friend who needs this.|Etiqueta a alguien que necesite esto.", "Let me know in the comments.|Cuéntame en los comentarios."],
+  "🎓 Universidad": ["When is the assignment due?|¿Cuándo hay que entregar la tarea?", "Could you explain that again?|¿Podría explicarlo otra vez?", "I'm working on my thesis.|Estoy trabajando en mi tesis.", "Can I join your study group?|¿Puedo unirme a tu grupo de estudio?", "I have an exam tomorrow.|Tengo un examen mañana.", "What are the office hours?|¿Cuál es el horario de atención del profesor?", "I'm an exchange student.|Soy estudiante de intercambio.", "I'll take notes.|Yo tomo apuntes."],
+  "💬 Conversación": ["How's it going?|¿Cómo va todo?", "Long time no see!|¡Cuánto tiempo sin vernos!", "What do you do for a living?|¿A qué te dedicas?", "Nice to meet you.|Mucho gusto.", "I totally agree.|Estoy totalmente de acuerdo.", "I'm not sure about that.|No estoy segura de eso.", "What do you mean?|¿A qué te refieres?", "By the way…|Por cierto…", "To be honest…|Para ser sincera…", "That's a good point.|Buen punto.", "Let's keep in touch.|Sigamos en contacto.", "Catch you later!|¡Nos vemos luego!"],
+  "💛 Emociones": ["I'm so excited!|¡Estoy muy emocionada!", "I'm a bit overwhelmed.|Estoy un poco abrumada.", "I'm proud of you.|Estoy orgullosa de ti.", "That's so annoying.|Eso es muy molesto.", "I'm feeling homesick.|Extraño mi casa.", "I'm over the moon.|Estoy feliz de la vida.", "I can't wait!|¡No puedo esperar!", "It's not a big deal.|No es para tanto."],
+  "🧠 Expresiones": ["Break a leg!|¡Mucha suerte! (antes de presentarse)", "It's a piece of cake.|Es pan comido.", "Let's call it a day.|Dejémoslo por hoy.", "I'm all ears.|Soy toda oídos.", "Better late than never.|Más vale tarde que nunca.", "It's raining cats and dogs.|Está lloviendo a cántaros.", "Hit the books.|Ponerse a estudiar.", "Once in a blue moon.|De vez en cuando (casi nunca).", "Cost an arm and a leg.|Costar un ojo de la cara.", "Spill the tea.|Cuéntame el chisme."]
+},
+it: {
+  "☕ Giorno per giorno": ["Come stai?|¿Cómo estás?", "Tutto bene, grazie.|Todo bien, gracias.", "Che fai?|¿Qué haces?", "Sono in ritardo.|Voy tarde.", "Mi dai una mano?|¿Me echas una mano?", "Non ti preoccupare.|No te preocupes.", "Dipende da te.|Depende de ti.", "Sto arrivando.|Ya voy llegando.", "Ci penso.|Lo pienso.", "Non ho capito.|No entendí.", "Puoi ripetere, per favore?|¿Puedes repetir, por favor?", "Va bene.|Está bien / De acuerdo.", "Lascia stare.|Déjalo así / Olvídalo.", "Che bello!|¡Qué lindo!"],
+  "✈️ Viaggi": ["Dov'è la stazione?|¿Dónde está la estación?", "Un biglietto per Roma, per favore.|Un boleto para Roma, por favor.", "A che ora parte il treno?|¿A qué hora sale el tren?", "La colazione è inclusa?|¿El desayuno está incluido?", "Come arrivo al centro?|¿Cómo llego al centro?", "Posso pagare con la carta?|¿Puedo pagar con tarjeta?", "Ho perso la valigia.|Perdí la maleta.", "È lontano da qui?|¿Está lejos de aquí?", "Mi può chiamare un taxi?|¿Me puede pedir un taxi?", "Avete una camera libera?|¿Tienen una habitación libre?", "Ci può fare una foto?|¿Nos puede tomar una foto?", "Scusi, mi sono perso.|Disculpe, me perdí."],
+  "🍝 Al ristorante": ["Un tavolo per due, per favore.|Una mesa para dos, por favor.", "Posso vedere il menù?|¿Puedo ver la carta?", "Cosa mi consiglia?|¿Qué me recomienda?", "Vorrei ordinare.|Quisiera pedir.", "Il conto, per favore.|La cuenta, por favor.", "Sono allergica alle noci.|Soy alérgica a las nueces.", "È piccante?|¿Es picante?", "Un caffè, per favore.|Un café, por favor.", "Era buonissimo!|¡Estaba buenísimo!", "Acqua frizzante o naturale?|¿Agua con gas o sin gas?"],
+  "💼 Lavoro": ["Ci sentiamo la settimana prossima.|Hablamos la próxima semana.", "Qual è la scadenza?|¿Cuál es la fecha límite?", "Ti mando la proposta entro venerdì.|Te mando la propuesta antes del viernes.", "Possiamo fissare una chiamata?|¿Podemos agendar una llamada?", "Non vedo l'ora di lavorare con te.|Tengo muchas ganas de trabajar contigo.", "Facciamo un brainstorming.|Hagamos una lluvia de ideas.", "In allegato trovi la fattura.|Adjunta encuentras la factura.", "Siamo in linea con i tempi.|Vamos a tiempo.", "Qual è il budget?|¿Cuál es el presupuesto?", "Ti aggiorno appena posso.|Te actualizo apenas pueda."],
+  "📱 Social": ["Link in bio!|¡Enlace en la biografía!", "Lasciami un commento.|Déjame un comentario.", "Salva questo post.|Guarda esta publicación.", "Scorri per vedere di più.|Desliza para ver más.", "Tagga un'amica.|Etiqueta a una amiga.", "Dietro le quinte.|Detrás de cámaras.", "Restate sintonizzati!|¡Atentos a lo que viene!", "Ditemi nei commenti.|Cuéntenme en los comentarios."],
+  "🎓 Università": ["Quando bisogna consegnare il compito?|¿Cuándo hay que entregar la tarea?", "Può spiegarlo di nuovo?|¿Puede explicarlo de nuevo?", "Domani ho un esame.|Mañana tengo un examen.", "Sono una studentessa Erasmus.|Soy estudiante de intercambio.", "Posso unirmi al vostro gruppo di studio?|¿Puedo unirme a su grupo de estudio?", "Prendo appunti io.|Yo tomo apuntes.", "Sto scrivendo la tesi.|Estoy escribiendo la tesis."],
+  "💬 Conversazione": ["Piacere!|¡Mucho gusto!", "Quanto tempo!|¡Cuánto tiempo!", "Di cosa ti occupi?|¿A qué te dedicas?", "Sono d'accordo.|Estoy de acuerdo.", "Non ne sono sicura.|No estoy segura.", "Cosa intendi?|¿Qué quieres decir?", "A proposito…|A propósito… / Por cierto…", "Ad essere sincera…|Para ser sincera…", "Hai ragione.|Tienes razón.", "Restiamo in contatto.|Sigamos en contacto.", "Ci vediamo dopo!|¡Nos vemos luego!", "Magari!|¡Ojalá!"],
+  "💛 Emozioni": ["Sono emozionatissima!|¡Estoy emocionadísima!", "Sono un po' stanca.|Estoy un poco cansada.", "Sono fiera di te.|Estoy orgullosa de ti.", "Che noia!|¡Qué aburrido!", "Mi manca casa.|Extraño mi casa.", "Non vedo l'ora!|¡No veo la hora!", "Non è niente di grave.|No es nada grave.", "Che peccato!|¡Qué lástima!"],
+  "🧠 Espressioni": ["In bocca al lupo! — Crepi!|¡Mucha suerte! — ¡Gracias! (respuesta típica)", "Costa un occhio della testa.|Cuesta un ojo de la cara.", "Piove a catinelle.|Llueve a cántaros.", "Meglio tardi che mai.|Más vale tarde que nunca.", "Non tutte le ciambelle riescono col buco.|No siempre todo sale perfecto.", "Chi dorme non piglia pesci.|Camarón que se duerme se lo lleva la corriente.", "Avere le mani in pasta.|Estar metida en muchas cosas.", "Essere al settimo cielo.|Estar en el séptimo cielo (felicísima)."]
+}};
+/* =========================================================
+   v21: IDIOMAS (inglés e italiano) — 10 minutos al día, repaso espaciado
+   ========================================================= */
+const LENGUAS = {en: {n: "Inglés", f: "🇬🇧", tts: "en-US"}, it: {n: "Italiano", f: "🇮🇹", tts: "it-IT"}};
+Object.assign(DEF, {frases: {uno: "frase", tit: "frase", campos: [F("idioma", "Idioma", "sel", {o: ["Inglés", "Italiano"]}), F("frase", "Frase", "text", {req: 1, full: 1}), F("trad", "Qué significa", "text", {req: 1, full: 1}), F("nota", "Nota (dónde la escuché, cuándo usarla)", "area", {rows: 2, full: 1})]}});
+const hashS = s => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h.toString(36); };
+function mazo(l) {
+  const r = []; Object.entries(FRASES[l] || {}).forEach(([tema, ls]) => ls.forEach(x => { const [f, t] = x.split("|"); r.push({id: l + "-" + hashS(f), f, t, tema}); }));
+  col("frases").filter(x => (x.idioma === "Italiano" ? "it" : "en") === l).forEach(x => r.push({id: "u-" + x.id, f: x.frase, t: x.trad, tema: "⭐ Mis frases", nota: x.nota, propia: 1}));
+  return r;
+}
+const idC = () => { const I = db.idiomas ||= {activo: "en", meta: 10, nuevas: 6, cards: {}, dias: {}}; I.cards ||= {}; I.dias ||= {}; return I; };
+const minHoy = (d = hoy()) => Math.round((idC().dias[d]?.seg || 0) / 60);
+function rachaIdi() { let n = 0, d = hoy(); const ok = x => (idC().dias[x]?.seg || 0) >= 300 || (idC().dias[x]?.n || 0) >= 10; if (!ok(d)) d = masDias(d, -1); while (ok(d)) { n++; d = masDias(d, -1); } return n; }
+function hablar(txt, l = idC().activo) { try { const s = window.speechSynthesis; if (!s) return aviso("Tu navegador no tiene voz"); s.cancel(); const u = new SpeechSynthesisUtterance(txt); u.lang = LENGUAS[l].tts; u.rate = ui.lento ? .7 : .95;
+  const v = s.getVoices().filter(v => v.lang.replace("_", "-").startsWith(l)); u.voice = v.find(v => /Google|Samantha|Alice|Federica|Enhanced|Premium/i.test(v.name)) || v[0] || null; s.speak(u); } catch {} }
+function armarSesion() {
+  const I = idC(), l = I.activo, M = mazo(l), hoyD = hoy();
+  const due = M.filter(c => I.cards[c.id] && I.cards[c.id].due <= hoyD).sort((a, b) => I.cards[a.id].due.localeCompare(I.cards[b.id].due)).slice(0, 40);
+  const nuevasHoy = Object.values(I.cards).filter(c => c.ini === hoyD && c.l === l).length;
+  const temas = ui.idiTema && ui.idiTema !== "Todos" ? [ui.idiTema] : null;
+  const nuevas = M.filter(c => !I.cards[c.id] && (!temas || temas.includes(c.tema))).slice(0, Math.max(0, I.nuevas - nuevasHoy));
+  const cola = []; nuevas.forEach(c => cola.push({c, tipo: "nueva"}));
+  [...due, ...nuevas].forEach((c, i) => cola.push({c, tipo: ["flash", "opcion", "ordenar", "escucha"][(i + (I.cards[c.id]?.n || 0)) % 4]}));
+  // mezcla suave: las nuevas se presentan y luego aparecen en ejercicio más adelante
+  return {l, cola, i: 0, ok: 0, mal: 0, combo: 0, ini: Date.now(), seg0: I.dias[hoyD]?.seg || 0};
+}
+function calificar(id, q) { // SM-2 simplificado (q 1..5)
+  const I = idC(), c = I.cards[id] ||= {n: 0, ef: 2.5, int: 0, due: hoy(), ini: hoy(), l: I.activo, fallos: 0};
+  if (q < 3) { c.n = 0; c.int = 1; c.fallos++; } else { c.int = c.n === 0 ? 1 : c.n === 1 ? 3 : Math.round(c.int * c.ef); c.n++; if (q === 5) c.int = Math.round(c.int * 1.3) || 2; }
+  c.ef = Math.max(1.3, c.ef + (0.1 - (5 - q) * (0.08 + (5 - q) * 0.02))); c.due = masDias(hoy(), c.int);
+  const d = I.dias[hoy()] ||= {seg: 0, n: 0, xp: 0}; d.n++; if (q >= 3) d.xp += q === 5 ? 12 : 10;
+}
+function opciones(c, campo, M) { const otras = M.filter(x => x.id !== c.id && x[campo] !== c[campo]); const r = [c]; while (r.length < 4 && otras.length) r.push(otras.splice(Math.floor(Math.random() * otras.length), 1)[0]); return r.sort(() => Math.random() - .5); }
+const normal = s => sinTilde(s).replace(/[^a-z0-9' ]/g, "").replace(/\s+/g, " ").trim();
+function tarjetaEjercicio(S) {
+  const it = S.cola[S.i], M = mazo(S.l); if (!it) return "";
+  const {c, tipo} = it, L = LENGUAS[S.l], bAudio = `<button class="btn cl mini" data-act="idi-oir" data-id="${esc(c.f)}">🔊 Escuchar</button>`;
+  if (tipo === "nueva") return `<div class="idi-card nueva"><small>✨ Frase nueva · ${esc(c.tema)}</small><h2 class="idi-f">${esc(c.f)}</h2><p class="idi-t">${esc(c.t)}</p>${c.nota ? `<p class="sub">${esc(c.nota)}</p>` : ""}
+    <div class="fila-btn">${bAudio}<button class="btn cl mini" data-act="idi-lento">${ui.lento ? "🐢 Lento: sí" : "🐢 Lento"}</button>${puedeOir() ? `<button class="btn cl mini" data-act="idi-hablar">🎤 Dilo tú</button>` : ""}</div><p class="idi-res" id="idi-res"></p>
+    <button class="btn am grande" data-act="idi-sig">¡La tengo! →</button></div>`;
+  if (tipo === "flash") return `<div class="idi-card"><small>🃏 ¿Cómo se dice en ${L.n.toLowerCase()}?</small><h2 class="idi-t2">${esc(c.t)}</h2>
+    ${S.ver ? `<h2 class="idi-f">${esc(c.f)}</h2><div class="fila-btn">${bAudio}${puedeOir() ? `<button class="btn cl mini" data-act="idi-hablar">🎤 Dilo tú</button>` : ""}</div><p class="idi-res" id="idi-res"></p><p class="sub">¿Qué tal te fue?</p><div class="idi-notas">${[[1, "😵 No la sabía"], [3, "😅 Me costó"], [4, "🙂 Bien"], [5, "😎 Fácil"]].map(([q, t]) => `<button class="btn ${q < 3 ? "ro" : q === 5 ? "am" : "cl"}" data-act="idi-q" data-id="${q}">${t}</button>`).join("")}</div>`
+      : `<p class="sub">Dila en voz alta o en tu mente y luego revisa.</p><button class="btn grande" data-act="idi-ver">Ver respuesta</button>`}</div>`;
+  if (tipo === "opcion") { const ops = S.ops ||= opciones(c, "t", M); return `<div class="idi-card"><small>🎯 ¿Qué significa?</small><h2 class="idi-f">${esc(c.f)}</h2>${bAudio}
+    <div class="idi-ops">${ops.map(o => `<button class="idi-op ${S.resp ? (o.id === c.id ? "bien" : o.id === S.resp ? "mal" : "") : ""}" data-act="idi-op" data-id="${o.id}" ${S.resp ? "disabled" : ""}>${esc(o.t)}</button>`).join("")}</div>${S.resp ? `<button class="btn grande" data-act="idi-sig">Siguiente →</button>` : ""}</div>`; }
+  if (tipo === "escucha") { const ops = S.ops ||= opciones(c, "f", M); if (!S.resp && !S.sonó) { S.sonó = 1; setTimeout(() => hablar(c.f, S.l), 350); }
+    return `<div class="idi-card"><small>👂 Escucha y elige lo que oíste</small><button class="btn ro grande" data-act="idi-oir" data-id="${esc(c.f)}">🔊 Escuchar otra vez</button>
+    <div class="idi-ops">${ops.map(o => `<button class="idi-op ${S.resp ? (o.id === c.id ? "bien" : o.id === S.resp ? "mal" : "") : ""}" data-act="idi-op" data-id="${o.id}" ${S.resp ? "disabled" : ""}>${esc(o.f)}</button>`).join("")}</div>${S.resp ? `<p class="sub">${esc(c.t)}</p><button class="btn grande" data-act="idi-sig">Siguiente →</button>` : ""}</div>`; }
+  // ordenar
+  const pal = S.pal ||= c.f.split(/\s+/).map((w, i) => ({w, i})).sort(() => Math.random() - .5), usadas = S.usadas ||= [];
+  const hecho = usadas.length === pal.length, frase = usadas.map(i => pal[i].w).join(" "), bien = hecho && normal(frase) === normal(c.f);
+  return `<div class="idi-card"><small>🧩 Ordena la frase</small><h2 class="idi-t2">${esc(c.t)}</h2><div class="idi-armada ${hecho ? (bien ? "bien" : "mal") : ""}">${usadas.map((i, k) => `<button class="pal" data-act="idi-quita" data-id="${k}" ${hecho ? "disabled" : ""}>${esc(pal[i].w)}</button>`).join("") || `<span class="sub">Toca las palabras en orden…</span>`}</div>
+    <div class="idi-banco">${pal.map((p, i) => usadas.includes(i) ? `<span class="pal vacia">${esc(p.w)}</span>` : `<button class="pal" data-act="idi-pon" data-id="${i}">${esc(p.w)}</button>`).join("")}</div>
+    ${hecho ? `${bien ? `<p class="idi-ok">¡Perfecto! 🎉</p>` : `<p class="idi-mal">Era: <b>${esc(c.f)}</b></p>`}${bAudio}<button class="btn grande" data-act="idi-sig">Siguiente →</button>` : ""}</div>`;
+}
+const puedeOir = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+function escucharVoz(objetivo) { const R = window.SpeechRecognition || window.webkitSpeechRecognition; if (!R) return; const r = new R(), out = document.getElementById("idi-res"); r.lang = LENGUAS[idC().activo].tts; r.interimResults = false;
+  if (out) out.textContent = "🎤 Te escucho…"; r.onresult = e => { const t = e.results[0][0].transcript, a = normal(t).split(" "), b = normal(objetivo).split(" "), ok = b.filter(w => a.includes(w)).length / b.length;
+    if (out) out.innerHTML = `${ok > .8 ? "🌟 ¡Excelente pronunciación!" : ok > .5 ? "👍 Casi, inténtalo otra vez" : "🔁 Repite despacio"}<br><small>Entendí: «${esc(t)}»</small>`; };
+  r.onerror = () => { if (out) out.textContent = "No pude escucharte. Revisa el permiso del micrófono."; }; try { r.start(); } catch {} }
+function vSesionIdi() {
+  const S = ui.idiS, I = idC(), seg = Math.round((Date.now() - S.ini) / 1000) + S.seg0, meta = I.meta * 60, it = S.cola[S.i];
+  const barra = `<div class="idi-barra"><button class="btn cl mini" data-act="idi-salir">✕</button><div class="barra-p"><div style="width:${Math.min(100, seg / meta * 100)}%"></div></div><span class="chip am">⏱ ${Math.floor(seg / 60)}:${String(seg % 60).padStart(2, "0")}</span>${S.combo >= 3 ? `<span class="chip vi">🔥 x${S.combo}</span>` : ""}</div>`;
+  if (!it) { const nd = I.dias[hoy()] || {}; return `<section class="t s12 idi-sesion">${barra}<div class="idi-card fin"><div class="idi-big">🎉</div><h2>¡Sesión terminada!</h2><p>${S.ok} bien · ${S.mal} a repasar · ${nd.xp || 0} XP hoy</p><p class="sub">${seg >= meta ? "Cumpliste tus " + I.meta + " minutos de hoy 💛" : "Llevas " + Math.floor(seg / 60) + " de " + I.meta + " minutos. ¿Otra ronda?"}</p><div class="fila-btn" style="justify-content:center"><button class="btn am" data-act="idi-empezar">Otra ronda</button><button class="btn cl" data-act="idi-salir">Volver</button></div></div></section>`; }
+  return `<section class="t s12 idi-sesion">${barra}<p class="sub" style="text-align:center">${S.i + 1} de ${S.cola.length}</p>${tarjetaEjercicio(S)}</section>`;
+}
+function vIdiomas() {
+  if (ui.idiS) return vSesionIdi();
+  const I = idC(), l = I.activo, L = LENGUAS[l], M = mazo(l), C = I.cards, vistas = M.filter(c => C[c.id]), dom = vistas.filter(c => C[c.id].int >= 21), due = vistas.filter(c => C[c.id].due <= hoy()).length;
+  const temas = [...new Set(M.map(c => c.tema))], d7 = Array.from({length: 7}, (_, i) => masDias(hoy(), i - 6)), mh = minHoy(), dia = M[Math.floor(difDias("2026-01-01", hoy())) % M.length];
+  return `<nav class="subtabs">${Object.entries(LENGUAS).map(([k, x]) => `<button class="${k === l ? "on" : ""}" data-act="idi-lengua" data-id="${k}">${x.f} ${x.n}</button>`).join("")}</nav>
+  <section class="t s8 idi-hero"><h2>${L.f} Tus ${I.meta} minutos de ${L.n.toLowerCase()}</h2><div class="idi-ring">${anillo(Math.min(mh, I.meta), I.meta, "min hoy", PAL.ro)}</div>
+    <p>${due ? `Tienes <b>${due}</b> ${due === 1 ? "frase" : "frases"} para repasar y ` : ""}<b>${Math.max(0, I.nuevas - Object.values(C).filter(c => c.ini === hoy() && c.l === l).length)}</b> nuevas esperándote.</p>
+    <label class="campo">Tema de las frases nuevas<select data-act="idi-tema">${["Todos", ...temas].map(t => `<option ${t === (ui.idiTema || "Todos") ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+    <button class="btn am grande" data-act="idi-empezar">▶ Empezar sesión</button><p class="sub">Mezcla tarjetas, escuchar, elegir y ordenar frases. Las que te cuestan vuelven antes; las que dominas, cada vez más espaciadas.</p></section>
+  <section class="t s4 ro"><h2>🔥 Racha</h2><p class="num" style="font-size:2.4rem">${rachaIdi()} ${rachaIdi() === 1 ? "día" : "días"}</p><div class="semana-idi">${d7.map(d => `<span class="${(I.dias[d]?.seg || 0) >= 300 || (I.dias[d]?.n || 0) >= 10 ? "on" : ""}" title="${fCorta(d)}">${fecha(d).toLocaleDateString("es", {weekday: "narrow"})}</span>`).join("")}</div>
+    <div class="cifras-mini"><div><b>${vistas.length}</b><small>aprendidas</small></div><div><b>${dom.length}</b><small>dominadas</small></div><div><b>${Object.values(I.dias).reduce((s, x) => s + (x.xp || 0), 0)}</b><small>XP total</small></div></div></section>
+  ${dia ? `<section class="t s6 am"><h2>💬 Frase del día</h2><p class="idi-f">${esc(dia.f)}</p><p>${esc(dia.t)}</p><button class="btn cl mini" data-act="idi-oir" data-id="${esc(dia.f)}">🔊 Escuchar</button></section>` : ""}
+  <section class="t s6"><h2>⚙️ Mi ritmo</h2><form class="f fg" data-form="idi-conf"><label class="campo">Minutos al día<select name="meta">${[5, 10, 15, 20].map(m => `<option ${m === I.meta ? "selected" : ""}>${m}</option>`).join("")}</select></label><label class="campo">Frases nuevas por día<select name="nuevas">${[3, 5, 6, 8, 10, 15].map(m => `<option ${m === I.nuevas ? "selected" : ""}>${m}</option>`).join("")}</select></label><div class="fila-btn full"><button class="btn">Guardar</button></div></form>
+    <p class="sub">Consejo: 10 minutos todos los días rinden más que una hora el fin de semana.</p></section>
+  <section class="t s12"><h2>📚 Mis frases por tema ${btnNuevo("frases", "+ Mi frase", "mini")}</h2><p class="sub">Agrega frases que escuches en series, canciones o en Puebla: entran solas a tus repasos.</p>
+    <div class="idi-temas">${temas.map(t => { const ls = M.filter(c => c.tema === t), v = ls.filter(c => C[c.id]).length; return `<details><summary><b>${t}</b> <span class="chip">${v}/${ls.length}</span></summary><ul class="lista idi-l">${ls.map(c => `<li><button class="ib" data-act="idi-oir" data-id="${esc(c.f)}">🔊</button><span class="txt"><b>${esc(c.f)}</b><br><small>${esc(c.t)}</small></span>${C[c.id] ? `<span class="chip ${C[c.id].int >= 21 ? "vi" : "am"}">${C[c.id].int >= 21 ? "dominada" : "en repaso"}</span>` : ""}${c.propia ? `<button class="chip" data-act="reg-abrir" data-c="frases" data-id="${c.id.slice(2)}">✎</button>` : ""}</li>`).join("")}</ul></details>`; }).join("")}</div></section>`;
+}
+function tickIdi() { const S = ui.idiS; if (!S) return; const I = idC(), d = I.dias[hoy()] ||= {seg: 0, n: 0, xp: 0}; d.seg = S.seg0 + Math.round((Date.now() - S.ini) / 1000); }
+setInterval(() => { if (ui.idiS && actual === "idiomas" && !document.hidden) { tickIdi(); const b = document.querySelector(".idi-barra .chip.am"); if (b) { const s = idC().dias[hoy()].seg; b.textContent = `⏱ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; const p = document.querySelector(".idi-barra .barra-p div"); if (p) p.style.width = Math.min(100, s / (idC().meta * 60) * 100) + "%";
+  if (s === idC().meta * 60) { aviso(`¡${idC().meta} minutos cumplidos! 🎉`); fiesta(); } } } }, 1000);
+function sigIdi(q) { const S = ui.idiS, it = S.cola[S.i]; if (q != null) { calificar(it.c.id, q); if (q >= 3) { S.ok++; S.combo++; } else { S.mal++; S.combo = 0; S.cola.push({c: it.c, tipo: "flash"}); } }
+  tickIdi(); S.i++; S.ver = S.ops = S.resp = S.pal = S.usadas = S.sonó = null; guardar(); if (S.i >= S.cola.length) fiesta(60); }
+Object.assign(ACT, {
+  "idi-lengua": el => { idC().activo = el.dataset.id; ui.idiTema = "Todos"; },
+  "idi-empezar": () => { ui.idiS = armarSesion(); if (!ui.idiS.cola.length) { ui.idiS = null; aviso("¡Todo al día! Sube las frases nuevas por día o agrega tus frases."); } },
+  "idi-salir": () => { tickIdi(); ui.idiS = null; },
+  "idi-oir": el => { hablar(el.dataset.id); return false; },
+  "idi-lento": () => { ui.lento = !ui.lento; },
+  "idi-hablar": () => { const S = ui.idiS; escucharVoz(S.cola[S.i].c.f); return false; },
+  "idi-ver": () => { ui.idiS.ver = 1; hablar(ui.idiS.cola[ui.idiS.i].c.f); },
+  "idi-q": el => { sigIdi(+el.dataset.id); },
+  "idi-sig": () => { const S = ui.idiS, it = S.cola[S.i];
+    if (it.tipo === "nueva") { S.i++; S.ver = S.ops = S.resp = S.pal = S.usadas = S.sonó = null; return; }
+    if (it.tipo === "ordenar") { const f = S.usadas.map(i => S.pal[i].w).join(" "); sigIdi(normal(f) === normal(it.c.f) ? 4 : 1); return; }
+    sigIdi(S.resp === it.c.id ? 4 : 1); },
+  "idi-op": el => { const S = ui.idiS, it = S.cola[S.i]; S.resp = el.dataset.id; if (S.resp === it.c.id) { if (it.tipo === "opcion") hablar(it.c.f); } },
+  "idi-pon": el => { const S = ui.idiS; S.usadas.push(+el.dataset.id); if (S.usadas.length === S.pal.length) hablar(S.cola[S.i].c.f); },
+  "idi-quita": el => { ui.idiS.usadas.splice(+el.dataset.id, 1); }
+});
+document.addEventListener("change", e => { if (e.target.matches?.("select[data-act=idi-tema]")) { ui.idiTema = e.target.value; pintar(); } });
+Object.assign(FORM, {"idi-conf": d => { const I = idC(); I.meta = +d.meta || 10; I.nuevas = +d.nuevas || 6; aviso("Listo ✓"); }});
+VISTAS.idiomas = vIdiomas;
+function idiomasInicio() { const I = db.idiomas; if (!I) return ""; const mh = minHoy(), l = LENGUAS[I.activo];
+  return `<section class="t s6 idi-ini"><h2>${l.f} ${l.n} hoy <button class="btn cl mini" data-act="ir" data-id="idiomas">${mh >= I.meta ? "Practicar más" : "Practicar"}</button></h2><div class="barra-p"><div style="width:${Math.min(100, mh / I.meta * 100)}%"></div></div><p class="sub">${mh} de ${I.meta} minutos · 🔥 ${rachaIdi()} días</p></section>`; }
+
+// Ejercicios de mate generados y verificados con chess.js (mate único)
+const PUZ_LOCAL = {"m1": [["rnbq1bBr/p1p1k1pp/1p1p4/5p1Q/8/8/PPPP1KPP/R1B3NR w - - 2 9", "h5f7"], ["rn2kbnr/1p2ppp1/7p/pp1N4/4pP1P/4P3/PPP2NP1/R1BQK3 w Qkq - 0 11", "d5c7"], ["7r/r2p2bp/1p3n2/p4p2/P2R1N1P/2P1k3/8/4K2R w K - 1 29", "h1h3"], ["1q2kb1r/rP1ppp2/pp4p1/2p5/1P1P3P/P4PQ1/3BP2P/RN2KBNR w KQ - 0 16", "g3b8"], ["5k2/3p4/P2P1N2/2pBK3/4P3/8/6P1/2B5 w - - 3 41", "c1h6"], ["5k1r/5p1p/K4P2/1P2P3/N7/6p1/P6b/3R4 w - - 1 41", "d1d8"], ["8/8/p7/8/4p2k/4P1p1/5p2/7K b - - 1 64", "f2f1q"], ["rnk2bnr/pbp2ppp/8/1P6/5p2/P2P2qP/1PQ1B1P1/1RB2KNR b - - 3 14", "b7g2"], ["5knr/2p3pp/2p1qp2/P6P/P1b5/2Pp2p1/4Q3/2R1KR2 b - - 3 23", "e6e2"], ["8/4n1p1/p7/1kP4p/7P/1PK1P3/3r4/B2r4 b - - 6 38", "e7d5"], ["5k2/p6R/2P1pr1p/4P2P/P4P2/1R6/8/3K4 w - - 9 49", "b3b8"], ["8/6Q1/6p1/2p5/7k/p4K2/8/8 w - - 4 66", "g7h6"], ["7r/8/1p5P/5p2/1P3k1K/3p4/8/1R6 b - - 2 40", "h8h6"], ["r4b2/p1p2k1r/1pP1pn2/6KP/7P/5P2/PP1P4/R1BN3R b - - 1 21", "f8h6"], ["4kr2/p5R1/P7/3p1p1p/1K1P1p1P/3P4/5P2/2R5 w - - 1 52", "c1c8"], ["2k5/5p2/P4P2/P7/8/3P1p2/2p2P2/4K3 b - - 1 46", "c2c1q"], ["r1bq2nr/1ppp1kp1/p1n4p/4p3/PP4P1/2P1P3/1B1PP3/RN1QKBN1 b Q - 0 14", "d8h4"], ["rnb1kbr1/pp1ppp2/7p/3P4/1P2PK2/2Q5/P4P1R/RNBq2N1 w q - 3 17", "c3c8"], ["4Q3/6b1/4p3/8/p4K2/8/1P3k2/7q b - - 1 53", "h1h4"], ["1B1k1b2/4pPp1/4B3/p2p4/6R1/Rp2pP1p/3p4/1N3K2 b - - 1 42", "d2d1q"], ["1n1k4/3p4/rr5p/3P1p2/p6P/P3p3/P3P1N1/4KB2 b - - 0 38", "b6b1"], ["3r4/1b4r1/p2k4/2p2K2/P1P4p/8/1P6/N7 b - - 13 43", "d8f8"], ["rnb1k3/p3Pp2/2p4r/6p1/P1p1P2p/8/P1P1N1PP/1RBQK2R w Kq - 0 17", "d1d8"], ["1r6/pp3k2/6pp/4Kp1n/7P/2Pq4/p7/R1B2R2 b - - 4 31", "b8e8"], ["1nb1k3/r2p3r/p1p4P/P4p1P/p1p5/7P/3PP2b/R1BQKB2 b Q - 1 19", "h2g3"], ["2b4k/1P1p3p/8/1P6/2pp4/5K2/3P4/6R1 w - - 0 53", "b7c8r"], ["2q1kbnr/1Ppppppp/n7/p2P4/8/N5P1/PP2PP1P/R1BQKBNR w KQk - 1 9", "b7c8r"]], "m2": [["1r2qb2/3bpk1p/p3p2p/1pr5/P5P1/P2P4/1K3P2/RN3BNR b - - 2 23", "b5a4"], ["1Q4R1/1b1k4/4pp1p/3p4/r2P3N/2P4p/P3PP1P/3K4 w - - 0 25", "b8b7"], ["1Q4R1/1b1k4/4pp1p/8/r2Pp2N/2P4p/P4P1P/3K4 w - - 0 26", "b8b7"], ["1Q4R1/1b1k4/4pp1p/8/r2Pp3/2P5/P4PpP/3K4 w - - 0 27", "b8b7"], ["3r4/4n1p1/p7/1kP4p/7P/1P2P3/1K6/B2r4 b - - 4 37", "d8d2"], ["r2q1bnr/3p2p1/p3p3/1pPb3p/3PP2k/8/1PPBPKPP/RN3BR1 w - - 0 17", "g2g3"], ["1r1r3k/5P1p/pp2P3/7P/P1P5/N7/P2P4/2B1K1NR w K - 1 28", "c1b2"], ["7Q/8/3n4/rp6/1k2p1p1/p1p3P1/P1PB1K2/8 w - - 0 42", "h8c3"], ["8/1bp2r2/2p3R1/p3kp2/8/NPP5/5PPP/3R3K w - - 5 32", "a3c4"], ["8/1bp2r2/2p3R1/4kp2/p7/NPP5/3R1PPP/7K w - - 0 33", "a3c4"], ["b7/2p2r2/2p3R1/4kp2/P7/N1P5/3R1PPP/7K w - - 1 34", "a3c4"], ["rnb1kb1r/1p2p1pp/2P2p1n/p7/5PPP/4K3/PPP5/RNBq2NR b - - 1 13", "h6g4"], ["N4bnr/p2np1pk/q3p3/2p3PP/6p1/3PP3/pPP3B1/2B2KNR w - - 2 23", "g5g6"], ["3q4/3pn1bp/1P1kpp2/8/5p1P/P1pb1P2/5KPR/2R5 b - - 1 25", "d8b6"], ["rnbn3r/p1pp1k2/p4P2/5p1p/1P6/6P1/RPPKQ2P/2B3NR w - - 3 15", "e2e7"], ["rnbn4/p1pp1k2/p4P1r/5p1p/1P6/4Q1P1/RPPK3P/2B3NR w - - 5 16", "e3e7"], ["2bk2n1/8/1rB1p3/pp6/5P1p/Bp5P/3PPR2/Q3K1N1 w - - 4 30", "a1d4"], ["2bk4/8/1rB1p2n/pp6/5P1p/Bp5P/3PPR2/1Q2K1N1 w - - 6 31", "b1d3"]]};
+/* =========================================================
+   v21: AJEDREZ — ejercicios, jugar contra la app, aperturas, partidas
+   ========================================================= */
+let ChessL = null; const cargarChess = async () => ChessL ||= (await import("./lib/chess/chess.js")).Chess;
+const azC = () => { const A = db.ajedrez ||= {elo: 1000, hechos: {}, dias: {}, nivel: 2, color: "w", aperturas: {}, usuario: ""}; A.hechos ||= {}; A.dias ||= {}; A.aperturas ||= {}; return A; };
+const azDia = (d = hoy()) => azC().dias[d] ||= {ej: 0, ok: 0, ap: 0, pj: 0};
+Object.assign(DEF, {partidas: {uno: "partida", tit: "rival", campos: [F("rival", "Rival", "text", {req: 1}), F("fecha", "Fecha", "date", {def: hoy}), F("plataforma", "Dónde", "sel", {o: ["Lichess", "Chess.com", "Presencial", "En la app", "Otro"]}),
+  F("color", "Jugué con", "sel", {o: ["Blancas", "Negras"]}), F("resultado", "Resultado", "sel", {o: ["Gané", "Perdí", "Tablas"]}), F("ritmo", "Ritmo", "sel", {o: ["Bala (1–2 min)", "Blitz (3–5 min)", "Rápida (10–15 min)", "Clásica (30+ min)", "Por correspondencia"]}),
+  F("rating", "Mi rating después", "num"), F("apertura", "Apertura"), F("aprendi", "¿Qué aprendí? ¿Dónde me equivoqué?", "area", {rows: 3, full: 1}), F("link", "Enlace a la partida", "url", {full: 1})]}});
+const GLIFO = {k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟"}, GLIFO_B = {k: "♔", q: "♕", r: "♖", b: "♗", n: "♘", p: "♙"};
+function tableroHTML(ch, o = {}) {
+  const b = ch.board(), flip = o.orient === "b", sel = o.sel, dest = o.dest || [], last = o.last || [], jaque = ch.inCheck() ? (() => { for (const r of b) for (const x of r) if (x && x.type === "k" && x.color === ch.turn()) return x.square; })() : null;
+  let h = ""; for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) { const r = flip ? 7 - i : i, c = flip ? 7 - j : j, x = b[r][c], sq = "abcdefgh"[c] + (8 - r), osc = (r + c) % 2;
+    h += `<button class="sq ${osc ? "osc" : "cla"} ${sq === sel ? "sel" : ""} ${last.includes(sq) ? "ult" : ""} ${sq === jaque ? "jaque" : ""} ${o.pista === sq ? "pista" : ""}" data-act="az-sq" data-id="${sq}" aria-label="${sq}">${x ? (x.color === "w" ? `<span class="pz pw"><b>${GLIFO[x.type]}&#xFE0E;</b><em>${GLIFO_B[x.type]}&#xFE0E;</em></span>` : `<span class="pz pb">${GLIFO[x.type]}&#xFE0E;</span>`) : ""}${dest.includes(sq) ? `<i class="${x ? "cap" : "pt"}"></i>` : ""}${j === 0 ? `<small class="cr">${8 - r}</small>` : ""}${i === 7 ? `<small class="cf">${"abcdefgh"[c]}</small>` : ""}</button>`; }
+  return `<div class="tablero-az ${o.cls || ""}">${h}</div>`;
+}
+// ---------- motor sencillo (alfa-beta con tablas de posición) ----------
+const VAL = {p: 100, n: 320, b: 330, r: 500, q: 900, k: 0};
+const PST = {p: [0,0,0,0,0,0,0,0,50,50,50,50,50,50,50,50,10,10,20,30,30,20,10,10,5,5,10,25,25,10,5,5,0,0,0,20,20,0,0,0,5,-5,-10,0,0,-10,-5,5,5,10,10,-20,-20,10,10,5,0,0,0,0,0,0,0,0],
+  n: [-50,-40,-30,-30,-30,-30,-40,-50,-40,-20,0,0,0,0,-20,-40,-30,0,10,15,15,10,0,-30,-30,5,15,20,20,15,5,-30,-30,0,15,20,20,15,0,-30,-30,5,10,15,15,10,5,-30,-40,-20,0,5,5,0,-20,-40,-50,-40,-30,-30,-30,-30,-40,-50],
+  b: [-20,-10,-10,-10,-10,-10,-10,-20,-10,0,0,0,0,0,0,-10,-10,0,5,10,10,5,0,-10,-10,5,5,10,10,5,5,-10,-10,0,10,10,10,10,0,-10,-10,10,10,10,10,10,10,-10,-10,5,0,0,0,0,5,-10,-20,-10,-10,-10,-10,-10,-10,-20],
+  r: [0,0,0,0,0,0,0,0,5,10,10,10,10,10,10,5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,0,0,0,5,5,0,0,0],
+  q: [-20,-10,-10,-5,-5,-10,-10,-20,-10,0,0,0,0,0,0,-10,-10,0,5,5,5,5,0,-10,-5,0,5,5,5,5,0,-5,0,0,5,5,5,5,0,-5,-10,5,5,5,5,5,0,-10,-10,0,5,0,0,0,0,-10,-20,-10,-10,-5,-5,-10,-10,-20],
+  k: [-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-20,-30,-30,-40,-40,-30,-30,-20,-10,-20,-20,-20,-20,-20,-20,-10,20,20,0,0,0,0,20,20,20,30,10,0,0,10,30,20]};
+function evaluar(ch) { let s = 0; const b = ch.board(); for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) { const x = b[r][c]; if (!x) continue; const i = x.color === "w" ? r * 8 + c : (7 - r) * 8 + c; s += (x.color === "w" ? 1 : -1) * (VAL[x.type] + PST[x.type][i]); } return ch.turn() === "w" ? s : -s; }
+const ordenar = ms => ms.sort((a, b) => ((b.captured ? VAL[b.captured] * 10 - VAL[b.piece] : 0) + (b.promotion ? 800 : 0)) - ((a.captured ? VAL[a.captured] * 10 - VAL[a.piece] : 0) + (a.promotion ? 800 : 0)));
+function quies(ch, a, b, d, T) { const e = evaluar(ch); if (e >= b) return b; if (e > a) a = e; if (d <= 0 || Date.now() > T) return a;
+  for (const m of ordenar(ch.moves({verbose: true}).filter(m => m.captured))) { ch.move(m); const v = -quies(ch, -b, -a, d - 1, T); ch.undo(); if (v >= b) return b; if (v > a) a = v; } return a; }
+function negamax(ch, d, a, b, T, ply) { const ms = ch.moves({verbose: true}); if (!ms.length) return ch.inCheck() ? -100000 + ply : 0; if (ch.isDraw()) return 0; if (d === 0) return quies(ch, a, b, 3, T);
+  for (const m of ordenar(ms)) { ch.move(m); const v = -negamax(ch, d - 1, -b, -a, T, ply + 1); ch.undo(); if (v >= b) return b; if (v > a) a = v; if (Date.now() > T) break; } return a; }
+function mejorJugada(ch, nivel) {
+  const ms = ch.moves({verbose: true}); if (!ms.length) return null;
+  if (nivel <= 1) { const mate = ms.find(m => m.san.includes("#")); if (mate) return mate; if (Math.random() < .5) return ms[Math.floor(Math.random() * ms.length)]; }
+  const prof = {1: 1, 2: 1, 3: 2, 4: 3}[nivel] || 2, T = Date.now() + (nivel >= 4 ? 2500 : 1200), ruido = {1: 120, 2: 45, 3: 12, 4: 0}[nivel] || 0;
+  let mejor = ms[0], mv = -1e9;
+  for (let d = 1; d <= prof; d++) { let bm = null, bv = -1e9; for (const m of ordenar([...ms])) { ch.move(m); const v = -negamax(ch, d - 1, -1e9, 1e9, T, 1) + (ruido ? (Math.random() - .5) * ruido : 0); ch.undo(); if (v > bv) { bv = v; bm = m; } if (Date.now() > T && d > 1) break; } if (Date.now() > T && d > 1) break; mejor = bm; mv = bv; }
+  return mejor;
+}
+// ---------- ejercicios ----------
+const TEMAS_AZ = {mateIn1: "Mate en 1", mateIn2: "Mate en 2", mateIn3: "Mate en 3", mate: "Mate", fork: "Horquilla", pin: "Clavada", skewer: "Ensartada", discoveredAttack: "Ataque descubierto", doubleCheck: "Jaque doble", hangingPiece: "Pieza colgada", sacrifice: "Sacrificio", endgame: "Final", middlegame: "Medio juego", opening: "Apertura",
+  short: "Corto", long: "Largo", crushing: "Gana mucho", advantage: "Ventaja", backRankMate: "Mate del pasillo", deflection: "Desviación", attraction: "Atracción", trappedPiece: "Pieza atrapada", promotion: "Coronación", kingsideAttack: "Ataque al rey", defensiveMove: "Defensa", quietMove: "Jugada tranquila", zugzwang: "Zugzwang", intermezzo: "Jugada intermedia", oneMove: "Una jugada", master: "Partida de maestro", rookEndgame: "Final de torres", pawnEndgame: "Final de peones", equality: "Igualar", exposedKing: "Rey expuesto", smotheredMate: "Mate de la coz", hookMate: "Mate del gancho", clearance: "Despeje", interference: "Interferencia", xRayAttack: "Rayos X", capturingDefender: "Eliminar al defensor", queensideAttack: "Ataque en el flanco de dama", veryLong: "Muy largo", superGM: "Partida de súper GM", castling: "Enroque", enPassant: "Al paso", underPromotion: "Subpromoción", knightEndgame: "Final de caballos", bishopEndgame: "Final de alfiles", queenEndgame: "Final de damas"};
+const cacheAz = () => { try { return JSON.parse(localStorage.getItem("hub:azp") || "[]"); } catch { return []; } };
+async function traerPuzzles(n = 6) { const out = cacheAz(); if (!navigator.onLine || out.length >= 12) return;
+  for (let i = 0; i < n; i++) { try { const r = await fetch("https://lichess.org/api/puzzle/next?difficulty=" + (azC().dif || "normal"), {headers: {Accept: "application/json"}}); if (!r.ok) break; const j = await r.json(); if (!out.some(p => p.id === j.puzzle.id) && !azC().hechos["li-" + j.puzzle.id])
+    out.push({id: "li-" + j.puzzle.id, pgn: j.game.pgn, ply: j.puzzle.initialPly, sol: j.puzzle.solution, temas: j.puzzle.themes, rating: j.puzzle.rating, url: "https://lichess.org/training/" + j.puzzle.id}); } catch { break; } }
+  localStorage.setItem("hub:azp", JSON.stringify(out.slice(-40))); }
+function siguientePuzzle() { const A = azC(), c = cacheAz().filter(p => !A.hechos[p.id]); if (c.length) return c[0];
+  const pref = A.elo < 1050 ? ["m1", "m2"] : ["m2", "m1"]; for (const k of pref) { const i = PUZ_LOCAL[k].findIndex((_, j) => !A.hechos[`${k}-${j}`]); if (i >= 0) return {id: `${k}-${i}`, fen: PUZ_LOCAL[k][i][0], sol: [PUZ_LOCAL[k][i][1]], m2: k === "m2", temas: [k === "m1" ? "mateIn1" : "mateIn2"], rating: k === "m1" ? 800 : 1250}; }
+  const k = Math.random() < .5 ? "m1" : "m2", i = Math.floor(Math.random() * PUZ_LOCAL[k].length); return {id: `${k}-${i}`, fen: PUZ_LOCAL[k][i][0], sol: [PUZ_LOCAL[k][i][1]], m2: k === "m2", temas: [k === "m1" ? "mateIn1" : "mateIn2"], rating: k === "m1" ? 800 : 1250, repaso: 1}; }
+async function iniciarPuzzle() { const Ch = await cargarChess(), p = siguientePuzzle(), ch = new Ch(); let ok = true;
+  if (p.fen) ch.load(p.fen); else { try { ch.loadPgn(p.pgn); } catch { ok = false; } const leg = () => ch.moves({verbose: true}).some(m => m.from + m.to + (m.promotion || "") === p.sol[0]); let k = 0; while (ok && !leg() && k++ < 3) ch.undo(); if (!leg()) ok = false; }
+  if (!ok) { const c = cacheAz().filter(x => x.id !== p.id); localStorage.setItem("hub:azp", JSON.stringify(c)); return iniciarPuzzle(); }
+  ui.az = {modo: "puzzle", p, ch, paso: 0, orient: ch.turn(), estado: "jugando", fallos: 0, last: []}; pintar(); }
+function terminarPuzzle(bien) { const Z = ui.az, A = azC(), d = azDia(); if (Z.estado !== "jugando") return; Z.estado = bien ? "bien" : "mal";
+  if (!Z.p.repaso) { A.hechos[Z.p.id] = bien ? 1 : 2; const E = 1 / (1 + 10 ** ((Z.p.rating - A.elo) / 400)); A.elo = Math.round(A.elo + 24 * ((bien ? 1 : 0) - E)); }
+  d.ej++; if (bien) { d.ok++; fiesta(50); } guardar(); traerPuzzles(3); }
+async function jugadaPuzzle(m) { const Z = ui.az, ch = Z.ch, u = m.from + m.to + (m.promotion || ""), esperado = Z.p.sol[Z.paso];
+  const correcta = u === esperado || (ch.move(m) && (ch.isCheckmate() ? (ch.undo(), true) : (ch.undo(), false)));
+  if (!correcta) { Z.fallos++; Z.msg = "❌ No es esa. Inténtalo otra vez."; if (Z.fallos >= 3) { terminarPuzzle(false); Z.msg = "Te muestro la solución 👇"; } return; }
+  ch.move(m); Z.last = [m.from, m.to]; Z.paso++; Z.msg = "✓ ¡Bien!";
+  if (ch.isCheckmate() || Z.paso >= Z.p.sol.length && !Z.p.m2) { terminarPuzzle(Z.fallos === 0); Z.msg = ch.isCheckmate() ? "♚ ¡Jaque mate! 🎉" : "🎉 ¡Resuelto!"; return; }
+  // respuesta del rival
+  setTimeout(() => { if (ui.az !== Z) return; let r = Z.p.sol[Z.paso]; let mv = r ? ch.moves({verbose: true}).find(x => x.from + x.to + (x.promotion || "") === r) : null; if (!mv) mv = mejorJugada(ch, 3);
+    if (mv) { ch.move(mv); Z.last = [mv.from, mv.to]; Z.paso++; Z.msg = "Tu turno: sigue la combinación"; } pintar(); }, 450); }
+// ---------- aperturas ----------
+const APERTURAS = [
+  ["italiana", "Italiana", "w", "e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d4 exd4 cxd4 Bb4+", "El alfil apunta a f7, el punto débil de las negras. Con c3 y d4 ganas el centro."],
+  ["espanola", "Española (Ruy López)", "w", "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6", "Presionas al caballo que defiende e5. Una de las aperturas más jugadas de la historia."],
+  ["gambitodama", "Gambito de Dama", "w", "d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 h6", "Ofreces el peón de c4 para quitarle el centro a las negras. Sólida y clásica."],
+  ["londres", "Sistema Londres", "w", "d4 d5 Bf4 Nf6 e3 e6 Nf3 c5 c3 Nc6 Nbd2 Bd6", "Una estructura fácil de recordar: d4, Af4, e3, c3. Funciona contra casi todo."],
+  ["siciliana", "Siciliana Najdorf", "b", "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6", "La defensa más combativa contra 1.e4: desequilibras la partida desde el inicio."],
+  ["carokann", "Caro-Kann", "b", "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6", "Muy sólida: sacas el alfil de casillas blancas antes de cerrar con e6."],
+  ["francesa", "Francesa", "b", "e4 e6 d4 d5 Nc3 Nf6 Bg5 Be7 e5 Nfd7 Bxe7 Qxe7", "Atacas el centro con d5 desde una posición firme. Paciencia y contraataque."],
+  ["escandinava", "Escandinava", "b", "e4 d5 exd5 Qxd5 Nc3 Qa5 d4 Nf6 Nf3 c6", "Respondes a e4 con d5 de inmediato. Fácil de aprender y directa."],
+  ["indiarey", "India de Rey", "b", "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5", "Dejas que las blancas ocupen el centro y luego lo atacas. Ideal si te gusta atacar al rey."],
+  ["eslava", "Eslava", "b", "d4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5", "Defiendes d5 con c6 manteniendo libre tu alfil. Muy segura contra 1.d4."]];
+async function iniciarApertura(id) { const Ch = await cargarChess(), ap = APERTURAS.find(a => a[0] === id), ch = new Ch(); ui.az = {modo: "apertura", ap, ch, i: 0, orient: ap[2], last: [], fallos: 0, estado: "jugando", msg: ""}; if (ap[2] === "b") setTimeout(autoApertura, 400); pintar(); }
+function autoApertura() { const Z = ui.az; if (Z?.modo !== "apertura") return; const ms = Z.ap[3].split(" "); if (Z.i >= ms.length) return finApertura(); if ((Z.i % 2 === 0 ? "w" : "b") === Z.ap[2]) return;
+  const m = Z.ch.move(ms[Z.i]); Z.last = [m.from, m.to]; Z.i++; if (Z.i >= ms.length) finApertura(); pintar(); }
+function finApertura() { const Z = ui.az, A = azC(), r = A.aperturas[Z.ap[0]] ||= {veces: 0, fallos: 0}; if (Z.estado !== "jugando") return; Z.estado = "bien"; r.veces++; r.fallos += Z.fallos; r.ult = hoy(); azDia().ap++; Z.msg = `🎉 ¡Línea completa${Z.fallos ? "" : " sin errores"}! Ya la hiciste ${r.veces} ${r.veces === 1 ? "vez" : "veces"}.`; guardar(); fiesta(40); }
+// ---------- jugar ----------
+async function nuevaPartida(color, nivel) { const Ch = await cargarChess(), ch = new Ch(), A = azC(); A.color = color === "r" ? (Math.random() < .5 ? "w" : "b") : color; A.nivel = nivel; ui.az = {modo: "jugar", ch, orient: A.color, last: [], estado: "jugando", msg: ""}; A.partida = {pgn: "", color: A.color, nivel}; guardar(); if (A.color === "b") setTimeout(turnoIA, 300); pintar(); }
+async function reanudar() { const A = azC(); if (!A.partida) return false; const Ch = await cargarChess(), ch = new Ch(); try { if (A.partida.pgn) ch.loadPgn(A.partida.pgn); } catch { return false; } ui.az = {modo: "jugar", ch, orient: A.partida.color, last: [], estado: ch.isGameOver() ? "fin" : "jugando", msg: ""}; return true; }
+function turnoIA() { const Z = ui.az; if (Z?.modo !== "jugar" || Z.estado !== "jugando" || Z.ch.turn() === Z.orient) return; Z.piensa = 1; pintar();
+  setTimeout(() => { const m = mejorJugada(Z.ch, azC().partida?.nivel || azC().nivel); Z.piensa = 0; if (m) { Z.ch.move(m); Z.last = [m.from, m.to]; } guardarPartida(); revisarFin(); pintar(); }, 60); }
+function guardarPartida() { const A = azC(), Z = ui.az; if (A.partida && Z?.modo === "jugar") { A.partida.pgn = Z.ch.pgn(); guardar(); } }
+function revisarFin() { const Z = ui.az, ch = Z.ch; if (!ch.isGameOver() || Z.estado !== "jugando") return; Z.estado = "fin"; const yo = Z.orient;
+  const res = ch.isCheckmate() ? (ch.turn() === yo ? "Perdí" : "Gané") : "Tablas"; Z.msg = res === "Gané" ? "🏆 ¡Ganaste! Jaque mate." : res === "Perdí" ? "♚ Jaque mate. ¡La próxima es tuya!" : "🤝 Tablas.";
+  const N = {1: "Principiante", 2: "Fácil", 3: "Medio", 4: "Difícil"}; col("partidas").push({id: uid(), creado: hoy(), rival: `La app (${N[azC().partida?.nivel || 2]})`, fecha: hoy(), plataforma: "En la app", color: yo === "w" ? "Blancas" : "Negras", resultado: res, ritmo: "", rating: "", apertura: "", aprendi: "", link: ""});
+  azDia().pj++; azC().partida = null; if (res === "Gané") fiesta(); guardar(); }
+// ---------- clics en el tablero ----------
+async function clicCasilla(sq) { const Z = ui.az; if (!Z || Z.estado !== "jugando" || Z.piensa) return; const ch = Z.ch; if (ch.turn() !== Z.orient) return;
+  const ms = ch.moves({verbose: true}); if (Z.sel) { const m = ms.find(x => x.from === Z.sel && x.to === sq && (!x.promotion || x.promotion === "q")); if (m) { Z.sel = null; Z.pista = null; await hacer(m); return; } }
+  const p = ch.get(sq); Z.sel = p && p.color === ch.turn() && Z.sel !== sq ? sq : null; pintar(); }
+async function hacer(m) { const Z = ui.az;
+  if (Z.modo === "puzzle") await jugadaPuzzle(m);
+  else if (Z.modo === "apertura") { const ms = Z.ap[3].split(" "), esp = ms[Z.i]; const t = new (await cargarChess())(Z.ch.fen()); const mm = t.move(esp);
+    if (m.from === mm.from && m.to === mm.to) { Z.ch.move(m); Z.last = [m.from, m.to]; Z.i++; Z.msg = "✓"; if (Z.i >= ms.length) finApertura(); else setTimeout(autoApertura, 450); }
+    else { Z.fallos++; Z.msg = `Esa no es la jugada de la ${Z.ap[1]}. ${Z.fallos >= 2 ? "Mira la pista 👀" : "Prueba otra."}`; if (Z.fallos >= 2) Z.pista = mm.from; } }
+  else { Z.ch.move(m); Z.last = [m.from, m.to]; Z.msg = ""; guardarPartida(); revisarFin(); if (Z.estado === "jugando") setTimeout(turnoIA, 250); }
+  pintar(); }
+// ---------- vistas ----------
+function zonaTablero() { const Z = ui.az, ch = Z.ch, dest = Z.sel ? ch.moves({verbose: true}).filter(m => m.from === Z.sel).map(m => m.to) : [];
+  const turno = ch.turn() === "w" ? "blancas" : "negras";
+  let cab = "", pie = "";
+  if (Z.modo === "puzzle") { const P = Z.p; cab = `<h2>🧩 Ejercicio ${P.rating ? `<span class="chip">${P.rating}</span>` : ""}</h2><div class="chips">${(P.temas || []).filter(t => TEMAS_AZ[t]).slice(0, 4).map(t => `<span class="chip mini-c">${TEMAS_AZ[t]}</span>`).join("")}</div><p class="az-turno">Juegan las <b>${Z.orient === "w" ? "blancas" : "negras"}</b>${P.m2 ? ": mate en 2" : (P.temas || []).includes("mateIn1") ? ": mate en 1" : ": encuentra la mejor jugada"}</p>`;
+    pie = Z.estado === "jugando" ? `<div class="fila-btn"><button class="btn cl mini" data-act="az-pista">💡 Pista</button><button class="btn cl mini" data-act="az-rendir-p">Ver solución</button></div>` : `<div class="fila-btn"><button class="btn am" data-act="az-puzzle">Siguiente ejercicio →</button>${P.url ? `<a class="btn cl mini" href="${P.url}" target="_blank" rel="noopener">Ver en Lichess ↗</a>` : ""}</div>`; }
+  else if (Z.modo === "apertura") { cab = `<h2>📖 ${Z.ap[1]}</h2><p class="sub">${Z.ap[4]}</p><p class="az-turno">Juegas con <b>${Z.ap[2] === "w" ? "blancas" : "negras"}</b> · jugada ${Math.min(Z.i + 1, Z.ap[3].split(" ").length)} de ${Z.ap[3].split(" ").length}</p>`;
+    pie = `<p class="az-linea">${Z.ap[3].split(" ").map((m, i) => `${i % 2 === 0 ? `<b>${i / 2 + 1}.</b> ` : ""}<span class="${i < Z.i ? "ya" : "falta"}">${i < Z.i || Z.estado !== "jugando" ? m : "…"}</span>`).join(" ")}</p><div class="fila-btn">${Z.estado === "jugando" ? `<button class="btn cl mini" data-act="az-pista-ap">💡 Pista</button>` : ""}<button class="btn am mini" data-act="az-ap" data-id="${Z.ap[0]}">↺ Repetir</button><button class="btn cl mini" data-act="az-salir">Otras aperturas</button></div>`; }
+  else { const N = {1: "Principiante", 2: "Fácil", 3: "Medio", 4: "Difícil"}; cab = `<h2>♟ Partida contra la app <span class="chip">${N[azC().partida?.nivel || azC().nivel]}</span></h2><p class="az-turno">${Z.estado !== "jugando" ? "" : Z.piensa ? "🤔 La app está pensando…" : ch.turn() === Z.orient ? `Te toca (${turno})${ch.inCheck() ? " · ¡Jaque!" : ""}` : "Turno de la app"}</p>`;
+    const h = ch.history(); pie = `<div class="az-hist">${h.map((m, i) => `${i % 2 === 0 ? `<b>${i / 2 + 1}.</b>` : ""}${m}`).join(" ") || "<span class='sub'>Aún no hay jugadas</span>"}</div><div class="fila-btn">${Z.estado === "jugando" ? `<button class="btn cl mini" data-act="az-deshacer">↶ Deshacer</button><button class="btn cl mini" data-act="az-pista-j">💡 Pista</button><button class="btn cl mini" data-act="az-rendirse">🏳 Rendirme</button>` : `<button class="btn am" data-act="az-jugar-menu">Nueva partida</button>`}</div>`; }
+  return `<section class="t s12 az-zona"><button class="btn cl mini az-volver" data-act="az-salir">← Volver</button><div class="az-grid"><div>${tableroHTML(ch, {orient: Z.orient, sel: Z.sel, dest, last: Z.last, pista: Z.pista, cls: Z.estado === "bien" ? "ok" : Z.estado === "mal" ? "mal" : ""})}</div><div class="az-info">${cab}${Z.msg ? `<p class="az-msg">${Z.msg}</p>` : ""}${pie}</div></div></section>`; }
+function vAjedrez() {
+  if (ui.az && ui.az.modo !== "menu") return zonaTablero();
+  const A = azC(), S = ["Hoy", "Ejercicios", "Jugar", "Aperturas", "Aprende", "Mis partidas"], s = S.includes(ui.azSub) ? ui.azSub : S[0], d = azDia(), P = col("partidas");
+  const nav = `<nav class="subtabs">${S.map(x => `<button class="${x === s ? "on" : ""}" data-act="az-sub" data-id="${x}">${x}</button>`).join("")}</nav>`;
+  const racha = (() => { let n = 0, x = hoy(); const ok = k => { const v = A.dias[k]; return v && (v.ej >= 3 || v.ap || v.pj); }; if (!ok(x)) x = masDias(x, -1); while (ok(x)) { n++; x = masDias(x, -1); } return n; })();
+  let c = "";
+  if (s === "Hoy") c = `<section class="t s8 az-hoy"><h2>♟ Tu entrenamiento de hoy</h2><ul class="lista az-plan">
+      <li class="${d.ej >= 5 ? "hecha" : ""}"><span class="txt"><b>🧩 5 ejercicios tácticos</b><br><small>${d.ej} de 5 · ${d.ok} resueltos a la primera</small></span><button class="btn am mini" data-act="az-puzzle">Resolver</button></li>
+      <li class="${d.ap ? "hecha" : ""}"><span class="txt"><b>📖 Repasar una apertura</b><br><small>${d.ap ? "Hecho ✓" : "La que más te falta: " + (APERTURAS.slice().sort((a, b) => (A.aperturas[a[0]]?.veces || 0) - (A.aperturas[b[0]]?.veces || 0))[0][1])}</small></span><button class="btn cl mini" data-act="az-ap" data-id="${APERTURAS.slice().sort((a, b) => (A.aperturas[a[0]]?.veces || 0) - (A.aperturas[b[0]]?.veces || 0))[0][0]}">Practicar</button></li>
+      <li class="${d.pj ? "hecha" : ""}"><span class="txt"><b>♟ Una partida</b><br><small>Contra la app o en Lichess/Chess.com (regístrala en «Mis partidas»)</small></span><button class="btn cl mini" data-act="az-jugar-menu">Jugar</button></li></ul></section>
+    <section class="t s4 ro"><h2>🔥 Racha</h2><p class="num" style="font-size:2.4rem">${racha} ${racha === 1 ? "día" : "días"}</p><div class="cifras-mini"><div><b>${A.elo}</b><small>rating de ejercicios</small></div><div><b>${Object.values(A.hechos).filter(v => v === 1).length}</b><small>resueltos</small></div><div><b>${P.filter(p => p.resultado === "Gané").length}</b><small>victorias</small></div></div></section>`;
+  else if (s === "Ejercicios") c = `<section class="t s6"><h2>🧩 Ejercicios tácticos</h2><p>Tu rating de ejercicios: <b>${A.elo}</b></p><label class="campo">Dificultad (ejercicios de Lichess)<select data-act="az-dif">${[["easiest", "Muy fácil"], ["easier", "Fácil"], ["normal", "Normal"], ["harder", "Difícil"], ["hardest", "Muy difícil"]].map(([k, t]) => `<option value="${k}" ${k === (A.dif || "normal") ? "selected" : ""}>${t}</option>`).join("")}</select></label><button class="btn am grande" data-act="az-puzzle">▶ Empezar</button>
+      <p class="sub">Con internet, los ejercicios vienen de la base gratuita de Lichess (partidas reales) y se guardan para usarlos sin conexión. Sin internet tienes ${PUZ_LOCAL.m1.length + PUZ_LOCAL.m2.length} ejercicios de mate incluidos en la app.</p></section>
+    <section class="t s6 am"><h2>📈 Tu progreso</h2><div class="cifras-mini"><div><b>${Object.keys(A.hechos).length}</b><small>intentados</small></div><div><b>${pct(Object.values(A.hechos).filter(v => v === 1).length, Object.keys(A.hechos).length)}%</b><small>acierto</small></div><div><b>${cacheAz().filter(p => !A.hechos[p.id]).length}</b><small>guardados sin conexión</small></div></div></section>`;
+  else if (s === "Jugar") c = `<section class="t s6"><h2>♟ Jugar contra la app</h2>${A.partida ? `<p>Tienes una partida a medias.</p><button class="btn am" data-act="az-reanudar">Continuar partida</button>` : ""}<form class="f fg" data-form="az-nueva"><label class="campo">Juego con<select name="color"><option value="w">Blancas</option><option value="b">Negras</option><option value="r">Al azar</option></select></label><label class="campo">Nivel<select name="nivel">${[[1, "Principiante"], [2, "Fácil"], [3, "Medio"], [4, "Difícil"]].map(([v, t]) => `<option value="${v}" ${v === A.nivel ? "selected" : ""}>${t}</option>`).join("")}</select></label><div class="fila-btn full"><button class="btn am">Nueva partida</button></div></form>
+      <p class="sub">La app juega en tu dispositivo, sin internet. Para rivales humanos: Lichess es gratis y sin anuncios.</p><div class="fila-btn"><a class="btn cl mini" href="https://lichess.org" target="_blank" rel="noopener">Lichess ↗</a><a class="btn cl mini" href="https://www.chess.com" target="_blank" rel="noopener">Chess.com ↗</a></div></section>
+    <section class="t s6 am"><h2>Contra la app</h2>${(() => { const ap = P.filter(p => p.plataforma === "En la app"); return `<div class="cifras-mini"><div><b>${ap.filter(p => p.resultado === "Gané").length}</b><small>ganadas</small></div><div><b>${ap.filter(p => p.resultado === "Tablas").length}</b><small>tablas</small></div><div><b>${ap.filter(p => p.resultado === "Perdí").length}</b><small>perdidas</small></div></div><p class="sub">Cuando le ganes varias veces seguidas, sube de nivel 💪</p>`; })()}</section>`;
+  else if (s === "Aperturas") c = `<section class="t s12"><h2>📖 Aperturas para practicar</h2><p class="sub">La app juega las jugadas del rival y tú las tuyas. Repite cada una hasta hacerla sin errores varias veces.</p><div class="az-aps">${APERTURAS.map(([id, n, col_, m, idea]) => { const r = A.aperturas[id]; return `<button class="az-ap" data-act="az-ap" data-id="${id}"><b>${n}</b><small>${col_ === "w" ? "⚪ Con blancas" : "⚫ Con negras"} · ${m.split(" ").slice(0, 4).join(" ")}…</small><span class="sub">${idea}</span>${r ? `<span class="chip ${r.veces >= 5 ? "vi" : "am"}">${r.veces >= 5 ? "Dominada" : r.veces + " " + (r.veces === 1 ? "vez" : "veces")}</span>` : ""}</button>`; }).join("")}</div></section>`;
+  else if (s === "Aprende") c = `<section class="t s12 az-aprende"><h2>📚 Aprende y mejora</h2>${LECC_AZ.map(([t, x]) => `<details><summary><b>${t}</b></summary><div>${x}</div></details>`).join("")}</section>`;
+  else { const conR = P.filter(p => +p.rating).sort((a, b) => (a.fecha || "").localeCompare(b.fecha || ""));
+    c = `<section class="t s8"><h2>🗂 Mis partidas ${btnNuevo("partidas", "+ Partida", "mini")}</h2><ul class="lista">${[...P].sort((a, b) => (b.fecha || "").localeCompare(a.fecha || "")).slice(0, 40).map(p => `<li><span class="chip ${p.resultado === "Gané" ? "am" : p.resultado === "Perdí" ? "" : "vi"}">${p.resultado === "Gané" ? "🏆" : p.resultado === "Perdí" ? "✗" : "½"} ${fCorta(p.fecha || p.creado)}</span><button class="txt enlace-b" data-act="reg-abrir" data-c="partidas" data-id="${p.id}"><b>${esc(p.rival)}</b><br><small>${esc(p.plataforma || "")}${p.color ? " · " + p.color : ""}${p.apertura ? " · " + esc(p.apertura) : ""}${p.rating ? " · " + p.rating : ""}</small></button></li>`).join("") || `<li class="vacio">Registra tus partidas de Lichess, Chess.com o en persona, y anota qué aprendiste.</li>`}</ul></section>
+    <section class="t s4 am"><h2>Lichess</h2><form class="f" data-form="az-user"><input name="u" placeholder="Tu usuario de Lichess" value="${esc(A.usuario || "")}"><button class="btn mini">Guardar</button></form><div id="az-lichess" class="sub">${A.usuario ? "Cargando tus ratings…" : "Pon tu usuario para ver tus ratings aquí."}</div></section>
+    ${conR.length > 1 ? `<section class="t s12"><h2>📈 Mi rating</h2><div class="fig" style="min-height:220px"><canvas id="ch-az"></canvas></div></section>` : ""}`; }
+  return nav + c;
+}
+const LECC_AZ = [
+  ["♟ Cómo se mueve cada pieza", "<p><b>Peón:</b> avanza 1 (o 2 desde su casilla inicial) y captura en diagonal. <b>Caballo:</b> en «L», puede saltar. <b>Alfil:</b> diagonales. <b>Torre:</b> filas y columnas. <b>Dama:</b> como torre + alfil. <b>Rey:</b> una casilla en cualquier dirección.</p><p><b>Especiales:</b> enroque (rey 2 casillas hacia la torre, si no se han movido y no hay jaque en el camino), captura al paso y coronación (el peón que llega al final se convierte en otra pieza).</p>"],
+  ["🏁 Principios de apertura", "<ol><li>Controla el centro (e4, d4, e5, d5).</li><li>Desarrolla caballos y alfiles antes de mover la dama.</li><li>Enroca pronto para proteger al rey.</li><li>No muevas la misma pieza dos veces sin motivo.</li><li>Conecta las torres.</li></ol>"],
+  ["⚔️ Temas tácticos", "<p><b>Horquilla:</b> una pieza ataca dos a la vez (el caballo es experto). <b>Clavada:</b> una pieza no puede moverse sin dejar expuesta otra más valiosa. <b>Ensartada (rayos X):</b> como la clavada pero al revés: atacas la valiosa y al moverse cae la de atrás. <b>Ataque descubierto:</b> mueves una pieza y se revela el ataque de otra. <b>Mate del pasillo:</b> el rey queda encerrado por sus propios peones en la última fila.</p>"],
+  ["🧠 Antes de cada jugada", "<p>Hazte 3 preguntas: ¿qué amenaza mi rival con su última jugada? ¿Tengo jaques, capturas o amenazas? ¿Mi jugada deja alguna pieza sin defensa? Este hábito solo ya te hace ganar muchas partidas.</p>"],
+  ["👑 Finales básicos", "<p>Aprende a dar mate con <b>dama y rey</b> (empuja al rey rival al borde), con <b>torre y rey</b> (la técnica de la «caja»), y la regla del cuadrado en finales de peones. En el final, el rey se vuelve una pieza de ataque: ¡úsalo!</p>"],
+  ["📅 Plan para mejorar (15 min al día)", "<ul><li>5 ejercicios tácticos todos los días (la táctica decide la mayoría de partidas).</li><li>1 apertura repasada, siempre las mismas 1–2 con blancas y 1–2 con negras.</li><li>1 partida de ritmo rápido (10 min) y después revisa dónde te equivocaste.</li><li>Anota en «Mis partidas» lo que aprendiste.</li></ul>"],
+  ["🌐 Recursos gratis", "<p><a href='https://lichess.org/learn' target='_blank' rel='noopener'>Lichess · Aprende</a> (desde cero), <a href='https://lichess.org/practice' target='_blank' rel='noopener'>Lichess · Práctica</a> (finales y técnicas), <a href='https://lichess.org/training' target='_blank' rel='noopener'>Lichess · Ejercicios</a> y <a href='https://lichess.org/study' target='_blank' rel='noopener'>Estudios</a>.</p>"]];
+async function cargarLichessUser() { const el = document.getElementById("az-lichess"), u = azC().usuario; if (!el || !u) return;
+  try { const r = await fetch("https://lichess.org/api/user/" + encodeURIComponent(u)); if (!r.ok) throw 0; const j = await r.json(), p = j.perfs || {};
+    el.innerHTML = `<div class="cifras-mini">${[["blitz", "Blitz"], ["rapid", "Rápida"], ["classical", "Clásica"], ["puzzle", "Ejercicios"]].filter(([k]) => p[k]).map(([k, t]) => `<div><b>${p[k].rating}</b><small>${t}</small></div>`).join("")}</div><a href="https://lichess.org/@/${encodeURIComponent(u)}" target="_blank" rel="noopener">Ver perfil ↗</a>`; } catch { el.textContent = "No pude cargar tus datos de Lichess (revisa el usuario o la conexión)."; } }
+MONTAR.ajedrez = () => { if (!ui.az && ui.azSub === "Mis partidas") { cargarLichessUser(); const c = col("partidas").filter(p => +p.rating).sort((a, b) => (a.fecha || "").localeCompare(b.fecha || ""));
+    if (c.length > 1 && window.Chart) graf("ch-az", {type: "line", data: {labels: c.map(p => fCorta(p.fecha)), datasets: [{label: "Rating", data: c.map(p => +p.rating), borderColor: PAL.vi, backgroundColor: PAL.ro, tension: .3}]}, options: {maintainAspectRatio: false}}); }
+  if (navigator.onLine && !ui.az) traerPuzzles(4); };
+VISTAS.ajedrez = vAjedrez;
+Object.assign(ACT, {
+  "az-sub": el => { ui.azSub = el.dataset.id; },
+  "az-sq": el => { clicCasilla(el.dataset.id); return false; },
+  "az-puzzle": () => { iniciarPuzzle(); return false; },
+  "az-ap": el => { iniciarApertura(el.dataset.id); return false; },
+  "az-salir": () => { const Z = ui.az; ui.az = null; if (Z?.modo === "apertura") ui.azSub = "Aperturas"; else if (Z?.modo === "puzzle") ui.azSub = ui.azSub === "Hoy" ? "Hoy" : "Ejercicios"; },
+  "az-jugar-menu": () => { ui.az = null; ui.azSub = "Jugar"; },
+  "az-reanudar": () => { reanudar().then(ok => { if (ok) { pintar(); turnoIA(); } }); return false; },
+  "az-pista": () => { const Z = ui.az; const u = Z.p.sol[Z.paso]; if (u) Z.pista = u.slice(0, 2); else { const m = mejorJugada(Z.ch, 4); Z.pista = m?.from; } Z.fallos++; },
+  "az-pista-ap": () => { const Z = ui.az; cargarChess().then(Ch => { const t = new Ch(Z.ch.fen()), m = t.move(Z.ap[3].split(" ")[Z.i]); Z.pista = m.from; Z.fallos++; pintar(); }); return false; },
+  "az-pista-j": () => { const Z = ui.az; Z.msg = "🤔 Buscando una buena jugada…"; pintar(); setTimeout(() => { const m = mejorJugada(Z.ch, 3); if (m) { Z.pista = m.from; Z.msg = `💡 Mira la pieza en ${m.from}`; } pintar(); }, 50); return false; },
+  "az-rendir-p": () => { const Z = ui.az; terminarPuzzle(false); const u = Z.p.sol[Z.paso]; if (u) { const m = Z.ch.moves({verbose: true}).find(x => x.from + x.to + (x.promotion || "") === u); if (m) { Z.ch.move(m); Z.last = [m.from, m.to]; } } Z.msg = "Esta era la jugada 👆"; },
+  "az-deshacer": () => { const Z = ui.az; Z.ch.undo(); if (Z.ch.turn() !== Z.orient) Z.ch.undo(); Z.last = []; Z.sel = null; guardarPartida(); },
+  "az-rendirse": () => { const Z = ui.az; Z.estado = "fin"; Z.msg = "🏳 Te rendiste. ¡A la próxima!"; col("partidas").push({id: uid(), creado: hoy(), rival: "La app", fecha: hoy(), plataforma: "En la app", color: Z.orient === "w" ? "Blancas" : "Negras", resultado: "Perdí", ritmo: "", rating: "", apertura: "", aprendi: "", link: ""}); azDia().pj++; azC().partida = null; }
+});
+document.addEventListener("change", e => { if (e.target.matches?.("select[data-act=az-dif]")) { azC().dif = e.target.value; localStorage.setItem("hub:azp", "[]"); guardar(); traerPuzzles(4); } });
+Object.assign(FORM, {
+  "az-nueva": d => { nuevaPartida(d.color, +d.nivel || 2); },
+  "az-user": d => { azC().usuario = d.u.trim(); }
+});
+function ajedrezInicio() { const A = db.ajedrez; if (!A) return ""; const d = azDia(); return `<section class="t s6 az-ini"><h2>♟ Ajedrez hoy <button class="btn cl mini" data-act="ir" data-id="ajedrez">Entrenar</button></h2><p class="sub">🧩 ${d.ej}/5 ejercicios · ${d.ap ? "📖 ✓" : "📖 apertura pendiente"} · ${d.pj ? "♟ ✓" : "♟ partida pendiente"}</p></section>`; }
+
+window.__hub = {get ui() { return ui; }};
 { const h = decodeURIComponent(location.hash.slice(1)), g = localStorage.getItem("hub:vista"); actual = h in VISTAS ? h : g in VISTAS ? g : "inicio"; }
 pintar();
 iniciarSync();
