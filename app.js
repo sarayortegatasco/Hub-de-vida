@@ -662,6 +662,8 @@ const num = n => (+n || 0).toLocaleString("es");
 const corto = n => { n = +n || 0; return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(".", ",") + " M" : n >= 1e4 ? Math.round(n / 1e3) + " k" : num(n); };
 const chip = (t, c = "") => t ? `<span class="chip ${c}">${esc(t)}</span>` : "";
 const GENEROS_LIB = ["Novela", "Romance", "Fantasía", "Ciencia ficción", "Misterio y suspenso", "Thriller", "Terror", "Histórica", "Clásico", "Realismo mágico", "Juvenil", "Poesía", "Cuento", "Desarrollo personal", "Negocios y emprendimiento", "Marketing", "Finanzas", "Psicología", "Espiritualidad", "Biografía y memorias", "Divulgación científica", "Tecnología", "Filosofía", "Cómic y manga", "Otro"];
+const SAGA_TOT = {"Bilogía": 2, "Trilogía": 3, "Tetralogía": 4};
+const sagaTxt = r => !r.serie || r.serie === "Libro único" ? "" : `${r.serieN || r.serie}${r.serieI ? ` · ${r.serieI}${SAGA_TOT[r.serie] ? "/" + SAGA_TOT[r.serie] : ""}` : ""}`;
 const estrellas = n => { n = Math.round((+n || 0) * 2) / 2; const e = Math.floor(n), m = n - e ? 1 : 0; return `<span class="estrellas" aria-label="${String(n).replace(".", ",")} de 5">${"★".repeat(e)}${m ? `<b class="media-e">★</b>` : ""}<i>${"★".repeat(5 - e - m)}</i>${m ? `<small class="est-num">${String(n).replace(".", ",")}</small>` : ""}</span>`; };
 const lineas = s => String(s || "").split("\n").map(x => x.trim()).filter(Boolean);
 const cuenta = (n, f = "num") => `<span class="num" data-cuenta="${+n || 0}" data-f="${f}">${f === "dinero" ? dinero(+n || 0) : f === "corto" ? corto(n) : f === "pct" ? (+n || 0) + "%" : num(n)}</span>`;
@@ -726,9 +728,11 @@ const DEF = {
   libros: {uno: "libro", tit: "titulo", estado: "estado", fin: "Leído", campos: [
     F("titulo", "Título", "text", {req: 1}), F("autor", "Autor"), F("estado", "Estado", "sel", {o: ["Quiero leer", "Leyendo", "Leído", "Abandonado"]}),
     F("portada", "Portada", "img"), F("color", "Color del lomo", "sel", {o: ["Automático", "Rosa", "Amarillo", "Marino", "Vino", "Crema"]}),
-    F("estrellas", "Mi puntuación", "stars"), F("genero", "Género", "sel", {o: () => ["", ...new Set([...GENEROS_LIB, ...col("libros").map(l => l.genero).filter(Boolean)])]}), F("paginas", "Páginas", "num"), F("pagina", "Voy en la página", "num"),
+    F("estrellas", "Mi puntuación", "stars"), F("genero", "Género", "sel", {o: () => ["", ...new Set([...GENEROS_LIB, ...col("libros").map(l => l.genero).filter(Boolean)])]}), F("lectura", "¿Primera vez o relectura?", "sel", {o: ["Primera vez", "Relectura"]}), F("veces", "¿Cuántas veces lo has leído? (contando esta)", "num"),
+    F("serie", "¿Es parte de una saga?", "sel", {o: ["Libro único", "Bilogía", "Trilogía", "Tetralogía", "Saga"]}), F("serieN", "Nombre de la saga"), F("serieI", "Número en la saga", "num"),
+    F("paginas", "Páginas", "num"), F("pagina", "Voy en la página", "num"),
     F("inicio", "Empecé", "date"), F("fin", "Terminé", "date"), F("resena", "Mi reseña", "area", {rows: 4}), F("notas", "Notas y aprendizajes", "area", {rows: 4}), F("citas", "Citas favoritas", "area", {rows: 3})],
-    ficha: r => `${r.autor ? `<small>${esc(r.autor)}</small>` : ""}${r.genero ? ` <span class="chip mini-c">${esc(r.genero)}</span>` : ""}${r.estrellas ? estrellas(r.estrellas) : ""}${r.estado === "Leyendo" && r.paginas ? `<div class="barra-p" style="margin-top:6px"><div style="width:${pct(+r.pagina || 0, +r.paginas)}%"></div></div><small>${pct(+r.pagina || 0, +r.paginas)}% leído</small>` : ""}`},
+    ficha: r => `${r.autor ? `<small>${esc(r.autor)}</small>` : ""}${r.genero ? ` <span class="chip mini-c">${esc(r.genero)}</span>` : ""}${r.lectura === "Relectura" ? ` <span class="chip mini-c am">🔁 Relectura${+r.veces > 1 ? ` (${r.veces}.ª vez)` : ""}</span>` : ""}${sagaTxt(r) ? ` <span class="chip mini-c ro">📚 ${esc(sagaTxt(r))}</span>` : ""}${r.estrellas ? estrellas(r.estrellas) : ""}${r.estado === "Leyendo" && r.paginas ? `<div class="barra-p" style="margin-top:6px"><div style="width:${pct(+r.pagina || 0, +r.paginas)}%"></div></div><small>${pct(+r.pagina || 0, +r.paginas)}% leído</small>` : ""}`},
   citas: {uno: "cita médica", tit: "especialidad", campos: [
     F("especialidad", "Especialidad o motivo", "text", {req: 1}), F("doctor", "Doctor/a"), F("fecha", "Fecha", "date", {def: hoy}), F("hora", "Hora", "time"),
     F("lugar", "Lugar"), F("motivo", "Qué quiero preguntar", "area", {rows: 3}), F("resultado", "Resultado e indicaciones", "area", {rows: 3}), F("proxima", "Próxima cita", "date")],
@@ -1958,10 +1962,17 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && pantalla) 
 /* --- estantería de lecturas --- */
 const COL_LOMO = ["Rosa", "Amarillo", "Marino", "Vino", "Crema"];
 const lomoCol = r => { const i = COL_LOMO.indexOf(r.color); if (i >= 0) return i; let h = 0; for (const ch of String(r.titulo || "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % 5; };
+function seccionSagas(ls) {
+  const g = {}; ls.filter(l => l.serie && l.serie !== "Libro único").forEach(l => { const k = (l.serieN || l.serie).trim(); (g[k] ||= {tipo: l.serie, ls: []}).ls.push(l); });
+  const ks = Object.keys(g); if (!ks.length) return "";
+  return `<section class="t s12 sagas"><h2>📚 Mis sagas y series</h2><div class="sagas-g">${ks.map(k => { const s = g[k], tot = SAGA_TOT[s.tipo] || Math.max(...s.ls.map(l => +l.serieI || 0), s.ls.length), leidos = s.ls.filter(l => l.estado === "Leído").length;
+    return `<div class="saga"><b>${esc(k)}</b> <small>${s.tipo}</small><div class="barra-p"><div style="width:${pct(leidos, tot)}%"></div></div><small>${leidos} de ${tot} leídos</small>
+      <ol>${[...s.ls].sort((a, b) => (+a.serieI || 99) - (+b.serieI || 99)).map(l => `<li><button class="enlace-b" data-act="reg-abrir" data-c="libros" data-id="${l.id}">${l.serieI ? l.serieI + ". " : ""}${esc(l.titulo)}</button> <span class="sub">${l.estado === "Leído" ? "✓" : l.estado === "Leyendo" ? "📖" : "·"}${l.lectura === "Relectura" ? " 🔁" : ""}</span></li>`).join("")}</ol></div>`; }).join("")}</div></section>`;
+}
 function lomo(r) {
   const pg = +r.paginas || 280, h = Math.round(Math.max(160, Math.min(250, 150 + pg / 6))), w = Math.round(Math.max(30, Math.min(60, 24 + pg / 18)));
   return `<button class="lomo lc${lomoCol(r)} d${(r.titulo || "").length % 3}" style="--h:${h}px;--w:${w}px" data-act="reg-abrir" data-c="libros" data-id="${r.id}" title="${esc(r.titulo)}${r.autor ? " · " + esc(r.autor) : ""}">
-    <span class="lomo-t">${esc(r.titulo)}</span>${r.estrellas ? `<i class="lomo-e">${"★".repeat(Math.floor(r.estrellas))}${r.estrellas % 1 ? "½" : ""}</i>` : ""}</button>`;
+    ${r.lectura === "Relectura" ? `<i class="lomo-r" title="Relectura">🔁</i>` : ""}<span class="lomo-t">${esc(r.titulo)}</span>${r.serie && r.serie !== "Libro único" && r.serieI ? `<i class="lomo-n" title="${esc(sagaTxt(r))}">${r.serieI}</i>` : ""}${r.estrellas ? `<i class="lomo-e">${"★".repeat(Math.floor(r.estrellas))}${r.estrellas % 1 ? "½" : ""}</i>` : ""}</button>`;
 }
 function portada(r) {
   const p = r.paginas ? pct(+r.pagina || 0, +r.paginas) : 0;
@@ -1974,7 +1985,7 @@ const estante = (titulo, libros, vacio, estado) => `<div class="estante"><h3>${t
 function vEstanteria() {
   const ls = col("libros"), año = hoy().slice(0, 4), meta = db.metaLectura || 12;
   const leyendo = ls.filter(l => l.estado === "Leyendo"), quiero = ls.filter(l => (l.estado || "Quiero leer") === "Quiero leer"), leidos = ls.filter(l => l.estado === "Leído").sort((a, b) => (b.fin || "").localeCompare(a.fin || ""));
-  const esteAño = leidos.filter(l => (l.fin || "").startsWith(año)).length, faltan = Math.max(0, meta - esteAño);
+  const esteAño = leidos.filter(l => (l.fin || l.creado || año).startsWith(año)).length, faltan = Math.max(0, meta - esteAño);
   const sug = quiero[new Date().getDate() % Math.max(1, quiero.length)];
   return `<section class="t s12 biblioteca"><h2>Mi estantería 📚</h2>
     <p class="animo-lectura">${faltan ? `Te faltan <b>${faltan}</b> libro${faltan > 1 ? "s" : ""} para tu meta de ${meta} en ${año}.` : `¡Cumpliste tu meta de ${meta} libros en ${año}! 🎉`}
@@ -1982,7 +1993,7 @@ function vEstanteria() {
     ${leyendo.length ? `<div class="estante frente"><h3>Leyendo ahora</h3><div class="fila-portadas">${leyendo.map(portada).join("")}</div></div>` : ""}
     ${estante("Quiero leer", quiero, "Añade los libros que te gustaría leer", "Quiero leer")}
     ${estante("Leídos", leidos, "Aquí irán los libros que termines", "Leído")}
-  </section>`;
+  </section>${seccionSagas(ls)}`;
 }
 
 Object.assign(ACT, {

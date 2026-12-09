@@ -966,3 +966,7 @@ fieldset{border:0;padding:0}legend{font-weight:800;margin-bottom:2px}
 .est-num{font-size:.75rem;font-weight:700;margin-left:4px;letter-spacing:0;color:var(--ma)}
 .filtros form .btn{background:var(--ma);color:var(--cr);min-width:0;padding:6px 14px}
 .lomo-t{max-height:calc(var(--h) - 34px)}
+.lomo-r{font-style:normal;font-size:.75rem;line-height:1}.lomo-n{font-style:normal;font-family:Fredoka,system-ui;font-weight:700;font-size:.72rem;background:var(--cr);color:var(--ma);border-radius:999px;min-width:18px;height:18px;display:grid;place-items:center;border:1.5px solid var(--ma)}
+.sagas-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.saga{border:2px solid var(--ma);border-radius:16px;padding:12px;background:var(--cr);box-shadow:3px 3px 0 var(--ro);display:grid;gap:6px}
+.saga ol{margin:4px 0 0;padding:0;list-style:none;display:grid;gap:3px;font-size:.9rem}
