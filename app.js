@@ -1106,14 +1106,14 @@ function vLibro() {
    LECTURAS, CURSOS, SALUD, VIAJES
    ========================================================= */
 function vLecturas() {
-  const ls = col("libros"), año = hoy().slice(0, 4), leidos = ls.filter(l => l.estado === "Leído" && (l.fin || "").startsWith(año));
+  const ls = col("libros"), año = hoy().slice(0, 4), leidos = ls.filter(l => l.estado === "Leído" && (l.fin || l.creado || año).startsWith(año)), sinFecha = ls.filter(l => l.estado === "Leído" && !l.fin);
   const meta = db.metaLectura || 12, pags = ls.filter(l => l.estado === "Leído").reduce((s, l) => s + (+l.paginas || 0), 0);
   const media = ls.filter(l => l.estrellas).length ? (ls.reduce((s, l) => s + (+l.estrellas || 0), 0) / ls.filter(l => l.estrellas).length).toFixed(1).replace(".", ",") : "—";
   return `<div class="cifras">
     <div class="cifra"><small><b>Leídos en ${año}</b></small><span class="num">${leidos.length} / ${meta}</span><div class="barra-p" style="margin-top:6px"><div style="width:${Math.min(100, pct(leidos.length, meta))}%"></div></div></div>
     <div class="cifra"><small><b>Páginas leídas</b></small>${cuenta(pags)}</div>
     <div class="cifra"><small><b>Puntuación media</b></small><span class="num">${media} ★</span></div></div>
-  <div class="filtros"><form data-form="meta-lectura" class="fila-btn"><label class="sub">Meta de libros este año <input type="number" name="m" value="${meta}" style="width:90px;display:inline-block"></label><button class="btn mini">Guardar</button></form></div>
+  <div class="filtros"><form data-form="meta-lectura" class="fila-btn"><label class="sub">Meta de libros este año <input type="number" name="m" value="${meta}" style="width:90px;display:inline-block"></label><button class="btn mini">Guardar</button></form></div>${sinFecha.length ? `<p class="aviso-ciclo" style="grid-column:1/-1">📅 ${sinFecha.length} ${sinFecha.length === 1 ? "libro leído no tiene" : "libros leídos no tienen"} fecha de «Terminé», así que ${sinFecha.length === 1 ? "cuenta" : "cuentan"} para ${año}. Si alguno lo leíste otro año, ábrelo y ponle la fecha.</p>` : ""}
   ${vEstanteria()}<h2 class="s12x" style="margin:6px 0 -6px">Organizar por estado</h2>
   <div class="s12x">${tablero("libros")}</div>`;
 }
@@ -1245,6 +1245,7 @@ Object.assign(FORM, {
     def.campos.forEach(k => { let v = d[k.n]; if (k.t === "num") v = v === "" || v == null ? "" : +v; else if (k.t === "check") v = !!v; else if (k.t === "stars") v = +v || 0; else v = String(v ?? "").trim(); nuevo[k.n] = v; });
     if (r) Object.assign(r, nuevo); else { r = {id: uid(), creado: hoy(), ...nuevo}; l.push(r); }
     regAbierto = null; $modal.hidden = true; aviso("Guardado ✓");
+    if (c === "libros" && r.estado === "Leído" && !r.fin && antes !== "Leído") r.fin = hoy();
     if (def.fin && r[def.estado] === def.fin && antes !== def.fin) fiesta();
   },
   "redes-meta": d => { db.redesMeta = {seguidores: +d.s || 100000, vistas: +d.v || 1000000}; aviso("Metas guardadas"); },
@@ -1323,7 +1324,7 @@ function postRender() {
       group: "z-" + z.dataset.c, animation: 170, forceFallback: true, fallbackOnBody: true, ghostClass: "fantasma", delay: 150, delayOnTouchOnly: true,
       onEnd: ev => {
         const c = z.dataset.c, def = DEF[c], l = col(c), r = porId(l, ev.item.dataset.id), nuevo = ev.to.dataset.v;
-        if (!r) return; const antes = r[def.estado]; r[def.estado] = nuevo;
+        if (!r) return; const antes = r[def.estado]; r[def.estado] = nuevo; if (c === "libros" && nuevo === "Leído" && !r.fin) r.fin = hoy();
         const ids = [...document.querySelectorAll(`.zona-x[data-c="${c}"] [data-id]`)].map(x => x.dataset.id);
         l.sort((a, b) => (ids.indexOf(a.id) + 1 || 1e6) - (ids.indexOf(b.id) + 1 || 1e6));
         guardar(); if (nuevo === def.fin && antes !== def.fin) fiesta(); pintar();
@@ -2343,7 +2344,7 @@ function revision(tipo, off = 0) {
   // libro y lecturas
   const ses = db.libro?.sesiones || {}; let pal = 0; for (const d in ses) if (enR(d, a, b)) pal += ses[d];
   if (pal) { bien.push(`✍ Escribiste ${num(pal)} palabras de tu libro.`); cifras.push([num(pal), "palabras escritas"]); } else if (col("capitulos").length) falta.push("✍ No avanzaste en tu libro.");
-  const leidos = col("libros").filter(l => l.estado === "Leído" && enR(l.fin, a, b));
+  const leidos = col("libros").filter(l => l.estado === "Leído" && enR(l.fin || l.creado, a, b));
   if (leidos.length) bien.push(`📚 Terminaste ${leidos.map(l => `«${esc(l.titulo)}»`).join(", ")}.`);
   col("libros").filter(l => l.estado === "Leyendo").slice(0, 2).forEach(l => act.push(`📖 ¿En qué página vas de «${esc(l.titulo)}»?`));
   // universidad
