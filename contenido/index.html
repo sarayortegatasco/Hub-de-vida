@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Planeador de Contenido</title>
+<meta name="claude:search" content="Planeador de contenido para redes sociales, instalable en ordenador, iPad e iPhone. Calendario mensual y semanal, vista previa del feed de Instagram o TikTok, tablero de producción por etapas, banco de ideas, ganchos, esqueletos de guiones virales con teleprompter, canciones atemporales, pilares y métricas. Tarjetas con borde marino y sombra plana en amarillo, rosa, vino y crema.">
+<meta name="theme-color" content="#14213D">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" sizes="64x64" href="icons/icon-64.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Contenido">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <aside class="lado">
+    <div class="marca"><img class="logo" src="icons/icon-192.png" alt=""><div><b>Contenido</b><small>Planea, graba, publica</small></div></div>
+    <nav id="menu" class="menu" aria-label="Secciones"></nav>
+  </aside>
+  <div class="cuerpo">
+    <header class="cabecera">
+      <div><p id="fecha" class="fecha"></p><h1 id="titulo">Inicio</h1></div>
+      <div class="acciones-cab"><button class="btn-icono" data-act="ir" data-id="ajustes" aria-label="Ajustes y sincronización"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><span id="sync-punto" class="sync-punto" data-e="apagada"></span></button></div>
+    </header>
+    <main id="vista" class="vista"><p>Cargando tu planeador…</p></main>
+  </div>
+  <nav id="barra" class="barra" aria-label="Secciones"></nav>
+</div>
+<div id="modal" class="modal" hidden><div class="hoja" role="dialog" aria-modal="true"><div id="modal-c"></div></div></div>
+<div id="aviso" class="aviso" role="status" hidden></div>
+<script src="lib/Sortable.min.js"></script>
+<script src="../config.js"></script>
+<script src="datos.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -21,3 +21,8 @@ Para iPad/iPhone la app necesita estar publicada en una dirección https (p. ej.
 
 ## Datos
 Se guardan en cada dispositivo. Para pasarlos de uno a otro: Ajustes → Descargar copia / Importar copia.
+
+## Planeador de Contenido (`/contenido/`)
+App aparte e instalable en https://hubdevida.netlify.app/contenido/ (mismo Supabase y misma cuenta que Hub de Vida).
+Para sincronizar, pega una sola vez `contenido/supabase-contenido.sql` en Supabase → SQL Editor → Run.
+Biblioteca (ganchos, guiones, ideas, canciones, CTAs…) en `contenido/datos.js`.
