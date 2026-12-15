@@ -4820,6 +4820,219 @@ Object.assign(FORM, {
 });
 function ajedrezInicio() { const A = db.ajedrez; if (!A) return ""; const d = azDia(); return `<section class="t s6 az-ini"><h2>♟ Ajedrez hoy <button class="btn cl mini" data-act="ir" data-id="ajedrez">Entrenar</button></h2><p class="sub">🧩 ${d.ej}/5 ejercicios · ${d.ap ? "📖 ✓" : "📖 apertura pendiente"} · ${d.pj ? "♟ ✓" : "♟ partida pendiente"}</p></section>`; }
 
+/* ===================== v23: metas visuales, calendario "Mi mes" y planeador de contenido dentro del Hub ===================== */
+const AÑO_M = Math.max(2027, +hoy().slice(0, 4));
+const TONOS_M = {Rosa: ["#FF8FB8", "#FFE3EE"], Amarillo: ["#FFE98A", "#FFF6CC"], Vino: ["#7B1E3A", "#F4E4E9"], Marino: ["#14213D", "#E7EAF1"], Crema: ["#FFFEF7", "#FFF6CC"]};
+const AREA_M = {Personal: ["🌸", "Rosa"], Negocio: ["💼", "Vino"], Salud: ["💪", "Amarillo"], Dinero: ["💰", "Marino"], Aprendizaje: ["📚", "Amarillo"], Relaciones: ["💞", "Rosa"], Hogar: ["🏡", "Crema"]};
+const EMOJIS_M = ["🌸", "✨", "🚀", "💼", "💪", "💰", "📚", "💞", "🏡", "✈️", "🎓", "📱", "🎬", "🤖", "🧠", "🏆", "🌍", "❤️", "🧘‍♀️", "📖", "🎯", "🌱", "💎", "🦋"];
+const emM = m => m.em || AREA_M[m.area]?.[0] || "✨";
+const tonoM = m => TONOS_M[m.tono] || TONOS_M[AREA_M[m.area]?.[1]] || TONOS_M.Rosa;
+const vision = () => { const v = db.vision ||= {}; v.fotos ||= []; v.palabra ??= ""; v.frase ??= ""; return v; };
+const diasA = f => difDias(hoy(), f);
+function cuentaM(m) {
+  if (progMeta(m) === 100 && (m.hitos.length || m.acciones.length)) return `<span class="vc-c ok">✓ ¡Lograda!</span>`;
+  const n = diasA(m.f); return n < 0 ? `<span class="vc-c tarde">Venció hace ${-n} d</span>` : n === 0 ? `<span class="vc-c">¡Es hoy!</span>` : `<span class="vc-c">⏳ ${n} ${n === 1 ? "día" : "días"}</span>`;
+}
+const anilloM = (p, tam = 54) => `<span class="vring" style="--p:${p};--t:${tam}px"><b>${p}%</b></span>`;
+
+function tarjetaVision(m) {
+  const [c1, c2] = tonoM(m), p = progMeta(m), sig = m.hitos.filter(h => !h.hecha).sort((a, b) => a.f.localeCompare(b.f))[0];
+  const oscuro = ["#7B1E3A", "#14213D"].includes(c1);
+  return `<button class="vcard ${m.img ? "con-img" : ""} ${oscuro && !m.img ? "osc" : ""}" data-act="meta-abrir" data-id="${m.id}" style="--c1:${c1};--c2:${c2}">
+    <div class="vc-cover">${m.img ? `<img src="${esc(m.img)}" alt="" loading="lazy">` : `<span class="vc-em">${emM(m)}</span>`}${anilloM(p)}</div>
+    <div class="vc-txt"><span class="vc-area">${m.img ? emM(m) + " " : ""}${esc(m.area)}</span><b>${esc(m.t)}</b>
+      ${sig ? `<small>Próximo: ${esc(sig.t)} · ${fCorta(sig.f)}</small>` : `<small>${m.acciones.filter(a => !a.hecha).length} acciones pendientes</small>`}
+      <div class="vc-pie">${cuentaM(m)}<span class="vc-c">📅 ${fCorta(m.f)}</span></div></div></button>`;
+}
+function metasVision() {
+  const V = vision(), todas = db.metas, ms = todas.filter(m => ui.area === "Todas" || m.area === ui.area).sort((a, b) => a.p - b.p || a.f.localeCompare(b.f));
+  const total = todas.length ? pct(todas.reduce((s, m) => s + progMeta(m), 0), todas.length * 100) : 0;
+  const hitos = todas.flatMap(m => m.hitos), acc = todas.flatMap(m => m.acciones), logradas = todas.filter(m => progMeta(m) === 100 && (m.hitos.length || m.acciones.length)).length;
+  const ini = `${AÑO_M}-01-01`, falta = difDias(hoy(), ini), quedan = difDias(hoy(), `${AÑO_M}-12-31`);
+  const cards = []; let fi = 0;
+  ms.forEach((m, i) => { cards.push(tarjetaVision(m)); if (i % 2 === 1 && V.fotos[fi]) { const f = V.fotos[fi++]; cards.push(fotoVision(f)); } });
+  while (fi < V.fotos.length) cards.push(fotoVision(V.fotos[fi++]));
+  const pend = todas.flatMap(m => m.acciones.filter(a => !a.hecha).map(a => ({a, m}))).sort((x, y) => x.m.p - y.m.p).slice(0, 6);
+  const prox = todas.flatMap(m => m.hitos.filter(h => !h.hecha).map(h => ({h, m}))).sort((x, y) => x.h.f.localeCompare(y.h.f)).slice(0, 6);
+  return `
+  <section class="t s12 vis-hero">
+    <div class="vh-izq"><p class="vh-pre">Mi visión ${AÑO_M}</p>
+      <h2 class="vh-pal">${V.palabra ? esc(V.palabra) : "Tu palabra del año"}</h2>
+      <p class="vh-frase">${V.frase ? `“${esc(V.frase)}”` : "Escribe la frase que resume quién quieres ser este año."}</p>
+      <div class="vh-stats"><span><b>${todas.length}</b> metas</span><span><b>${logradas}</b> logradas</span><span><b>${hitos.filter(h => h.hecha).length}/${hitos.length}</b> hitos</span><span><b>${acc.filter(a => a.hecha).length}/${acc.length}</b> acciones</span></div>
+      <details class="vh-edit"><summary>✏️ Editar palabra y frase</summary>
+        <form class="f" data-form="vision"><input name="palabra" placeholder="Palabra del año (ej. Expansión)" value="${esc(V.palabra)}" maxlength="24"><input name="frase" placeholder="Mi frase / afirmación" value="${esc(V.frase)}"><button class="btn am">Guardar</button></form></details>
+    </div>
+    <div class="vh-der">${anilloM(total, 150)}<p>${falta > 0 ? `Faltan <b>${falta}</b> días para empezar ${AÑO_M}` : quedan >= 0 ? `Quedan <b>${quedan}</b> días de ${AÑO_M}` : `¡${AÑO_M} terminó!`}</p></div>
+  </section>
+  <div class="filtros s12x">${["Todas", ...AREAS].map(a => `<button class="${ui.area === a ? "on" : ""}" data-act="area" data-id="${a}">${a === "Todas" ? a : (AREA_M[a]?.[0] || "") + " " + a}</button>`).join("")}</div>
+  <div class="vboard s12x">${cards.join("")}
+    <div class="vcard vadd"><button class="btn" data-act="meta-nueva">+ Nueva meta</button><label class="btn ro">🖼️ Foto de inspiración<input type="file" accept="image/*" data-vis-foto hidden></label><small>Toca una meta para ponerle portada, emoji y color.</small></div>
+  </div>
+  <section class="t s6 am"><h2>Lo siguiente para mis metas</h2>
+    ${pend.length ? `<ul class="lista">${pend.map(({a, m}) => `<li>${check("accion-check", a.id, false, `data-m="${m.id}"`)}<span class="txt">${esc(a.t)}<br><span class="sub">${emM(m)} ${esc(m.t)}</span></span></li>`).join("")}</ul>` : `<p class="vacio">Añade acciones concretas dentro de cada meta.</p>`}</section>
+  <section class="t s6 ro"><h2>Hitos en camino</h2>
+    ${prox.length ? `<ul class="lista">${prox.map(({h, m}) => { const n = diasA(h.f); return `<li><span class="chip">${fCorta(h.f)}</span><span class="txt">${esc(h.t)}<br><span class="sub">${emM(m)} ${esc(m.t)}</span></span><span class="der">${n < 0 ? "atrasado" : n === 0 ? "hoy" : "en " + n + " d"}</span></li>`; }).join("")}</ul>` : `<p class="vacio">Ponle hitos con fecha a tus metas.</p>`}</section>`;
+}
+const fotoVision = f => `<figure class="vcard vfoto"><img src="${esc(f.src)}" alt="" loading="lazy">${f.t ? `<figcaption>${esc(f.t)}</figcaption>` : ""}<button class="x" data-act="vis-foto-borrar" data-id="${f.id}" aria-label="Quitar foto">✕</button></figure>`;
+
+function metasLinea() {
+  const Y = AÑO_M, i0 = `${Y}-01-01`, dias = difDias(i0, `${Y}-12-31`) + 1;
+  const pos = f => Math.max(0, Math.min(100, difDias(i0, f) / dias * 100));
+  const ms = db.metas.filter(m => ui.area === "Todas" || m.area === ui.area).sort((a, b) => (a.ini || i0).localeCompare(b.ini || i0) || a.f.localeCompare(b.f));
+  const MESES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+  const hoyP = hoy().slice(0, 4) === String(Y) ? pos(hoy()) : null;
+  const filas = ms.map(m => { const [c1, c2] = tonoM(m), a = pos(m.ini && m.ini > i0 ? m.ini : i0), b = Math.max(a + 2, pos(m.f)), p = progMeta(m);
+    return `<div class="tl-fila"><button class="tl-nom" data-act="meta-abrir" data-id="${m.id}">${emM(m)} <span>${esc(m.t)}</span></button>
+      <div class="tl-pista"><button class="tl-barra" data-act="meta-abrir" data-id="${m.id}" style="left:${a}%;width:${b - a}%;--c1:${c1};--c2:${c2}"><i style="width:${p}%"></i><span>${p}%</span></button>
+      ${m.hitos.filter(h => h.f && h.f.startsWith(String(Y))).map(h => `<span class="tl-hito ${h.hecha ? "ok" : ""}" style="left:${pos(h.f)}%" title="${esc(h.t)} · ${fCorta(h.f)}"></span>`).join("")}</div></div>`; }).join("");
+  const porMes = MESES.map((n, i) => { const mm = `${Y}-${String(i + 1).padStart(2, "0")}`;
+    const it = [...db.metas.flatMap(m => m.hitos.filter(h => h.f?.startsWith(mm)).map(h => ({f: h.f, t: h.t, m, ok: h.hecha, ic: h.hecha ? "✅" : "🏁"}))),
+      ...db.metas.filter(m => m.f?.startsWith(mm)).map(m => ({f: m.f, t: "Fecha límite: " + m.t, m, ok: progMeta(m) === 100, ic: "🎯"}))].sort((a, b) => a.f.localeCompare(b.f));
+    return it.length ? `<div class="tl-mes"><h3>${n}</h3><ul>${it.map(x => `<li class="${x.ok ? "ok" : ""}" data-act="meta-abrir" data-id="${x.m.id}"><span class="tl-dot" style="background:${tonoM(x.m)[0]}"></span><b>${fCorta(x.f)}</b> ${x.ic} ${esc(x.t)}</li>`).join("")}</ul></div>` : ""; }).join("");
+  return `<div class="filtros s12x">${["Todas", ...AREAS].map(a => `<button class="${ui.area === a ? "on" : ""}" data-act="area" data-id="${a}">${a}</button>`).join("")}</div>
+  <section class="t s12 tl-t"><h2>Mi ${Y} en una línea <span class="sub">Cada barra va de cuando empiezas a la fecha límite · los rombos son hitos</span></h2>
+    <div class="tl-scroll"><div class="tl">
+      <div class="tl-fila tl-cab"><span></span><div class="tl-pista">${["T1", "T2", "T3", "T4"].map((t, i) => `<span class="tl-q" style="left:${i * 25}%">${t}</span>`).join("")}${MESES.map((n, i) => `<span class="tl-m" style="left:${pos(`${Y}-${String(i + 1).padStart(2, "0")}-01`)}%">${n}</span>`).join("")}</div></div>
+      ${filas || `<p class="vacio">Crea tu primera meta en "Mi visión".</p>`}
+      ${hoyP !== null ? `<div class="tl-hoy" style="--x:${hoyP}"><span>Hoy</span></div>` : ""}
+    </div></div></section>
+  <section class="t s12"><h2>Mes a mes</h2>${porMes ? `<div class="tl-meses">${porMes}</div>` : `<p class="vacio">Aquí verás tus hitos y fechas límite ordenados por mes.</p>`}</section>`;
+}
+{ const vm = vMetas; vMetas = () => { const S = ["Mi visión", "Línea de tiempo", "Plan y mapa"], s = subDe("metas", S);
+    return subtabs("metas", S) + (s === "Mi visión" ? metasVision() : s === "Línea de tiempo" ? metasLinea() : vm()); }; VISTAS.metas = vMetas; }
+{ const mm = modalMeta; modalMeta = m => mm(m).replace(`<button class="btn" style="align-self:end">Guardar cambios</button>`, `
+    <label class="campo">Empiezo el<input type="date" name="ini" value="${m.ini || ""}"></label>
+    <label class="campo">Emoji<select name="em">${["", ...EMOJIS_M].map(e => `<option value="${e}" ${e === (m.em || "") ? "selected" : ""}>${e || "Según el área"}</option>`).join("")}</select></label>
+    <label class="campo">Color<select name="tono">${["", ...Object.keys(TONOS_M)].map(t => `<option value="${t}" ${t === (m.tono || "") ? "selected" : ""}>${t || "Según el área"}</option>`).join("")}</select></label>
+    <div class="campo campo-img full">Portada para mi tablero de visión<div class="img-in"><div class="img-prev">${m.img ? `<img src="${esc(m.img)}" alt="">` : `<span class="img-vacia">🖼️</span>`}</div><div class="fila-btn"><label class="btn ro mini">${m.img ? "Cambiar imagen" : "Subir imagen"}<input type="file" accept="image/*" data-img-campo hidden></label>${m.img ? `<button type="button" class="btn cl mini" data-act="img-quitar">Quitar</button>` : ""}</div></div><input type="hidden" name="img" value="${esc(m.img || "")}"></div>
+    <button class="btn" style="align-self:end">Guardar cambios</button>`); }
+{ const fe = FORM["meta-editar"]; FORM["meta-editar"] = (d, f) => { fe(d, f); const m = porId(db.metas, f.dataset.id); if (!m) return; m.ini = d.ini || ""; m.em = d.em || ""; m.tono = d.tono || ""; if ("img" in d) m.img = d.img || ""; }; }
+FORM.vision = d => { const V = vision(); V.palabra = (d.palabra || "").trim(); V.frase = (d.frase || "").trim(); aviso("Visión guardada ✨"); };
+ACT["vis-foto-borrar"] = el => doble(el, "¿Quitar? Toca otra vez", () => { const V = vision(); V.fotos = V.fotos.filter(f => f.id !== el.dataset.id); guardar(); pintar(); });
+document.addEventListener("change", e => {
+  const t = e.target; if (!t.matches?.("[data-vis-foto]") || !t.files[0]) return;
+  reducirImg(t.files[0], 900, .78).then(src => { if (!src) return aviso("No pude leer esa imagen"); vision().fotos.push({id: uid(), src, t: ""}); guardar(); pintar(); aviso("Foto añadida a tu tablero ✨"); });
+});
+
+/* ---------- Planeador de contenido (misma web: comparte localStorage "contenido1") ---------- */
+const planDB = () => { try { return JSON.parse(localStorage.getItem("contenido1") || "null"); } catch { return null; } };
+const postsPlan = () => (planDB()?.posts || []).filter(p => p && p.id);
+const EST_PLAN = {idea: "Idea", guion: "Guion", grabar: "Por grabar", editar: "Editando", listo: "Programado", publicado: "Publicado"};
+const PLAT_N = {ig: "IG", tt: "TikTok", yt: "YouTube", li: "LinkedIn", fb: "Facebook", pin: "Pinterest", x: "X"};
+const hubSinPasar = () => col("contenido").filter(r => !r.migrado);
+function migrarContenido() {
+  const P = planDB() || {posts: []}; P.posts ||= [];
+  const EST = {Idea: "idea", Guion: "guion", "Grabación": "grabar", "Edición": "editar", Programado: "listo", Publicado: "publicado"};
+  const PL = {Instagram: "ig", TikTok: "tt", YouTube: "yt", LinkedIn: "li"};
+  const FMT = {"Video largo": "Video YouTube", Post: "Post foto", Historia: "Stories", "Artículo": "Blog / newsletter"};
+  const pils = P.pilares || [{id: "p-mkt", n: "Marketing digital"}, {id: "p-ia", n: "IA y tecnología"}, {id: "p-ugc", n: "UGC y colaboraciones"}];
+  const pil = n => (pils.find(p => p.n === n) || pils.find(p => n && p.n.toLowerCase().includes(n.split(" ")[0].toLowerCase())) || (/UGC|marca/i.test(n || "") && pils.find(p => /UGC/.test(p.n))) || pils[0] || {}).id || "";
+  let n = 0;
+  hubSinPasar().forEach(r => { const id = "hub-" + r.id;
+    if (!P.posts.some(p => p.id === id)) { n++;
+      P.posts.push({id, titulo: r.titulo || "", pilar: pil(r.pilar), formato: FMT[r.formato] || r.formato || "Reel", estado: EST[r.estado] || "idea", fecha: r.fecha || "", hora: r.hora || "",
+        plats: [PL[r.red] || "ig"], gancho: r.gancho || "", plantilla: "", partes: [], guion: r.guion || "", caption: "", hashtags: r.hashtags || "", cta: r.cta || "", audio: "", portada: "",
+        notas: [r.nota, r.link].filter(Boolean).join("\n"), check: {}, met: r.vistas ? {vistas: +r.vistas} : {}, creado: Date.now(), mod: Date.now()}); }
+    r.migrado = id; });
+  try { localStorage.setItem("contenido1", JSON.stringify(P)); const s = JSON.parse(localStorage.getItem("contenido:sync") || "{}"); s.sucio = true; localStorage.setItem("contenido:sync", JSON.stringify(s)); } catch { aviso("No hay espacio para copiar"); return 0; }
+  return n;
+}
+ACT["cont-migrar"] = () => { const n = migrarContenido(); guardar(); aviso(n ? `Pasé ${n} ${n === 1 ? "pieza" : "piezas"} al planeador ✓` : "Ya estaba todo en el planeador"); };
+ACT["cont-recargar"] = () => { const f = document.getElementById("cont-frame"); if (f) f.src = f.src; return false; };
+function vContenidoHub() {
+  const ps = postsPlan(), l = lunesDe(hoy()), sem = ps.filter(p => p.fecha >= l && p.fecha <= masDias(l, 6)), porPub = ps.filter(p => p.estado !== "publicado" && p.fecha && p.fecha >= hoy()).length, sp = hubSinPasar().length;
+  return `<section class="t s12 cont-bar"><div><h2>🎬 Mi planeador de contenido</h2><p class="sub">Calendario, feed, guiones, ganchos y métricas. Todo lo que tenga fecha aparece también en tu Agenda → Mi mes.</p></div>
+    <div class="chips"><span class="chip ro">${sem.length} esta semana</span><span class="chip am">${porPub} por publicar</span><span class="chip">${ps.filter(p => p.estado === "publicado").length} publicados</span></div>
+    <div class="fila-btn">${sp ? `<button class="btn am" data-act="cont-migrar">Pasar ${sp} ${sp === 1 ? "pieza" : "piezas"} de Redes al planeador</button>` : ""}<button class="btn cl mini" data-act="cont-recargar">↻ Recargar</button><a class="btn ro mini" href="contenido/" target="_blank" rel="noopener">Abrir en pantalla completa ↗</a></div></section>
+  <section class="t s12 cont-marco"><iframe id="cont-frame" src="contenido/" title="Planeador de contenido" class="cont-frame"></iframe></section>`;
+}
+const lunesDe = d => { const x = fecha(d), w = (x.getDay() + 6) % 7; return masDias(d, -w); };
+SECC.push(["contenido", "Planeador de contenido", "🎬"]);
+{ const g = GRUPOS.find(([n]) => n === "Mi marca"); if (g && !g[1].includes("contenido")) g[1].splice(g[1].indexOf("redes") + 1, 0, "contenido"); }
+VISTAS.contenido = vContenidoHub;
+{ const rc = redesContenido; redesContenido = () => { const sp = hubSinPasar().length;
+    return `<section class="t s12 cont-aviso"><h2>🎬 Tu calendario de contenido ahora vive en el Planeador</h2><p>Ahí tienes feed, guiones virales, ganchos, audios y métricas. ${sp ? `Tienes ${sp} ${sp === 1 ? "pieza" : "piezas"} aquí que puedes pasar con un toque.` : "Las piezas de aquí ya están copiadas allá."}</p>
+      <div class="fila-btn">${sp ? `<button class="btn am" data-act="cont-migrar">Pasar al planeador</button>` : ""}<button class="btn" data-act="ir" data-id="contenido">Abrir el planeador</button></div></section>` + rc(); }; }
+/* las piezas ya pasadas no se duplican en calendario ni tareas; las del planeador se suman */
+{ const ee = eventosExtra; eventosExtra = () => { const ev = ee().filter(e => { const [, c, id] = e.id.split("|"); return c !== "contenido" || !porId(col("contenido"), id)?.migrado; });
+    postsPlan().forEach(p => { if (!p.fecha) return; const ini = p.hora ? new Date(`${p.fecha}T${p.hora}`) : fecha(p.fecha), fin = new Date(ini); if (p.hora) fin.setHours(fin.getHours() + 1); else fin.setDate(fin.getDate() + 1);
+      ev.push({id: `x|planeador|${p.id}|fecha`, title: `🎬 ${p.titulo || "Contenido"}`, start: ini, end: fin, allDay: !p.hora, backgroundColor: p.estado === "publicado" ? PAL.ma : PAL.ro, textColor: p.estado === "publicado" ? PAL.cr : PAL.ma, startEditable: false, durationEditable: false, editable: false}); });
+    return ev; }; }
+{ const tt = tareasTodas; tareasTodas = () => { const t = tt().filter(x => x.c !== "contenido" || !porId(col("contenido"), x.id)?.migrado);
+    postsPlan().forEach(p => p.fecha && t.push({c: "planeador", id: p.id, t: `Publicar: ${p.titulo || "contenido"}`, d: p.fecha, h: p.hora, hecha: p.estado === "publicado", sec: "contenido", ic: "🎬", de: "Planeador", solo: 1}));
+    return t; }; }
+{ const mr = modalReg; modalReg = o => { if (o?.c !== "planeador") return mr(o); const p = postsPlan().find(x => x.id === o.id); if (!p) return "";
+    return `<h2><span>🎬 ${esc(p.titulo || "Contenido")}</span><button class="x" data-act="cerrar" aria-label="Cerrar">✕</button></h2>
+    <div class="chips"><span class="chip ro">${EST_PLAN[p.estado] || p.estado}</span>${p.formato ? `<span class="chip">${esc(p.formato)}</span>` : ""}${p.fecha ? `<span class="chip">📅 ${fCorta(p.fecha)}${p.hora ? " · " + p.hora : ""}</span>` : ""}${(p.plats || []).map(x => `<span class="chip am">${PLAT_N[x] || x}</span>`).join("")}</div>
+    ${p.gancho ? `<p style="margin-top:12px"><b>Gancho:</b> ${esc(p.gancho)}</p>` : ""}${p.guion ? `<p class="sub" style="white-space:pre-wrap">${esc(p.guion.slice(0, 400))}</p>` : ""}
+    <div class="fila-btn" style="margin-top:14px"><button class="btn" data-act="ir" data-id="contenido">Abrir en el planeador</button></div>`; }; }
+{ const th = ACT["tx-hecha"]; if (th) ACT["tx-hecha"] = el => { if (el.dataset.c === "planeador") { aviso("Márcalo como publicado en el planeador 🎬"); return false; } return th(el); }; }
+
+/* ---------- Agenda: vista "Mi mes" con todo ---------- */
+const TIPOS_CAL = {Eventos: ["📅", "#14213D", "#FFFEF7"], Tareas: ["✅", "#FFE98A", "#14213D"], Contenido: ["🎬", "#FF8FB8", "#14213D"], Marca: ["🤝", "#7B1E3A", "#FFFEF7"],
+  Metas: ["🎯", "#F4E4E9", "#7B1E3A"], Estudio: ["🎓", "#E7EAF1", "#14213D"], Salud: ["🩺", "#FFF6CC", "#14213D"], Ciclo: ["🌸", "#FFE3EE", "#7B1E3A"],
+  Viajes: ["✈️", "#3B4C7A", "#FFFEF7"], Voluntariado: ["🌍", "#B5527A", "#FFFEF7"]};
+const C_TIPO = {contenido: "Contenido", planeador: "Contenido", colabs: "Marca", agencia: "Marca", almatareas: "Marca", citas: "Salud", viajes: "Viajes", vlugares: "Viajes", vreservas: "Viajes",
+  evals: "Estudio", materias: "Estudio", voltareas: "Voluntariado", volproy: "Voluntariado", tablero: "Tareas"};
+const calOff = () => db.calOff ||= [];
+const agVista = () => ui.agVista || (() => { try { return localStorage.getItem("hub:agVista"); } catch {} })() || "mes";
+function itemsCal(desde, hasta) {
+  const it = [], add = (d, o) => { if (d && d >= desde && d <= hasta) it.push({d, ...o}); };
+  db.eventos.forEach(e => add(e.d, {h: e.h, t: e.t, tipo: "Eventos", act: `data-act="ev-abrir" data-id="${e.id}"`, dot: CATS_EV[e.cat]}));
+  let extra = []; try { extra = eventosExtra(); } catch (err) { console.warn(err); }
+  extra.forEach(e => { const [, c, id] = e.id.split("|"), tipo = C_TIPO[c] || "Eventos";
+    const act = c === "tablero" ? `data-act="ir" data-id="negocio"` : `data-act="reg-abrir" data-c="${c}" data-id="${id}"`;
+    let d = iso(e.start); const fin = e.allDay ? iso(new Date(e.end.getTime() - 864e5)) : d;
+    for (let k = 0; k < 45 && d <= fin; k++, d = masDias(d, 1)) add(d, {h: !e.allDay ? hora(e.start) : "", t: e.title.replace(/^\S+\s/, ""), tipo, act, multi: fin !== iso(e.start)}); });
+  porHacer().forEach(x => add(x.d, {t: x.t, tipo: "Tareas", hecha: x.hecha, act: `data-act="ir" data-id="agenda"`}));
+  db.metas.forEach(m => { add(m.f, {t: "Fecha límite: " + m.t, tipo: "Metas", act: `data-act="meta-abrir" data-id="${m.id}"`});
+    m.hitos.forEach(h => add(h.f, {t: h.t, tipo: "Metas", hecha: h.hecha, act: `data-act="meta-abrir" data-id="${m.id}"`})); });
+  try { const S = cicS();
+    S.ps.forEach(p => { const f = finEf(p, S.per); for (let d = p.ini, k = 0; d <= f && k < 12; d = masDias(d, 1), k++) add(d, {t: "Periodo", tipo: "Ciclo", act: `data-act="ir" data-id="ciclo"`}); });
+    if (S.base) for (let c = 0; c < 3; c++) { const b = masDias(S.base, c * S.media); for (let k = 0; k < S.per; k++) add(masDias(b, k), {t: "Periodo (estimado)", tipo: "Ciclo", est: 1, act: `data-act="ir" data-id="ciclo"`}); }
+  } catch {}
+  return it.sort((a, b) => (a.h || "99").localeCompare(b.h || "99"));
+}
+function vMiMes() {
+  const ym = ui.mes || ui.dia.slice(0, 7), [Y, M] = ym.split("-").map(Number), p1 = `${ym}-01`, ult = iso(new Date(Y, M, 0));
+  const ini = lunesDe(p1), fin = masDias(lunesDe(ult), 6), off = calOff();
+  const todos = itemsCal(ini, fin), vis = todos.filter(x => !off.includes(x.tipo)), porDia = {};
+  vis.forEach(x => (porDia[x.d] ||= []).push(x));
+  const delMes = todos.filter(x => x.d >= p1 && x.d <= ult), cuenta = t => delMes.filter(x => x.tipo === t).length;
+  const titulo = new Date(Y, M - 1, 1).toLocaleDateString("es", {month: "long", year: "numeric"});
+  const celdas = []; for (let d = ini; d <= fin; d = masDias(d, 1)) celdas.push(d);
+  const pill = x => { const [ic, bg, tx] = TIPOS_CAL[x.tipo]; return `<span class="mm-p ${x.hecha ? "hecha" : ""} ${x.est ? "est" : ""}" style="--bg:${bg};--tx:${tx}">${ic} ${esc(x.t)}</span>`; };
+  return `<section class="t s8 mimes">
+    <div class="mm-cab"><button class="btn cl mini" data-act="cal-mes" data-n="-1" aria-label="Mes anterior">‹</button><h2 class="cap">${titulo}</h2><button class="btn cl mini" data-act="cal-mes" data-n="1" aria-label="Mes siguiente">›</button><button class="btn mini" data-act="cal-mes" data-n="0">Hoy</button></div>
+    <div class="mm-filtros">${Object.entries(TIPOS_CAL).map(([t, [ic, bg, tx]]) => `<button class="mm-f ${off.includes(t) ? "off" : ""}" data-act="cal-filtro" data-id="${t}" style="--bg:${bg};--tx:${tx}">${ic} ${t}${cuenta(t) ? ` <b>${cuenta(t)}</b>` : ""}</button>`).join("")}</div>
+    <div class="mm-grid">${["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map(d => `<span class="mm-dn">${d}</span>`).join("")}
+      ${celdas.map(d => { const xs = porDia[d] || [], fuera = d.slice(0, 7) !== ym, tipos = [...new Set(xs.map(x => x.tipo))];
+        return `<button class="mm-d ${fuera ? "fuera" : ""} ${d === hoy() ? "hoy" : ""} ${d === ui.dia ? "sel" : ""} ${xs.some(x => x.tipo === "Ciclo") ? "ciclo" : ""}" data-act="cal-dia" data-id="${d}">
+          <span class="mm-n">${+d.slice(8)}</span>
+          <span class="mm-ps">${xs.slice(0, 3).map(pill).join("")}${xs.length > 3 ? `<span class="mm-mas">+${xs.length - 3}</span>` : ""}</span>
+          <span class="mm-dots">${tipos.slice(0, 5).map(t => `<i style="background:${TIPOS_CAL[t][1]}"></i>`).join("")}</span></button>`; }).join("")}
+    </div></section>
+  <div class="ag-col">${diaTodo(ui.dia)}${ladoAgenda()}</div>`;
+}
+function diaTodo(d) {
+  const off = calOff(), xs = itemsCal(d, d), n = xs.length;
+  const grupos = Object.keys(TIPOS_CAL).map(t => [t, xs.filter(x => x.tipo === t)]).filter(([, l]) => l.length);
+  return `<section class="t s4 dia-todo" id="dia-cal"><p class="dt-pre">${n ? `${n} ${n === 1 ? "cosa" : "cosas"}` : "Día libre"}</p><h2 class="cap">${fLarga(d)}</h2>
+    ${grupos.length ? grupos.map(([t, l]) => { const [ic, bg, tx] = TIPOS_CAL[t]; return `<div class="dt-g ${off.includes(t) ? "oculto" : ""}"><h3><span class="mm-p" style="--bg:${bg};--tx:${tx}">${ic} ${t}</span></h3>
+      <ul class="lista">${l.map(x => `<li class="${x.hecha ? "hecha" : ""}" ${x.act || ""} role="button" tabindex="0"><span class="hora">${x.h || (x.multi ? "Varios días" : "Todo el día")}</span><span class="txt">${esc(x.t)}${x.est ? ` <span class="sub">(estimado)</span>` : ""}</span></li>`).join("")}</ul></div>`; }).join("")
+    : `<p class="vacio">Nada planeado. Añade un evento abajo o disfruta el día 🌿</p>`}</section>`;
+}
+Object.assign(ACT, {
+  "ag-vista": el => { ui.agVista = el.dataset.id; try { localStorage.setItem("hub:agVista", el.dataset.id); } catch {} },
+  "cal-mes": el => { const n = +el.dataset.n; if (!n) { ui.mes = hoy().slice(0, 7); ui.dia = hoy(); return; } const [y, m] = (ui.mes || ui.dia.slice(0, 7)).split("-").map(Number), x = new Date(y, m - 1 + n, 1); ui.mes = iso(x).slice(0, 7); },
+  "cal-dia": el => { ui.dia = el.dataset.id; if (innerWidth < 900) setTimeout(() => document.getElementById("dia-cal")?.scrollIntoView({behavior: "smooth", block: "start"}), 60); },
+  "cal-filtro": el => { const o = calOff(), i = o.indexOf(el.dataset.id); if (i >= 0) o.splice(i, 1); else o.push(el.dataset.id); }
+});
+{ const va = vAgenda; vAgenda = () => { const v = agVista();
+    return `<div class="ag-sw s12x"><button class="${v === "mes" ? "on" : ""}" data-act="ag-vista" data-id="mes">✨ Mi mes con todo</button><button class="${v === "cal" ? "on" : ""}" data-act="ag-vista" data-id="cal">🗓 Calendario (semana, día, horas)</button></div>` + (v === "mes" ? vMiMes() : va()); };
+  VISTAS.agenda = vAgenda; }
+
 window.__hub = {get ui() { return ui; }};
 /* =========================================================
    v22: REVISIÓN SEMANAL MÁS COMPLETA + RECORDATORIOS
