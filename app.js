@@ -5670,12 +5670,12 @@ const LETRAS_LOGO = {
   cormorant: ["Clásica fina", "'Cormorant Garamond',Georgia,serif", "italic", 700, 1.7],
   sacramento: ["Firma", "Sacramento,cursive", "normal", 400, 2.1],
   poppins: ["Moderna", "Poppins,system-ui,sans-serif", "normal", 700, 1.35],
-  fredoka: ["Redondita (la de antes)", "Fredoka,Nunito,system-ui,sans-serif", "normal", 600, 1.35]};
-function aplicarLetra() { const L = LETRAS_LOGO[db.logoLetra || "playfair"] || LETRAS_LOGO.playfair, r = document.documentElement.style;
+  fredoka: ["Redondita (la original)", "Fredoka,Nunito,system-ui,sans-serif", "normal", 600, 1.35]};
+function aplicarLetra() { const L = LETRAS_LOGO[db.logoLetra || "fredoka"] || LETRAS_LOGO.fredoka, r = document.documentElement.style;
   r.setProperty("--logo-f", L[1]); r.setProperty("--logo-s", L[2]); r.setProperty("--logo-w", L[3]); r.setProperty("--logo-t", L[4] + "rem"); }
 aplicarLetra();
 ACT.letra = el => { db.logoLetra = el.dataset.id; aplicarLetra(); aviso(`Letra «${LETRAS_LOGO[db.logoLetra][0]}» ✨`); };
-{ const va2 = VISTAS.ajustes; VISTAS.ajustes = (...a) => { const html = va2(...a), act = db.logoLetra || "playfair";
+{ const va2 = VISTAS.ajustes; VISTAS.ajustes = (...a) => { const html = va2(...a), act = db.logoLetra || "fredoka";
     const sec = `<section class="t s12 letras" id="letras"><h2>✒️ Letra de mi logo</h2><p class="sub">Así se ve «Hub de Vida» arriba del menú.</p><div class="letra-g">${Object.entries(LETRAS_LOGO).map(([k, L]) => `<button class="letra-op ${k === act ? "on" : ""}" data-act="letra" data-id="${k}"><span style="font-family:${L[1].replace(/'/g, "&#39;")};font-style:${L[2]};font-weight:${L[3]};font-size:${L[4] * 1.05}rem">Hub de Vida</span><small>${L[0]}${k === act ? " ✓" : ""}</small></button>`).join("")}</div></section>`;
     const i = html.indexOf("</section>"); return i > 0 && html.startsWith('<section class="t s12 paletas"') ? html.slice(0, i + 10) + sec + html.slice(i + 10) : sec + html; }; }
 { const pr0 = postRender; postRender = (...a) => { const r = pr0(...a); try { aplicarLetra(); } catch {} return r; }; }
