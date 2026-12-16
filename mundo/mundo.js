@@ -73,7 +73,7 @@ function verHub(a) {
   const H = hoy(), sem = masDias(H, 7), T = tareas().filter(x => !x.hecha && x.d);
   if (a.ve === "dia") {
     const dia = T.filter(x => x.d <= H).sort(orden), pr = (hub.prioridades || []).filter(x => !x.hecha);
-    return {chips: [`${dia.filter(x => x.d === H).length} para hoy`, `${dia.filter(x => x.d < H).length} atrasadas`, `${pr.length} prioridades`],
+    return {chips: [`${dia.filter(x => x.d === H).length} para hoy`, `${dia.filter(x => x.d < H).length} atrasada(s)`, `${pr.length} prioridades`],
       items: [...dia.map(item), ...pr.map(x => ({t: "⭐ " + x.t, s: "prioridad de la semana", sec: "inicio"}))].slice(0, 8), ir: "agenda"};
   }
   if (a.ve === "apps") return {chips: ["3 apps conectadas"], items: [
@@ -82,7 +82,7 @@ function verHub(a) {
     const ps = posts().filter(p => p.fecha && p.fecha >= H && p.fecha <= sem && p.estado !== "publicado").sort((x, y) => x.fecha < y.fecha ? -1 : 1);
     const cs = col("colabs").filter(c => !["Pagada", "Rechazada", "Perdida"].includes(c.estado));
     return {chips: [`${ps.length} por publicar esta semana`, `${cs.length} marcas en curso`], ir: "contenido",
-      items: [...ps.map(p => ({t: `🎬 ${p.titulo || "Contenido"}`, s: `${fCorta(p.fecha)}${p.hora ? " · " + p.hora : ""} · ${p.formato || ""}`, sec: "contenido"})),
+      items: [...ps.map(p => ({t: `🎬 ${p.titulo || "Contenido"}`, s: [fCorta(p.fecha), p.hora, p.formato].filter(Boolean).join(" · "), sec: "contenido"})),
         ...cs.map(c => ({t: `🤝 ${c.marca || "Marca"}`, s: c.estado || "", sec: "colabs"}))].slice(0, 8)};
   }
   if (a.ve === "agencia") {
