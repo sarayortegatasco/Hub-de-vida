@@ -1,5 +1,5 @@
 // Red primero (para recibir mejoras), caché si no hay conexión.
-const CACHE = "hub-v39";
+const CACHE = "hub-v40";
 const FILES = ["./", "index.html", "styles.css", "app.js", "manifest.webmanifest", "config.js", "lib/supabase.js", "icons/icon-32.png", "icons/icon-64.png",
   "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png",
   "lib/event-calendar.min.js", "lib/event-calendar.min.css", "lib/MindElixir.js", "lib/MindElixir.css",
