@@ -100,7 +100,7 @@ function vInicio() {
     <div>
       <h2>${saludo}${db.ajustes.nombre ? ", " + esc(db.ajustes.nombre) : ""} ✨</h2>
       <p>${evs.length ? `Hoy tienes ${evs.length} ${evs.length === 1 ? "cosa" : "cosas"} en tu agenda.` : "Tu agenda de hoy está libre."} ${db.metas.length ? `Vas por el ${pct(db.metas.reduce((s, m) => s + progMeta(m), 0), db.metas.length * 100)}% de tus metas 2027.` : ""}</p>
-      <form class="intencion" data-form="intencion"><input name="t" value="${esc(db.intencion[d] || "")}" placeholder="Mi intención para hoy…" aria-label="Intención del día"><button class="btn am">Guardar</button></form>
+      ${db.intencion[d] ? `<p class="int-txt">✨ “${esc(db.intencion[d])}”</p>` : ""}<form class="intencion" data-form="intencion"><textarea name="t" rows="2" placeholder="Mi intención para hoy…" aria-label="Intención del día">${esc(db.intencion[d] || "")}</textarea><button class="btn am">${db.intencion[d] ? "Cambiar" : "Guardar"}</button></form>
     </div>
     <div class="stats">
       <div class="stat"><span class="num">${evs.length}</span><small>eventos hoy</small></div>
@@ -395,7 +395,7 @@ function pintar() {
   document.getElementById("fecha").textContent = fLarga(hoy());
   document.getElementById("titulo").textContent = SECC.find(s => s[0] === actual)[1];
   const b = id => { const [, n, ic] = SECC.find(s => s[0] === id); return `<button class="${id === actual ? "on" : ""}" data-act="ir" data-id="${id}"><span class="ic">${ic}</span><span>${n}</span></button>`; };
-  document.getElementById("menu").innerHTML = GRUPOS.map(([g, ids]) => `<p class="grupo">${g}</p>${ids.map(b).join("")}`).join("");
+  document.getElementById("menu").innerHTML = GRUPOS.map(([g, ids]) => { const v = ids.filter(id => !secOculta(id) || id === actual), c = grupoCerrado(g) && !v.includes(actual); return v.length ? `<button class="grupo ${c ? "cerrado" : ""}" data-act="grupo" data-id="${g}" aria-expanded="${!c}">${g} <span class="flecha">▾</span></button><div class="grupo-l" ${c ? "hidden" : ""}>${v.map(b).join("")}</div>` : ""; }).join("");
   const enBarra = ["inicio", "agenda", "redes", "metas"];
   document.getElementById("barra").innerHTML = enBarra.map(b).join("") + `<button class="${enBarra.includes(actual) ? "" : "on"}" data-act="mas"><span class="ic">☰</span><span>${enBarra.includes(actual) ? "Más" : SECC.find(s => s[0] === actual)[1]}</span></button>`;
   desmontar();
@@ -1202,7 +1202,7 @@ const _vInicio = VISTAS.inicio; VISTAS.inicio = () => _vInicio() + inicioExtra()
 
 function modalMas() {
   return `<h2><span>Todas las secciones</span><button class="x" data-act="cerrar" aria-label="Cerrar">✕</button></h2>
-  ${GRUPOS.map(([g, ids]) => `<p class="grupo-t">${g}</p><div class="mas-grid">${ids.map(id => { const s = SECC.find(x => x[0] === id); return `<button class="${id === actual ? "on" : ""}" data-act="ir" data-id="${id}"><span class="ic">${s[2]}</span>${s[1]}</button>`; }).join("")}</div>`).join("")}`;
+  ${GRUPOS.map(([g, ids]) => { ids = ids.filter(id => !secOculta(id)); const c = grupoCerrado(g); return !ids.length ? "" : `<button class="grupo-t ${c ? "cerrado" : ""}" data-act="grupo" data-id="${g}">${g} <span class="flecha">▾</span> <small>${ids.length}</small></button><div class="mas-grid" ${c ? "hidden" : ""}>${ids.map(id => { const s = SECC.find(x => x[0] === id); return `<button class="${id === actual ? "on" : ""}" data-act="ir" data-id="${id}"><span class="ic">${s[2]}</span>${s[1]}</button>`; }).join("")}</div>`; }).join("")}<p class="sub" style="margin-top:12px">Toca el nombre de un grupo para abrirlo o cerrarlo. Puedes ocultar secciones en Ajustes → Mi menú.</p>`;
 }
 function eventosExtra() {
   const ev = [], claro = bg => [PAL.am, PAL.ro, PAL.cr].includes(bg) ? PAL.ma : PAL.cr;
@@ -2440,7 +2440,7 @@ const colOrg = n => VOL_COL[orgDe(n)?.color] || PAL.ro;
 const oscuro = c => [PAL.ma, PAL.vi].includes(c);
 Object.assign(DEF, {
   volorgs: {uno: "organización", tit: "nombre", campos: [
-    F("nombre", "Organización o grupo", "text", {req: 1, full: 1}), F("estado", "Estado", "sel", {o: ["Activo", "En pausa", "Terminado"]}), F("rol", "Mi cargo o rol"), F("area", "Área o comité"),
+    F("nombre", "Organización o grupo", "text", {req: 1, full: 1}), F("estado", "Estado", "sel", {o: ["Activo", "Activo · sin tareas ahora", "En pausa", "Terminado"]}), F("rol", "Mi cargo o rol"), F("area", "Área o comité"),
     F("desde", "Desde", "date"), F("color", "Color", "sel", {o: Object.keys(VOL_COL)}), F("horasMeta", "Meta de horas al mes", "num"),
     F("link", "Enlace (web, Drive, Slack…)", "url", {full: 1}), F("contacto", "Contactos clave", "area", {rows: 2}), F("nota", "Notas", "area", {rows: 3})]},
   volproy: {uno: "proyecto", tit: "nombre", estado: "estado", fin: "Terminado", campos: [
@@ -2465,7 +2465,7 @@ function volSemilla() {
 function volSemilla2() {
   if (db.volSemilla2) return false; db.volSemilla2 = true; volSemilla();
   const org = (id, nombre, color, extra = {}) => { let o = orgDe(nombre); if (!o) { o = {id, creado: hoy(), nombre, color, rol: "", area: "", desde: "", horasMeta: "", link: "", contacto: "", nota: ""}; col("volorgs").push(o); } Object.keys(extra).forEach(k => { if (!o[k]) o[k] = extra[k]; }); return o; };
-  org("org-0", "RAS Col", "Vino", {estado: "Activo"}); org("org-1", "Space Generation", "Marino", {estado: "En pausa"}); org("org-2", "IEEE México", "Rosa", {estado: "En pausa"});
+  org("org-0", "RAS Col", "Vino", {estado: "Activo"}); org("org-1", "Space Generation", "Marino", {estado: "Activo · sin tareas ahora"}); org("org-2", "IEEE México", "Rosa", {estado: "Activo · sin tareas ahora"});
   org("org-3", "Proyectos académicos", "Verde", {estado: "Activo", nota: "Proyectos académicos y personales, como el rover aeroespacial."});
   const proy = (id, d) => { if (!porId(col("volproy"), id) && !col("volproy").some(p => p.nombre === d.nombre)) col("volproy").push({id, creado: hoy(), inicio: "", fin: "", avance: "", equipo: "", link: "", nota: "", ...d}); };
   proy("vp-nextgen", {nombre: "NextGen Robotics", org: "RAS Col", estado: "Planeando", rol: "Organizadora principal", inicio: "2027-01-01",
@@ -4538,25 +4538,44 @@ it: {
 const LENGUAS = {en: {n: "Inglés", f: "🇬🇧", tts: "en-US"}, it: {n: "Italiano", f: "🇮🇹", tts: "it-IT"}};
 Object.assign(DEF, {frases: {uno: "frase", tit: "frase", campos: [F("idioma", "Idioma", "sel", {o: ["Inglés", "Italiano"]}), F("frase", "Frase", "text", {req: 1, full: 1}), F("trad", "Qué significa", "text", {req: 1, full: 1}), F("nota", "Nota (dónde la escuché, cuándo usarla)", "area", {rows: 2, full: 1})]}});
 const hashS = s => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h.toString(36); };
+let CORPUS = {}, cargandoCorpus = {};
+const NIVELES_C = ["🌱 Nivel 1 · Básico", "🌿 Nivel 2 · Fácil", "🌳 Nivel 3 · Intermedio", "🏔️ Nivel 4 · Avanzado"];
+function cargarCorpus(l) { if (CORPUS[l] || cargandoCorpus[l]) return; cargandoCorpus[l] = 1;
+  fetch(`lib/frases/${l}.json`).then(r => r.ok ? r.json() : Promise.reject()).then(a => { CORPUS[l] = a; _mazo = {}; if (actual === "idiomas" && !ui.idiS) pintar(); }).catch(() => { cargandoCorpus[l] = 0; }); }
+let _mazo = {};
 function mazo(l) {
+  const k = l + "|" + (CORPUS[l]?.length || 0) + "|" + col("frases").length + "|" + col("frases").map(x => x.frase).join("").length; if (_mazo[l]?.k === k) return _mazo[l].r;
   const r = []; Object.entries(FRASES[l] || {}).forEach(([tema, ls]) => ls.forEach(x => { const [f, t] = x.split("|"); r.push({id: l + "-" + hashS(f), f, t, tema}); }));
   col("frases").filter(x => (x.idioma === "Italiano" ? "it" : "en") === l).forEach(x => r.push({id: "u-" + x.id, f: x.frase, t: x.trad, tema: "⭐ Mis frases", nota: x.nota, propia: 1}));
-  return r;
+  const ya = new Set(r.map(x => x.f)); (CORPUS[l] || []).forEach(([f, t, lv]) => { if (!ya.has(f)) r.push({id: l + "-c" + hashS(f), f, t, tema: NIVELES_C[lv], corpus: 1}); });
+  _mazo[l] = {k, r}; return r;
 }
 const idC = () => { const I = db.idiomas ||= {activo: "en", meta: 10, nuevas: 6, cards: {}, dias: {}}; I.cards ||= {}; I.dias ||= {}; return I; };
 const minHoy = (d = hoy()) => Math.round((idC().dias[d]?.seg || 0) / 60);
 function rachaIdi() { let n = 0, d = hoy(); const ok = x => (idC().dias[x]?.seg || 0) >= 300 || (idC().dias[x]?.n || 0) >= 10; if (!ok(d)) d = masDias(d, -1); while (ok(d)) { n++; d = masDias(d, -1); } return n; }
 function hablar(txt, l = idC().activo) { try { const s = window.speechSynthesis; if (!s) return aviso("Tu navegador no tiene voz"); s.cancel(); const u = new SpeechSynthesisUtterance(txt); u.lang = LENGUAS[l].tts; u.rate = ui.lento ? .7 : .95;
   const v = s.getVoices().filter(v => v.lang.replace("_", "-").startsWith(l)); u.voice = v.find(v => /Google|Samantha|Alice|Federica|Enhanced|Premium/i.test(v.name)) || v[0] || null; s.speak(u); } catch {} }
-function armarSesion() {
-  const I = idC(), l = I.activo, M = mazo(l), hoyD = hoy();
+function armarSesion(extraNuevas = 0) {
+  const I = idC(), l = I.activo, M = mazo(l), hoyD = hoy(); cargarCorpus(l);
   const due = M.filter(c => I.cards[c.id] && I.cards[c.id].due <= hoyD).sort((a, b) => I.cards[a.id].due.localeCompare(I.cards[b.id].due)).slice(0, 40);
   const nuevasHoy = Object.values(I.cards).filter(c => c.ini === hoyD && c.l === l).length;
   const temas = ui.idiTema && ui.idiTema !== "Todos" ? [ui.idiTema] : null;
-  const nuevas = M.filter(c => !I.cards[c.id] && (!temas || temas.includes(c.tema))).slice(0, Math.max(0, I.nuevas - nuevasHoy));
-  const cola = []; nuevas.forEach(c => cola.push({c, tipo: "nueva"}));
-  [...due, ...nuevas].forEach((c, i) => cola.push({c, tipo: ["flash", "opcion", "ordenar", "escucha"][(i + (I.cards[c.id]?.n || 0)) % 4]}));
-  // mezcla suave: las nuevas se presentan y luego aparecen en ejercicio más adelante
+  const libres = M.filter(c => !I.cards[c.id] && (!temas || temas.includes(c.tema)));
+  let cupo = extraNuevas || Math.max(0, I.nuevas - nuevasHoy);
+  if (!extraNuevas && !cupo && due.length < 8) cupo = 5; // nunca te quedas sin práctica
+  const nuevas = libres.slice(0, cupo);
+  const cola = [], esNueva = new Set(nuevas.map(c => c.id));
+  const TIPOS = ["opcion", "escucha", "completa", "flash", "ordenar", "dictado"];
+  const tipoDe = (c, i) => { let t = TIPOS[(i + (I.cards[c.id]?.n || 0)) % TIPOS.length]; const n = c.f.split(/\s+/).length; if (t === "ordenar" && (n < 3 || n > 10)) t = "completa"; if (t === "completa" && n < 3) t = "opcion"; if (t === "dictado" && n > 9) t = "escucha"; return t; };
+  const lista = [...due, ...nuevas];
+  if (lista.length < 18) { // práctica libre con lo que ya aprendiste
+    const vistas = M.filter(c => I.cards[c.id] && !due.includes(c)).sort((a, b) => (I.cards[b.id].fallos || 0) - (I.cards[a.id].fallos || 0) || I.cards[a.id].due.localeCompare(I.cards[b.id].due));
+    lista.push(...vistas.slice(0, 18 - lista.length));
+  }
+  if (lista.length < 15) { const mas = libres.filter(c => !nuevas.includes(c)).slice(0, 15 - lista.length); mas.forEach(c => { esNueva.add(c.id); lista.push(c); }); }
+  const orden = [...lista.filter(c => !esNueva.has(c.id))], nv = lista.filter(c => esNueva.has(c.id)), pend = []; let k = 0;
+  nv.forEach((c, i) => { cola.push({c, tipo: "nueva"}); pend.push(c); if (pend.length >= 2) cola.push({c: pend.shift(), tipo: tipoDe(c, k++)}); if (orden.length && i % 2) cola.push({c: orden.shift(), tipo: tipoDe(c, k++)}); });
+  pend.forEach(c => cola.push({c, tipo: tipoDe(c, k++)})); orden.forEach(c => cola.push({c, tipo: tipoDe(c, k++)}));
   return {l, cola, i: 0, ok: 0, mal: 0, combo: 0, ini: Date.now(), seg0: I.dias[hoyD]?.seg || 0};
 }
 function calificar(id, q) { // SM-2 simplificado (q 1..5)
@@ -4611,10 +4630,10 @@ function vIdiomas() {
   <section class="t s4 ro"><h2>🔥 Racha</h2><p class="num" style="font-size:2.4rem">${rachaIdi()} ${rachaIdi() === 1 ? "día" : "días"}</p><div class="semana-idi">${d7.map(d => `<span class="${(I.dias[d]?.seg || 0) >= 300 || (I.dias[d]?.n || 0) >= 10 ? "on" : ""}" title="${fCorta(d)}">${fecha(d).toLocaleDateString("es", {weekday: "narrow"})}</span>`).join("")}</div>
     <div class="cifras-mini"><div><b>${vistas.length}</b><small>aprendidas</small></div><div><b>${dom.length}</b><small>dominadas</small></div><div><b>${Object.values(I.dias).reduce((s, x) => s + (x.xp || 0), 0)}</b><small>XP total</small></div></div></section>
   ${dia ? `<section class="t s6 am"><h2>💬 Frase del día</h2><p class="idi-f">${esc(dia.f)}</p><p>${esc(dia.t)}</p><button class="btn cl mini" data-act="idi-oir" data-id="${esc(dia.f)}">🔊 Escuchar</button></section>` : ""}
-  <section class="t s6"><h2>⚙️ Mi ritmo</h2><form class="f fg" data-form="idi-conf"><label class="campo">Minutos al día<select name="meta">${[5, 10, 15, 20].map(m => `<option ${m === I.meta ? "selected" : ""}>${m}</option>`).join("")}</select></label><label class="campo">Frases nuevas por día<select name="nuevas">${[3, 5, 6, 8, 10, 15].map(m => `<option ${m === I.nuevas ? "selected" : ""}>${m}</option>`).join("")}</select></label><div class="fila-btn full"><button class="btn">Guardar</button></div></form>
+  <section class="t s6"><h2>⚙️ Mi ritmo</h2><form class="f fg" data-form="idi-conf"><label class="campo">Minutos al día<select name="meta">${[5, 10, 15, 20].map(m => `<option ${m === I.meta ? "selected" : ""}>${m}</option>`).join("")}</select></label><label class="campo">Frases nuevas por día<select name="nuevas">${[3, 5, 6, 8, 10, 15, 20, 30].map(m => `<option ${m === I.nuevas ? "selected" : ""}>${m}</option>`).join("")}</select></label><div class="fila-btn full"><button class="btn">Guardar</button></div></form>
     <p class="sub">Consejo: 10 minutos todos los días rinden más que una hora el fin de semana.</p></section>
   <section class="t s12"><h2>📚 Mis frases por tema ${btnNuevo("frases", "+ Mi frase", "mini")}</h2><p class="sub">Agrega frases que escuches en series, canciones o en Puebla: entran solas a tus repasos.</p>
-    <div class="idi-temas">${temas.map(t => { const ls = M.filter(c => c.tema === t), v = ls.filter(c => C[c.id]).length; return `<details><summary><b>${t}</b> <span class="chip">${v}/${ls.length}</span></summary><ul class="lista idi-l">${ls.map(c => `<li><button class="ib" data-act="idi-oir" data-id="${esc(c.f)}">🔊</button><span class="txt"><b>${esc(c.f)}</b><br><small>${esc(c.t)}</small></span>${C[c.id] ? `<span class="chip ${C[c.id].int >= 21 ? "vi" : "am"}">${C[c.id].int >= 21 ? "dominada" : "en repaso"}</span>` : ""}${c.propia ? `<button class="chip" data-act="reg-abrir" data-c="frases" data-id="${c.id.slice(2)}">✎</button>` : ""}</li>`).join("")}</ul></details>`; }).join("")}</div></section>`;
+    <div class="idi-temas">${temas.map(t => { const ls = M.filter(c => c.tema === t), v = ls.filter(c => C[c.id]).length; return `<details><summary><b>${t}</b> <span class="chip">${v}/${ls.length}</span></summary><ul class="lista idi-l">${ls.slice(0, 60).map(c => `<li><button class="ib" data-act="idi-oir" data-id="${esc(c.f)}">🔊</button><span class="txt"><b>${esc(c.f)}</b><br><small>${esc(c.t)}</small></span>${C[c.id] ? `<span class="chip ${C[c.id].int >= 21 ? "vi" : "am"}">${C[c.id].int >= 21 ? "dominada" : "en repaso"}</span>` : ""}${c.propia ? `<button class="chip" data-act="reg-abrir" data-c="frases" data-id="${c.id.slice(2)}">✎</button>` : ""}</li>`).join("")}${ls.length > 60 ? `<li class="vacio">Y ${ls.length - 60} más: búscalas arriba o aparecerán en tus sesiones.</li>` : ""}</ul></details>`; }).join("")}</div></section>`;
 }
 function tickIdi() { const S = ui.idiS; if (!S) return; const I = idC(), d = I.dias[hoy()] ||= {seg: 0, n: 0, xp: 0}; d.seg = S.seg0 + Math.round((Date.now() - S.ini) / 1000); }
 setInterval(() => { if (ui.idiS && actual === "idiomas" && !document.hidden) { tickIdi(); const b = document.querySelector(".idi-barra .chip.am"); if (b) { const s = idC().dias[hoy()].seg; b.textContent = `⏱ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; const p = document.querySelector(".idi-barra .barra-p div"); if (p) p.style.width = Math.min(100, s / (idC().meta * 60) * 100) + "%";
@@ -5032,6 +5051,165 @@ Object.assign(ACT, {
 { const va = vAgenda; vAgenda = () => { const v = agVista();
     return `<div class="ag-sw s12x"><button class="${v === "mes" ? "on" : ""}" data-act="ag-vista" data-id="mes">✨ Mi mes con todo</button><button class="${v === "cal" ? "on" : ""}" data-act="ag-vista" data-id="cal">🗓 Calendario (semana, día, horas)</button></div>` + (v === "mes" ? vMiMes() : va()); };
   VISTAS.agenda = vAgenda; }
+
+/* ===================== v24: idiomas con miles de frases (Tatoeba, CC BY 2.0 FR), más ejercicios y conversaciones ===================== */
+// Conversaciones: [quién, frase, traducción]; "yo" = tú eliges la respuesta
+const CONVS = {
+it: [
+  {t: "Al bar: un caffè", ic: "☕", l: [["b", "Buongiorno! Cosa le preparo?", "¡Buenos días! ¿Qué le preparo?"], ["yo", "Un cappuccino e un cornetto, per favore.", "Un capuchino y un cruasán, por favor."], ["b", "Il cornetto vuoto o alla crema?", "¿El cruasán sencillo o de crema?"], ["yo", "Alla crema, grazie.", "De crema, gracias."], ["b", "Lo prende qui o da portare via?", "¿Lo toma aquí o para llevar?"], ["yo", "Qui al banco, grazie.", "Aquí en la barra, gracias."], ["b", "Sono tre euro e cinquanta.", "Son tres euros con cincuenta."], ["yo", "Ecco a lei. Buona giornata!", "Aquí tiene. ¡Que tenga buen día!"]]},
+  {t: "Presentarte en clase", ic: "🎓", l: [["b", "Ciao! Sei nuova? Non ti ho mai vista.", "¡Hola! ¿Eres nueva? Nunca te había visto."], ["yo", "Sì, sono arrivata la settimana scorsa.", "Sí, llegué la semana pasada."], ["b", "Di dove sei?", "¿De dónde eres?"], ["yo", "Sono colombiana, di Bucaramanga.", "Soy colombiana, de Bucaramanga."], ["b", "Che bello! Cosa studi?", "¡Qué lindo! ¿Qué estudias?"], ["yo", "Studio ingegneria e mi piace il marketing.", "Estudio ingeniería y me gusta el marketing."], ["b", "Ti va di prendere un caffè dopo lezione?", "¿Te apetece tomar un café después de clase?"], ["yo", "Volentieri! A che ora finisci?", "¡Con gusto! ¿A qué hora terminas?"]]},
+  {t: "En la estación de tren", ic: "🚆", l: [["b", "Buonasera, mi dica.", "Buenas tardes, dígame."], ["yo", "Vorrei un biglietto per Firenze, per favore.", "Quisiera un boleto a Florencia, por favor."], ["b", "Solo andata o andata e ritorno?", "¿Solo ida o ida y vuelta?"], ["yo", "Andata e ritorno, per domani mattina.", "Ida y vuelta, para mañana por la mañana."], ["b", "C'è un treno alle otto e un quarto.", "Hay un tren a las ocho y cuarto."], ["yo", "Perfetto. Da quale binario parte?", "Perfecto. ¿De qué andén sale?"], ["b", "Dal binario tre. Si ricordi di convalidare il biglietto.", "Del andén tres. Recuerde validar el boleto."], ["yo", "Grazie mille, molto gentile.", "Muchísimas gracias, muy amable."]]},
+  {t: "En el restaurante", ic: "🍝", l: [["b", "Avete prenotato?", "¿Tienen reserva?"], ["yo", "No, siamo in due. C'è un tavolo libero?", "No, somos dos. ¿Hay una mesa libre?"], ["b", "Certo, prego. Ecco il menù.", "Claro, adelante. Aquí está el menú."], ["yo", "Cosa ci consiglia?", "¿Qué nos recomienda?"], ["b", "Le tagliatelle al ragù sono la specialità della casa.", "Las tagliatelle a la boloñesa son la especialidad de la casa."], ["yo", "Allora prendo quelle e un'acqua naturale.", "Entonces pido esas y un agua sin gas."], ["b", "Volete anche il dolce?", "¿Quieren también postre?"], ["yo", "Sì, un tiramisù da dividere. E poi il conto, per favore.", "Sí, un tiramisú para compartir. Y luego la cuenta, por favor."]]},
+  {t: "Buscar apartamento", ic: "🏠", l: [["b", "Pronto? Chiama per la stanza in affitto?", "¿Aló? ¿Llama por la habitación en alquiler?"], ["yo", "Sì, è ancora disponibile?", "Sí, ¿todavía está disponible?"], ["b", "Sì, è libera dal primo del mese.", "Sí, está libre desde el primero del mes."], ["yo", "Quanto costa al mese, spese incluse?", "¿Cuánto cuesta al mes, gastos incluidos?"], ["b", "Quattrocento euro, con internet e riscaldamento.", "Cuatrocientos euros, con internet y calefacción."], ["yo", "Posso venire a vederla domani pomeriggio?", "¿Puedo ir a verla mañana por la tarde?"], ["b", "Certo, alle cinque va bene?", "Claro, ¿a las cinco está bien?"], ["yo", "Benissimo, a domani!", "¡Perfecto, hasta mañana!"]]},
+  {t: "En la farmacia", ic: "💊", l: [["b", "Buongiorno, come posso aiutarla?", "Buenos días, ¿cómo puedo ayudarla?"], ["yo", "Ho mal di gola e un po' di febbre.", "Me duele la garganta y tengo un poco de fiebre."], ["b", "Da quanto tempo?", "¿Desde hace cuánto?"], ["yo", "Da ieri sera.", "Desde anoche."], ["b", "Le do queste pastiglie, una ogni otto ore.", "Le doy estas pastillas, una cada ocho horas."], ["yo", "Si possono prendere a stomaco vuoto?", "¿Se pueden tomar con el estómago vacío?"], ["b", "Meglio dopo i pasti. Se non migliora, vada dal medico.", "Mejor después de comer. Si no mejora, vaya al médico."], ["yo", "D'accordo, grazie mille.", "De acuerdo, muchas gracias."]]},
+  {t: "De compras", ic: "🛍️", l: [["b", "Posso esserle utile?", "¿Le puedo ayudar?"], ["yo", "Sto solo dando un'occhiata, grazie.", "Solo estoy mirando, gracias."], ["b", "Se ha bisogno, sono qui.", "Si necesita algo, aquí estoy."], ["yo", "Scusi, avete questa giacca in una taglia più piccola?", "Disculpe, ¿tienen esta chaqueta en una talla más pequeña?"], ["b", "Sì, ecco la quaranta. Il camerino è lì.", "Sí, aquí está la cuarenta. El probador está allí."], ["yo", "Mi sta benissimo! Si può pagare con la carta?", "¡Me queda perfecta! ¿Se puede pagar con tarjeta?"], ["b", "Certo. Vuole una busta?", "Claro. ¿Quiere una bolsa?"], ["yo", "No grazie, ho la mia.", "No gracias, tengo la mía."]]},
+  {t: "Hacer amigos", ic: "💛", l: [["b", "Che fai questo fine settimana?", "¿Qué haces este fin de semana?"], ["yo", "Non ho ancora programmi. E tu?", "Todavía no tengo planes. ¿Y tú?"], ["b", "Andiamo al mare con alcuni amici. Vuoi venire?", "Vamos a la playa con unos amigos. ¿Quieres venir?"], ["yo", "Mi piacerebbe tantissimo! Come ci andate?", "¡Me encantaría! ¿Cómo van?"], ["b", "In macchina. Partiamo sabato alle nove.", "En carro. Salimos el sábado a las nueve."], ["yo", "Devo portare qualcosa?", "¿Tengo que llevar algo?"], ["b", "Solo il costume e la crema solare!", "¡Solo el traje de baño y el bloqueador!"], ["yo", "Perfetto, mi scrivi l'indirizzo?", "Perfecto, ¿me escribes la dirección?"]]}
+],
+en: [
+  {t: "Coffee shop", ic: "☕", l: [["b", "Hi! What can I get you?", "¡Hola! ¿Qué te sirvo?"], ["yo", "Can I get an iced latte, please?", "¿Me das un latte frío, por favor?"], ["b", "Sure. What size?", "Claro. ¿De qué tamaño?"], ["yo", "Medium, with oat milk.", "Mediano, con leche de avena."], ["b", "Anything else?", "¿Algo más?"], ["yo", "That's it, thanks.", "Eso es todo, gracias."], ["b", "For here or to go?", "¿Para tomar aquí o para llevar?"], ["yo", "To go, please. Can I pay by card?", "Para llevar, por favor. ¿Puedo pagar con tarjeta?"]]},
+  {t: "Llamada con una marca (UGC)", ic: "🤝", l: [["b", "Hi Saray, thanks for jumping on the call!", "Hola Saray, ¡gracias por conectarte a la llamada!"], ["yo", "Thanks for having me! I'm excited to learn more about the campaign.", "¡Gracias por invitarme! Me emociona saber más de la campaña."], ["b", "We're looking for three short videos for TikTok and Reels.", "Buscamos tres videos cortos para TikTok y Reels."], ["yo", "Great. What's the main message you want to get across?", "Genial. ¿Cuál es el mensaje principal que quieren transmitir?"], ["b", "That our app saves you time every morning.", "Que nuestra app te ahorra tiempo cada mañana."], ["yo", "I love that. I can show it in a day-in-my-life format.", "Me encanta. Puedo mostrarlo en formato de un día en mi vida."], ["b", "Perfect. What are your rates?", "Perfecto. ¿Cuáles son tus tarifas?"], ["yo", "I'll send you my rate card and portfolio by email today.", "Hoy te envío mi tarifario y mi portafolio por correo."]]},
+  {t: "En el aeropuerto", ic: "✈️", l: [["b", "Good morning. Passport, please.", "Buenos días. Pasaporte, por favor."], ["yo", "Here you go.", "Aquí tiene."], ["b", "Are you checking any bags today?", "¿Va a documentar maletas hoy?"], ["yo", "Just one suitcase.", "Solo una maleta."], ["b", "Would you like a window or an aisle seat?", "¿Quiere ventana o pasillo?"], ["yo", "A window seat, if possible.", "Ventana, si es posible."], ["b", "Your gate is B12 and boarding starts at 9:40.", "Su puerta es la B12 y el abordaje empieza a las 9:40."], ["yo", "Thank you so much. Have a nice day!", "Muchas gracias. ¡Que tenga buen día!"]]},
+  {t: "Entrevista de trabajo", ic: "💼", l: [["b", "So, tell me a little about yourself.", "Cuéntame un poco sobre ti."], ["yo", "I'm an engineering student passionate about digital marketing and AI.", "Soy estudiante de ingeniería apasionada por el marketing digital y la IA."], ["b", "Why do you want to work with us?", "¿Por qué quieres trabajar con nosotros?"], ["yo", "Because I admire how your brand connects with young people.", "Porque admiro cómo su marca conecta con la gente joven."], ["b", "What's your biggest strength?", "¿Cuál es tu mayor fortaleza?"], ["yo", "I'm creative and very organized when it comes to deadlines.", "Soy creativa y muy organizada con las fechas de entrega."], ["b", "Do you have any questions for us?", "¿Tienes alguna pregunta para nosotros?"], ["yo", "Yes, what would a typical day look like in this role?", "Sí, ¿cómo sería un día típico en este puesto?"]]},
+  {t: "Conocer a alguien", ic: "💬", l: [["b", "Hey! I don't think we've met. I'm Alex.", "¡Hola! Creo que no nos conocemos. Soy Alex."], ["yo", "Nice to meet you, I'm Saray.", "Mucho gusto, soy Saray."], ["b", "Where are you from?", "¿De dónde eres?"], ["yo", "I'm from Colombia, but I'm studying in Mexico this semester.", "Soy de Colombia, pero este semestre estudio en México."], ["b", "That's awesome! How do you like it so far?", "¡Qué genial! ¿Qué tal te ha parecido hasta ahora?"], ["yo", "I love it. The food is amazing.", "Me encanta. La comida es increíble."], ["b", "We should hang out sometime.", "Deberíamos salir algún día."], ["yo", "Sure! Let me give you my Instagram.", "¡Claro! Te doy mi Instagram."]]},
+  {t: "En el médico", ic: "🩺", l: [["b", "What seems to be the problem?", "¿Qué le pasa?"], ["yo", "I've had a headache for three days.", "Tengo dolor de cabeza desde hace tres días."], ["b", "Do you have any other symptoms?", "¿Tiene algún otro síntoma?"], ["yo", "I feel tired and a little dizzy.", "Me siento cansada y un poco mareada."], ["b", "Are you taking any medication?", "¿Está tomando algún medicamento?"], ["yo", "Just some vitamins.", "Solo unas vitaminas."], ["b", "I'll prescribe something and you should rest.", "Le voy a recetar algo y debería descansar."], ["yo", "How often should I take it?", "¿Cada cuánto lo debo tomar?"]]},
+  {t: "Hotel", ic: "🏨", l: [["b", "Welcome! Do you have a reservation?", "¡Bienvenida! ¿Tiene reserva?"], ["yo", "Yes, it's under Ortega, for two nights.", "Sí, a nombre de Ortega, por dos noches."], ["b", "Great, here's your key. You're in room 305.", "Perfecto, aquí está su llave. Está en la habitación 305."], ["yo", "What time is breakfast?", "¿A qué hora es el desayuno?"], ["b", "From seven to ten in the restaurant.", "De siete a diez en el restaurante."], ["yo", "And what's the Wi-Fi password?", "¿Y cuál es la contraseña del wifi?"], ["b", "It's on the card with your key.", "Está en la tarjeta con su llave."], ["yo", "Perfect, thank you!", "¡Perfecto, gracias!"]]},
+  {t: "Pedir ayuda en clase", ic: "📚", l: [["b", "Any questions before we move on?", "¿Alguna pregunta antes de continuar?"], ["yo", "Sorry, could you go over the last part again?", "Perdón, ¿podría repasar la última parte otra vez?"], ["b", "Sure, which part was unclear?", "Claro, ¿qué parte no quedó clara?"], ["yo", "I didn't quite get how the formula works.", "No entendí bien cómo funciona la fórmula."], ["b", "Let me show you an example.", "Déjame mostrarte un ejemplo."], ["yo", "That makes sense now, thanks!", "¡Ahora sí tiene sentido, gracias!"], ["b", "Don't forget the assignment is due Friday.", "No olviden que la tarea se entrega el viernes."], ["yo", "Can we submit it online?", "¿La podemos entregar en línea?"]]}
+]};
+const yoDe = l => CONVS[l].flatMap(c => c.l.filter(x => x[0] === "yo").map(x => x[1]));
+function vConv() {
+  const C = ui.idiConv, l = idC().activo, cv = CONVS[l][C.id], hasta = C.i, linea = cv.l[hasta];
+  if (linea && linea[0] !== "yo" && !C.dicho?.[hasta]) { (C.dicho ||= {})[hasta] = 1; setTimeout(() => hablar(linea[1], l), 300); }
+  const burbujas = cv.l.slice(0, hasta + (linea && linea[0] !== "yo" ? 1 : 0)).map(([q, f, t]) => `<div class="cv-b ${q === "yo" ? "yo" : ""}"><button class="ib" data-act="idi-oir" data-id="${esc(f)}">🔊</button><div><b>${esc(f)}</b>${C.trad ? `<small>${esc(t)}</small>` : ""}</div></div>`).join("");
+  let abajo = "";
+  if (!linea) abajo = `<div class="idi-card fin"><div class="idi-big">🎉</div><h2>¡Conversación completa!</h2><p>${C.ok} de ${cv.l.filter(x => x[0] === "yo").length} respuestas a la primera.</p><div class="fila-btn" style="justify-content:center"><button class="btn cl" data-act="idi-conv-todo">🔊 Escuchar toda</button><button class="btn am" data-act="idi-conv-salir">Otra conversación</button></div></div>`;
+  else if (linea[0] === "yo") { const ops = C.ops ||= [linea[1], ...yoDe(l).filter(x => x !== linea[1]).sort(() => Math.random() - .5).slice(0, 2)].sort(() => Math.random() - .5);
+    abajo = `<p class="sub">Tu turno. ¿Qué respondes? <span class="chip">${esc(linea[2])}</span></p><div class="idi-ops">${ops.map(o => `<button class="idi-op ${C.mal?.includes(o) ? "mal" : ""}" data-act="idi-conv-op" data-id="${esc(o)}">${esc(o)}</button>`).join("")}</div>`; }
+  else abajo = `<button class="btn grande" data-act="idi-conv-sig">Continuar →</button>`;
+  return `<section class="t s12 idi-sesion conv"><div class="idi-barra"><button class="btn cl mini" data-act="idi-conv-salir">✕</button><h2 style="margin:0;flex:1">${cv.ic} ${esc(cv.t)}</h2><button class="btn cl mini" data-act="idi-conv-trad">${C.trad ? "Ocultar" : "Ver"} traducción</button></div>
+    <div class="cv-chat">${burbujas}</div>${abajo}</section>`;
+}
+{ const vi = vIdiomas; vIdiomas = () => { if (ui.idiConv) return vConv(); const l = idC().activo; cargarCorpus(l);
+    const h = vi(); if (ui.idiS) return h; const total = mazo(l).length, q = (ui.idiQ || "").trim(), res = q.length > 1 ? mazo(l).filter(c => normal(c.f).includes(normal(q)) || normal(c.t).includes(normal(q))).slice(0, 30) : [];
+    const extra = `<section class="t s6 vi idi-mas"><h2>🚀 Más práctica</h2><p>Tienes <b>${total.toLocaleString("es")}</b> frases reales para aprender${CORPUS[l] ? "" : " (cargando…)"}, ordenadas de fácil a difícil.</p>
+      <div class="fila-btn"><button class="btn am" data-act="idi-mas" data-n="10">➕ 10 frases nuevas</button><button class="btn ro" data-act="idi-mas" data-n="25">➕ 25 nuevas</button></div><p class="sub">Puedes hacer tantas sesiones como quieras: si ya hiciste tus nuevas del día, la app te pone a repasar y suma más.</p></section>
+    <section class="t s6 idi-convs"><h2>🗣️ Conversaciones</h2><p class="sub">Escucha y elige qué responderías. Situaciones reales.</p><div class="cv-lista">${CONVS[l].map((c, i) => `<button class="cv-item ${idC().convs?.[l + i] ? "hecha" : ""}" data-act="idi-conv" data-id="${i}">${c.ic} ${esc(c.t)}${idC().convs?.[l + i] ? " ✓" : ""}</button>`).join("")}</div></section>
+    <section class="t s12"><h2>🔎 Buscar frases</h2><input id="idi-q" placeholder="Busca una palabra en ${LENGUAS[l].n.toLowerCase()} o en español (ej. «andare», «tarde»)" value="${esc(q)}" autocomplete="off">
+      ${res.length ? `<ul class="lista idi-l">${res.map(c => `<li><button class="ib" data-act="idi-oir" data-id="${esc(c.f)}">🔊</button><span class="txt"><b>${esc(c.f)}</b><br><small>${esc(c.t)}</small></span><span class="chip">${esc(c.tema.split("·")[0])}</span></li>`).join("")}</ul>` : q.length > 1 ? `<p class="vacio">Sin resultados.</p>` : ""}
+      <p class="sub" style="margin-top:10px">Frases de <a href="https://tatoeba.org" target="_blank" rel="noopener">Tatoeba</a> (licencia CC BY 2.0 FR), vía el Tatoeba Challenge de Helsinki-NLP.</p></section>`;
+    const i = h.indexOf(`<section class="t s12"><h2>📚`); return i >= 0 ? h.slice(0, i) + extra + h.slice(i) : h + extra; }; VISTAS.idiomas = vIdiomas; }
+document.addEventListener("input", e => { if (e.target.id !== "idi-q") return; ui.idiQ = e.target.value; clearTimeout(window.__tq); window.__tq = setTimeout(() => { const p = e.target.selectionStart; pintar(); const n = document.getElementById("idi-q"); if (n) { n.focus(); try { n.setSelectionRange(p, p); } catch {} } }, 350); });
+// nuevos ejercicios: completar y dictado
+{ const te = tarjetaEjercicio; tarjetaEjercicio = S => { const it = S.cola[S.i]; if (!it || !["completa", "dictado"].includes(it.tipo)) return te(S);
+    const {c} = it, bAudio = `<button class="btn cl mini" data-act="idi-oir" data-id="${esc(c.f)}">🔊 Escuchar</button>`;
+    if (it.tipo === "completa") { const ws = c.f.split(/\s+/), lim = w => w.replace(/[.,!?¿¡;:]/g, "");
+      if (!S.cz) { let k = 0; ws.forEach((w, i) => { if (lim(w).length >= lim(ws[k]).length) k = i; }); const ok = lim(ws[k]).toLowerCase(), M = mazo(S.l), pool = [...new Set(M.slice(0, 3000).flatMap(x => x.f.split(/\s+/).map(w => lim(w).toLowerCase())).filter(w => w.length >= Math.max(3, ok.length - 2) && w.length <= ok.length + 3 && w.toLowerCase() !== ok.toLowerCase()))];
+        const ops = [ok]; while (ops.length < 4 && pool.length) ops.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]); S.cz = {k, ok, ops: ops.sort(() => Math.random() - .5)}; }
+      const fr = ws.map((w, i) => i === S.cz.k ? (S.resp ? `<u>${esc(w)}</u>` : `<span class="hueco">____</span>${esc(w.replace(/^[^.,!?¿¡;:]*/, ""))}`) : esc(w)).join(" ");
+      return `<div class="idi-card"><small>✍️ Completa la frase</small><h2 class="idi-f"><span>${fr}</span></h2><p class="idi-t">${esc(c.t)}</p>
+        <div class="idi-ops">${S.cz.ops.map(o => `<button class="idi-op ${S.resp ? (o === S.cz.ok ? "bien" : o === S.resp ? "mal" : "") : ""}" data-act="idi-cz" data-id="${esc(o)}" ${S.resp ? "disabled" : ""}>${esc(o)}</button>`).join("")}</div>${S.resp ? `${bAudio}<button class="btn grande" data-act="idi-sig">Siguiente →</button>` : ""}</div>`; }
+    if (!S.sonó) { S.sonó = 1; setTimeout(() => hablar(c.f, S.l), 350); }
+    const sim = S.dic != null ? simTexto(S.dic, c.f) : null;
+    return `<div class="idi-card"><small>🎧 Dictado: escribe lo que oyes</small><div class="fila-btn" style="justify-content:center"><button class="btn ro" data-act="idi-oir" data-id="${esc(c.f)}">🔊 Otra vez</button><button class="btn cl mini" data-act="idi-lento">${ui.lento ? "🐢 Lento: sí" : "🐢 Lento"}</button></div>
+      ${S.dic == null ? `<form class="idi-dic" data-form="idi-dic"><input name="r" id="idi-dic" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Escribe aquí…"><button class="btn">Comprobar</button></form><button class="btn cl mini" data-act="idi-dic-ver">No la entiendo, muéstrame</button>`
+      : `<p class="${sim >= .85 ? "idi-ok" : "idi-mal"}">${sim >= .85 ? "¡Muy bien! 🎉" : sim >= .6 ? "¡Casi! 👏" : "Era:"}</p><h2 class="idi-f">${esc(c.f)}</h2><p class="idi-t">${esc(c.t)}</p>${S.dic ? `<p class="sub">Escribiste: ${esc(S.dic)}</p>` : ""}<button class="btn grande" data-act="idi-sig">Siguiente →</button>`}</div>`; }; }
+const simTexto = (a, b) => { const x = normal(a).split(" "), y = normal(b).split(" "); if (!y.length) return 0; let ok = 0; const r = [...x]; y.forEach(w => { const i = r.indexOf(w); if (i >= 0) { ok++; r.splice(i, 1); } }); return ok / Math.max(y.length, x.length); };
+FORM["idi-dic"] = d => { ui.idiS.dic = d.r || ""; };
+{ const sg = ACT["idi-sig"]; ACT["idi-sig"] = el => { const S = ui.idiS, it = S?.cola[S.i]; if (!it) return sg(el);
+    if (it.tipo === "completa") { const q = S.resp === S.cz.ok ? 4 : 1; S.cz = null; sigIdi(q); return; }
+    if (it.tipo === "dictado") { const s = simTexto(S.dic || "", it.c.f), q = s >= .85 ? 5 : s >= .6 ? 3 : 1; S.dic = null; sigIdi(q); return; }
+    return sg(el); }; }
+Object.assign(ACT, {
+  "idi-cz": el => { const S = ui.idiS; S.resp = el.dataset.id; if (S.resp === S.cz.ok) hablar(S.cola[S.i].c.f); },
+  "idi-dic-ver": () => { ui.idiS.dic = ""; },
+  "idi-mas": el => { ui.idiS = armarSesion(+el.dataset.n || 10); if (!ui.idiS.cola.length) { ui.idiS = null; aviso("Cargando frases… intenta en un segundo"); } },
+  "idi-conv": el => { ui.idiConv = {id: +el.dataset.id, i: 0, ok: 0, trad: false}; },
+  "idi-conv-salir": () => { try { speechSynthesis.cancel(); } catch {} ui.idiConv = null; },
+  "idi-conv-trad": () => { ui.idiConv.trad = !ui.idiConv.trad; },
+  "idi-conv-sig": () => { const C = ui.idiConv; C.i++; C.ops = null; C.mal = null; finConv(); },
+  "idi-conv-op": el => { const C = ui.idiConv, l = idC().activo, cv = CONVS[l][C.id], ln = cv.l[C.i];
+    if (el.dataset.id === ln[1]) { if (!C.mal?.length) C.ok++; hablar(ln[1], l); C.i++; C.ops = null; C.mal = null; const d = idC().dias[hoy()] ||= {seg: 0, n: 0, xp: 0}; d.xp += 8; d.n++; d.seg += 20; }
+    else { (C.mal ||= []).push(el.dataset.id); }
+    finConv(); },
+  "idi-conv-todo": () => { const l = idC().activo, cv = CONVS[l][ui.idiConv.id]; try { speechSynthesis.cancel(); } catch {} cv.l.forEach(x => { const u = new SpeechSynthesisUtterance(x[1]); u.lang = LENGUAS[l].tts; u.rate = ui.lento ? .7 : .95; try { speechSynthesis.speak(u); } catch {} }); return false; }
+});
+function finConv() { const C = ui.idiConv, l = idC().activo, cv = CONVS[l][C.id]; if (C.i >= cv.l.length) { (idC().convs ||= {})[l + C.id] = 1; fiesta(50); } }
+
+/* ===================== v24: paletas, horas en el calendario, menú desplegable, links UGC ===================== */
+// ---------- menú ----------
+const menuPref = () => { try { return JSON.parse(localStorage.getItem("hub:menu") || "{}"); } catch { return {}; } };
+function grupoCerrado(g) { return !!(menuPref().cerrados || []).includes(g); }
+function secOculta(id) { return !["inicio", "ajustes"].includes(id) && (db.ocultas || []).includes(id); }
+ACT.grupo = el => { const m = menuPref(), c = new Set(m.cerrados || []); c.has(el.dataset.id) ? c.delete(el.dataset.id) : c.add(el.dataset.id); m.cerrados = [...c]; try { localStorage.setItem("hub:menu", JSON.stringify(m)); } catch {}
+  if (masAbierto) { $mc.innerHTML = modalMas(); } else pintar(); return false; };
+ACT["sec-ocultar"] = el => { const o = new Set(db.ocultas || []); o.has(el.dataset.id) ? o.delete(el.dataset.id) : o.add(el.dataset.id); db.ocultas = [...o]; };
+// migración: voluntariados que no están en pausa
+if (!db.volSinPausa) { db.volSinPausa = 1; (db.c?.volorgs || []).forEach(o => { if (["org-1", "org-2"].includes(o.id) && o.estado === "En pausa") o.estado = "Activo · sin tareas ahora"; }); }
+
+// ---------- paletas ----------
+const PALETAS = {
+  original: {n: "Original", ic: "🌼", c: ["#FFE98A", "#FF8FB8", "#14213D", "#7B1E3A", "#FFFEF7", "#FFF6CC", "#FFE3EE", "#F4E4E9", "#E7EAF1"]},
+  rosa: {n: "Todo rosadito", ic: "🌸", c: ["#FFC9DE", "#FF7EB3", "#5A1F3D", "#C2185B", "#FFF7FA", "#FFE8F1", "#FFD6E7", "#F9DCE8", "#F3E3EA"]},
+  neutros: {n: "Neutros", ic: "☁️", c: ["#EADFCB", "#D7BBA9", "#3B3631", "#8B6F5C", "#FAF7F2", "#F4EDE1", "#F2E6DE", "#EDE4DC", "#ECE9E4"]},
+  azul: {n: "Azules", ic: "🌊", c: ["#C4E4FF", "#7FB8F0", "#0F2A4A", "#1E5AA8", "#F6FAFF", "#E3F2FF", "#DCEBFB", "#DDE7F5", "#E5ECF4"]},
+  lavanda: {n: "Lavanda", ic: "💜", c: ["#E6D9FF", "#B996FF", "#2E2348", "#6B4BB5", "#FBF9FF", "#F1EAFF", "#ECE3FF", "#E7E0F5", "#ECEAF2"]},
+  menta: {n: "Menta", ic: "🌿", c: ["#D3F1D8", "#86CFA3", "#1E3A2F", "#2F7D4F", "#F7FCF8", "#E9F8EB", "#DDF2E5", "#E0EEE5", "#E6EDE9"]},
+  atardecer: {n: "Atardecer", ic: "🧡", c: ["#FFD59E", "#FF9F80", "#3D2230", "#C04A3B", "#FFFAF4", "#FFEDD3", "#FFE0D6", "#F7DFDA", "#EFE6E6"]},
+  cafe: {n: "Café y crema", ic: "☕", c: ["#F2D7A6", "#D9A78B", "#2B1D16", "#7A4A2E", "#FFFBF5", "#FAEEDC", "#F5E4DA", "#EFE2D9", "#EAE5E0"]}
+};
+const VARS_P = ["am", "ro", "ma", "vi", "cr", "am2", "ro2", "vi2", "ma2"];
+function aplicarTema() { const p = (PALETAS[db.tema] || PALETAS.original).c, r = document.documentElement.style;
+  VARS_P.forEach((k, i) => r.setProperty("--" + k, p[i])); Object.assign(PAL, {am: p[0], ro: p[1], ma: p[2], vi: p[3], cr: p[4]});
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", p[2]); }
+aplicarTema();
+ACT.tema = el => { db.tema = el.dataset.id; aplicarTema(); aviso(`Paleta «${PALETAS[db.tema].n}» ✨`); };
+const muestra = (k, P) => `<button class="pal-op ${(db.tema || "original") === k ? "on" : ""}" data-act="tema" data-id="${k}" style="--a:${P.c[0]};--b:${P.c[1]};--c:${P.c[2]};--d:${P.c[3]};--e:${P.c[4]}"><span class="pal-sw"><i></i><i></i><i></i><i></i></span><b>${P.ic} ${P.n}</b></button>`;
+{ const va = VISTAS.ajustes; VISTAS.ajustes = (...a) => `<section class="t s12 paletas" id="paletas"><h2>🎨 Colores de mi app</h2><p class="sub">Elige una paleta: cambia toda la app al instante y se guarda en tus dispositivos.</p><div class="pal-g">${Object.entries(PALETAS).map(([k, P]) => muestra(k, P)).join("")}</div></section>
+  <section class="t s12"><h2>☰ Mi menú</h2><p class="sub">Oculta las secciones que no usas (no se borra nada; puedes volver a mostrarlas).</p><div class="chips">${SECC.filter(s => !["inicio", "ajustes"].includes(s[0])).map(([id, n, ic]) => `<button class="chip ${secOculta(id) ? "" : "am"}" data-act="sec-ocultar" data-id="${id}">${secOculta(id) ? "🙈" : "👁"} ${ic} ${n}</button>`).join("")}</div></section>` + va(...a); }
+ACT["ir-paletas"] = () => { ir("ajustes"); setTimeout(() => document.getElementById("paletas")?.scrollIntoView({behavior: "smooth"}), 120); return false; };
+{ const cab = document.querySelector("[data-act=buscar]") || document.querySelector(".cabecera > .btn-icono"); if (cab && !document.querySelector("[data-act=ir-paletas]")) cab.insertAdjacentHTML("beforebegin", `<button class="btn-icono btn-pal" data-act="ir-paletas" aria-label="Colores" title="Colores de mi app">🎨</button>`); }
+
+// ---------- agenda: elegir de tal hora a tal hora ----------
+const SLOTS = Array.from({length: 36}, (_, i) => `${String(6 + Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
+const finSlot = h => masHora(h, 30) || "23:59";
+function horasDia(d) {
+  const R = ui.rango && ui.rango.d === d ? ui.rango : null, evs = db.eventos.filter(e => e.d === d && e.h);
+  let extra = []; try { extra = itemsCal(d, d).filter(x => x.h && x.tipo !== "Eventos"); } catch {}
+  const en = sl => evs.filter(e => e.h <= sl && sl < (e.hf || masHora(e.h))), sel = sl => R && R.a && (R.b ? sl >= R.a && sl < R.b : sl === R.a);
+  const ahora = d === hoy() ? hora(new Date()) : null;
+  const filas = SLOTS.map(sl => { const es = en(sl), ini = es.filter(e => e.h === sl || (e.h < sl && sl === SLOTS[0])), xs = extra.filter(x => x.h.slice(0, 2) === sl.slice(0, 2) && (x.h.slice(3) < "30") === sl.endsWith("00"));
+    return `<button class="hr ${sl.endsWith("00") ? "en-punto" : ""} ${es.length ? "ocup" : ""} ${sel(sl) ? "sel" : ""} ${ahora && ahora >= sl && ahora < finSlot(sl) ? "ahora" : ""}" data-act="hr-sel" data-id="${sl}" style="${es[0] ? `--ec:${CATS_EV[es[0].cat] || PAL.ro}` : ""}">
+      <span class="hr-h">${sl.endsWith("00") ? sl : ""}</span><span class="hr-c">${ini.map(e => `<b>${esc(e.t)}</b> <small>${rangoHora(e)}</small>`).join(" · ")}${xs.map(x => ` <em>${TIPOS_CAL[x.tipo]?.[0] || ""} ${esc(x.t)}</em>`).join("")}</span></button>`; }).join("");
+  const form = R && R.a ? `<form class="f hr-form" data-form="hr-ev"><p class="hr-q">¿Qué vas a hacer de <b>${R.a}</b> a <b>${R.b || finSlot(R.a)}</b>?</p>
+    <input name="t" placeholder="Ej. Grabar reels, clase, gym…" required autocomplete="off" id="hr-t"><select name="cat" aria-label="Categoría">${Object.keys(CATS_EV).map(c => `<option>${c}</option>`).join("")}</select>
+    <div class="fila-btn"><button class="btn am">Añadir</button><button type="button" class="btn cl mini" data-act="hr-cancel">Cancelar</button></div><p class="sub">${R.b ? "Toca otra hora para cambiar el final." : "Toca la hora en que terminas (o añade así para 30 min)."}</p></form>` : "";
+  return `<section class="t s4 horas-dia" id="horas-dia"><h2>🕒 Mi día por horas</h2><p class="sub">Toca la hora en que empiezas y luego la hora en que terminas.</p>${form}<div class="hr-lista">${filas}</div></section>`;
+}
+Object.assign(ACT, {
+  "hr-sel": el => { const sl = el.dataset.id, d = ui.dia, R = ui.rango && ui.rango.d === d ? ui.rango : null;
+    if (!R || !R.a || R.b && sl !== R.a) ui.rango = {d, a: sl, b: ""};
+    else if (sl >= R.a) ui.rango.b = finSlot(sl); else ui.rango = {d, a: sl, b: finSlot(R.a)};
+    setTimeout(() => { const t = document.getElementById("hr-t"); if (t && innerWidth > 700) t.focus(); document.querySelector(".hr-form")?.scrollIntoView({block: "nearest", behavior: "smooth"}); }, 50); },
+  "hr-cancel": () => { ui.rango = null; }
+});
+FORM["hr-ev"] = d => { const R = ui.rango; if (!R) return; db.eventos.push({id: uid(), t: d.t.trim(), d: R.d, h: R.a, hf: R.b || finSlot(R.a), cat: d.cat, nota: ""}); ui.rango = null; aviso("Añadido a tu día ✓"); fiesta(20); };
+{ const dt = diaTodo; diaTodo = d => dt(d) + horasDia(d); }
+
+// ---------- UGC: mis links a la mano ----------
+const LINKS_B = [["ig", "Instagram", "📸"], ["tt", "TikTok", "🎵"], ["li", "LinkedIn", "💼"], ["yt", "YouTube", "▶️"], ["port", "Portafolio UGC", "🗂️"], ["kit", "Media kit / tarifas", "💌"], ["mail", "Correo de trabajo", "✉️"], ["web", "Web / Linktree", "🌐"]];
+const misLinks = () => db.misLinks ||= {port: "https://sarayortegaugc.my.canva.site"};
+function tarjetaLinks() { const L = misLinks(), con = LINKS_B.filter(([k]) => L[k]);
+  const txt = con.map(([k, n]) => `${n}: ${L[k]}`).join("\n");
+  return `<section class="t s12 mis-links"><h2>🔗 Mis links a la mano <button class="btn cl mini" data-act="links-edit">${ui.linksEd ? "Listo" : "✎ Editar"}</button></h2>
+    ${ui.linksEd ? `<form class="f fg" data-form="mis-links">${LINKS_B.map(([k, n, ic]) => `<label class="campo">${ic} ${n}<input name="${k}" value="${esc(L[k] || "")}" placeholder="${k === "mail" ? "tucorreo@…" : "https://…"}" inputmode="${k === "mail" ? "email" : "url"}"></label>`).join("")}<button class="btn am">Guardar links</button></form>`
+    : con.length ? `<div class="lk-g">${con.map(([k, n, ic]) => `<div class="lk"><span class="lk-ic">${ic}</span><div class="lk-t"><b>${n}</b><small>${esc(L[k])}</small></div><button class="btn cl mini" data-act="copiar-txt" data-t="${esc(L[k])}">Copiar</button>${k !== "mail" ? `<a class="btn mini" href="${esc(/^https?:/.test(L[k]) ? L[k] : "https://" + L[k])}" target="_blank" rel="noopener">Abrir</a>` : ""}</div>`).join("")}</div>
+      <div class="fila-btn" style="margin-top:10px"><button class="btn ro" data-act="copiar-txt" data-t="${esc(txt)}">📋 Copiar todos para enviar a una marca</button>${navigator.share ? `<button class="btn cl" data-act="links-compartir">Compartir</button>` : ""}</div>`
+    : `<p class="vacio">Agrega tus links (Instagram, TikTok, LinkedIn, portafolio…) para copiarlos en un toque.</p>`}</section>`; }
+ACT["links-edit"] = () => { ui.linksEd = !ui.linksEd; };
+ACT["links-compartir"] = () => { const L = misLinks(); navigator.share?.({title: "Mis links", text: LINKS_B.filter(([k]) => L[k]).map(([k, n]) => `${n}: ${L[k]}`).join("\n")}).catch(() => {}); return false; };
+FORM["mis-links"] = d => { const L = misLinks(); LINKS_B.forEach(([k]) => { L[k] = (d[k] || "").trim(); }); ui.linksEd = false; aviso("Links guardados ✓"); };
+{ const vc = vColabs; vColabs = (...a) => tarjetaLinks() + vc(...a); VISTAS.colabs = vColabs; }
+
+{ const pr = postRender; postRender = (...a) => { aplicarTema(); return pr(...a); }; }
 
 window.__hub = {get ui() { return ui; }};
 /* =========================================================
