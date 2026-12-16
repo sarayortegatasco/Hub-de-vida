@@ -1344,3 +1344,16 @@ h3 .mm-p{display:inline-block;font-size:.85rem;padding:3px 10px}
 .op-pie{margin-top:10px;font-size:.85rem;opacity:.75}
 @media (max-width:860px){.op-hero{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:420px){.op-pal-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* v29 mi casa */
+.dp-f{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px dashed rgba(20,33,61,.15)}.dp-f>span{flex:1}.dp-f.no>span{color:var(--vi);font-weight:800}.dp-f.poco>span{font-weight:700}
+.dp-est{display:flex;gap:3px}.dp-est button{border:1.5px solid rgba(20,33,61,.2);background:#fff;border-radius:8px;padding:2px 5px;cursor:pointer;opacity:.45;font-size:.95rem}.dp-est button.on{opacity:1;border-color:var(--ma);background:var(--am2)}
+.dp-f .x{border:0;background:none;cursor:pointer;color:var(--vi)}
+.cp-barra{position:relative;height:18px}.cp-barra i{position:absolute;top:-4px;bottom:-4px;width:3px;background:var(--vi);border-radius:2px}
+.cp-meses{height:120px}
+.lz-zona h3{display:flex;justify-content:space-between;align-items:center;margin:0 0 8px}
+.lz-f{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px dashed rgba(20,33,61,.15)}.lz-f b{display:block;font-size:.9rem}.lz-f small{font-size:.75rem;opacity:.75}
+.lz-f .chk{width:26px;height:26px;flex:none;border-radius:8px;border:2px solid var(--ma);background:#fff;cursor:pointer;font-weight:900}.lz-f .chk.on{background:var(--am)}.lz-f.toca b{color:var(--vi)}
+.lz-toca{background:var(--ro2)}
+.sv-f{display:flex;align-items:center;gap:10px;padding:10px;border:2px solid rgba(20,33,61,.12);border-radius:14px;margin-bottom:8px;background:#fff}.sv-f>div{flex:1}.sv-f small{display:block;font-size:.78rem;opacity:.75}
+.sv-ic{font-size:1.5rem}.sv-m{font-family:Fredoka,sans-serif}.sv-f.pag{opacity:.65;background:var(--am2)}.sv-f.venc{border-color:var(--vi);background:#FFE9EE}.sv-f.pronto{border-color:var(--am)}
+.sv-f .x{border:0;background:none;cursor:pointer;color:var(--vi)}

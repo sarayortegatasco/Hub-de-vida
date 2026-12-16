@@ -6053,6 +6053,108 @@ Object.assign(ACT, {
 FORM["limp-add"] = (d, f) => { db.limpieza.rutina[f.dataset.d].push(d.t.trim()); };
 document.addEventListener("change", e => { const id = e.target.dataset?.compraCat; if (!id) return; const x = porId(db.listas.compras, id); if (x) { x.cat = e.target.value; guardar(); pintar(); } });
 
+/* ===================== v29: grupo «Mi casa» con secciones propias ===================== */
+{ const c = SECC.find(s => s[0] === "casa"); if (c) { c[1] = "Mi hogar"; c[2] = "🏡"; } }
+SECC.push(["nutricion", "Nutrición", "🥗"], ["compras", "Compras", "🛒"], ["limpieza", "Limpieza", "🧽"], ["necesito", "Lo que necesito", "📦"]);
+{ const v = GRUPOS.find(([n]) => n === "Mi vida"); if (v) v[1] = v[1].filter(x => x !== "casa"); const i = GRUPOS.findIndex(([n]) => n === "Mi vida");
+  if (!GRUPOS.some(([n]) => n === "Mi casa")) GRUPOS.splice(i + 1, 0, ["Mi casa", ["casa", "nutricion", "compras", "limpieza", "necesito"]]); }
+ORIGEN_SEC.comida = "nutricion"; ORIGEN_SEC.mercado = "compras"; ORIGEN_SEC.hogar = "casa";
+const SEC_CASA = {"Compras": "compras", "Nutrición": "nutricion", "Limpieza": "limpieza", "Lo que necesito": "necesito", "Mi hogar": "casa"};
+ACT["casa-ir"] = el => { if (el.dataset.s2) ui.comSub = el.dataset.s2; ir(SEC_CASA[el.dataset.id] || "casa"); return false; };
+
+// ---------- COMPRAS: lista, despensa, presupuesto ----------
+const DESP_BASE = ["Arroz", "Huevos", "Aceite", "Sal", "Azúcar", "Café", "Avena", "Pasta", "Lentejas", "Frijoles", "Atún", "Leche", "Pan", "Papel higiénico", "Jabón de loza", "Detergente", "Shampoo", "Crema dental"];
+const despensa = () => db.despensa ||= DESP_BASE.map(t => ({id: uid(), t, est: "hay"}));
+const EST_D = {hay: ["✅", "Hay"], poco: ["⚠️", "Queda poco"], no: ["❌", "Se acabó"]};
+function comprasDespensa() {
+  const D = despensa(), por = {}; D.forEach(x => (por[catCompra(x)] ||= []).push(x)); const falta = D.filter(x => x.est !== "hay").length;
+  return `<section class="t s12"><h2>🏠 Mi despensa <span class="chip ${falta ? "ro" : "am"}">${falta} por reponer</span></h2><p class="sub">Marca cómo vas de cada cosa. Lo que pongas en «Queda poco» o «Se acabó» pasa solo a tu lista de compras.</p>
+      <form class="f" data-form="desp-add"><input name="t" placeholder="Agregar algo que siempre tienes en casa" required><button class="btn">+</button></form></section>
+    <div class="cm-grid">${CATS_COMPRA.filter(c => por[c[0]]).map(([c, ic]) => `<section class="t cm-cat"><h3>${ic} ${c}</h3>${por[c].map(x => `<div class="dp-f ${x.est}"><span>${esc(x.t)}</span><div class="dp-est">${Object.entries(EST_D).map(([k, [e, t]]) => `<button class="${x.est === k ? "on" : ""}" data-act="desp-est" data-id="${x.id}" data-v="${k}" title="${t}">${e}</button>`).join("")}</div><button class="x" data-act="desp-x" data-id="${x.id}" aria-label="Quitar">✕</button></div>`).join("")}</section>`).join("")}</div>`;
+}
+function comprasPresupuesto() {
+  const mes = hoy().slice(0, 7), P = db.comprasPres ||= {}, pres = +P[mes] || +P.base || 0, L = (db.listas.compras || []).filter(x => !x.hecha), est = L.reduce((s, x) => s + (+x.precio || 0) * (+x.cant || 1), 0);
+  const gast = movsMes(mes).filter(x => x.tipo === "gasto" && x.cat === "Comida").reduce((s, x) => s + x.m, 0), merc = movsMes(mes).filter(x => String(x.origen || "").startsWith("mercado:"));
+  const meses = Array.from({length: 6}, (_, i) => { const d = new Date(+mes.slice(0, 4), +mes.slice(5) - 1 - (5 - i), 1); return iso(d).slice(0, 7); }), vals = meses.map(k => movsMes(k).filter(x => x.tipo === "gasto" && x.cat === "Comida").reduce((s, x) => s + x.m, 0)), mx = Math.max(pres, ...vals, 1);
+  return `<section class="t s12 neg-kpi"><div class="kpi am"><small>Presupuesto de mercado este mes</small><b>${pres ? dinero(pres) : "—"}</b><span>${pres ? `te quedan ${dinero(Math.max(0, pres - gast))}` : "defínelo abajo"}</span></div>
+      <div class="kpi ro"><small>Gastado en comida (Finanzas)</small><b>${dinero(gast)}</b><span>${pres ? pct(gast, pres) + "% del presupuesto" : ""}</span></div><div class="kpi"><small>Lo que falta comprar (estimado)</small><b>${dinero(est)}</b><span>${L.filter(x => x.precio).length} de ${L.length} con precio</span></div>
+      <div class="kpi ${pres && gast + est > pres ? "mal" : "ok"}"><small>Si compras todo</small><b>${dinero(gast + est)}</b><span>${pres ? (gast + est > pres ? "⚠️ te pasarías" : "✅ dentro del presupuesto") : ""}</span></div></section>
+    ${pres ? `<section class="t s12"><div class="barra-p cp-barra"><div style="width:${Math.min(100, pct(gast, pres))}%"></div><i style="left:${Math.min(100, pct(gast + est, pres))}%" title="con lo que falta"></i></div></section>` : ""}
+    <section class="t s8"><h2>💲 Precios de tu lista</h2><p class="sub">Pon cantidad y precio aproximado para saber cuánto vas a gastar.</p><div class="neg-tabla"><table><thead><tr><th>Producto</th><th>Cant.</th><th>Precio c/u</th><th>Total</th></tr></thead><tbody>
+      ${L.map(x => `<tr><td>${esc(x.t)}</td><td><input type="number" min="0" step="any" data-compra-k="cant" data-id="${x.id}" value="${x.cant || 1}"></td><td><input type="number" min="0" step="any" data-compra-k="precio" data-id="${x.id}" value="${x.precio || ""}" placeholder="0"></td><td>${dinero((+x.precio || 0) * (+x.cant || 1))}</td></tr>`).join("") || `<tr><td colspan="4" class="vacio">Tu lista está vacía</td></tr>`}</tbody></table></div></section>
+    <section class="t"><h2>🧾 Ya hice el mercado</h2><form class="f fg" data-form="mercado"><label class="campo full">¿Cuánto pagaste en total?<input name="m" type="number" min="0" step="any" required value="${Math.round(est) || ""}"></label><label class="campo full">¿Dónde?<input name="donde" placeholder="Ej. D1, Éxito, Walmart"></label><button class="btn ro">Guardar en Finanzas</button></form>
+      <p class="sub">Lo registro como gasto de «Comida» y marco como comprado lo que tenía precio.</p>
+      <form class="f" data-form="comp-pres" style="margin-top:12px"><label class="campo">Presupuesto mensual de mercado<input name="m" type="number" min="0" step="any" value="${P.base || ""}"></label><button class="btn mini">Guardar</button></form></section>
+    <section class="t s12"><h2>📊 Comida por mes</h2><div class="hg-sem cp-meses">${meses.map((k, i) => `<div><i style="height:${Math.max(3, 100 * vals[i] / mx)}%;background:${pres && vals[i] > pres ? "var(--ro)" : "var(--am)"}"></i><span>${fecha(k + "-01").toLocaleDateString("es", {month: "short"})}</span></div>`).join("")}</div>
+      ${merc.length ? `<ul class="lista">${merc.map(x => `<li><span class="chip">${fCorta(x.d)}</span><span class="txt">${esc(x.c)}</span><b>${dinero(x.m, x.mon)}</b></li>`).join("")}</ul>` : ""}</section>`;
+}
+function vComprasSec() { const S = ["Mi lista", "Despensa", "Presupuesto"], s = subDe("compras", S);
+  return subtabs("compras", S) + (s === "Despensa" ? comprasDespensa() : s === "Presupuesto" ? comprasPresupuesto() : casaCompras()); }
+Object.assign(ACT, {
+  "desp-est": el => { const x = porId(despensa(), el.dataset.id); x.est = el.dataset.v; const L = db.listas.compras ||= [];
+    if (x.est !== "hay" && !L.some(y => !y.hecha && y.t.toLowerCase() === x.t.toLowerCase())) { L.push({id: uid(), t: x.t, hecha: false, desp: x.id}); aviso(`${x.t} → lista de compras 🛒`); } },
+  "desp-x": el => { db.despensa = despensa().filter(x => x.id !== el.dataset.id); }
+});
+FORM["desp-add"] = d => { despensa().push({id: uid(), t: d.t.trim(), est: "hay"}); };
+FORM["comp-pres"] = d => { (db.comprasPres ||= {}).base = +d.m || 0; aviso("Presupuesto guardado ✓"); };
+FORM.mercado = d => { const m = +d.m; if (!(m > 0)) return; (db.mercados ||= []).push({id: uid(), d: hoy(), m, mon: monBase(), donde: (d.donde || "").trim()});
+  (db.listas.compras || []).forEach(x => { if (x.precio && !x.hecha) { x.hecha = true; const dp = x.desp && porId(despensa(), x.desp); if (dp) dp.est = "hay"; } }); fiesta(30); aviso("Mercado guardado en Finanzas 🧾"); };
+{ const lc = ACT["lista-check"]; ACT["lista-check"] = el => { const r = lc(el); if (el.dataset.l === "compras") { const x = porId(db.listas.compras, el.dataset.id), dp = x?.desp && porId(despensa(), x.desp); if (dp && x.hecha) dp.est = "hay"; } return r; }; }
+document.addEventListener("change", e => { const t = e.target, k = t.dataset?.compraK; if (!k) return; const x = porId(db.listas.compras || [], t.dataset.id); if (x) { x[k] = +t.value || 0; guardar(); pintar(); } });
+
+// ---------- LIMPIEZA: semana + zonas ----------
+const ZONAS_L = [["Cocina", "🍳", [["Lavar la loza y el lavaplatos", 1], ["Limpiar mesones y estufa", 2], ["Limpiar el microondas", 7], ["Limpiar la nevera por dentro", 14], ["Botar lo vencido de la despensa", 14], ["Limpiar el horno", 30]]],
+  ["Baño", "🛁", [["Lavamanos y espejo", 3], ["Inodoro", 4], ["Ducha y azulejos", 7], ["Cambiar toallas", 4], ["Lavar la cortina o la mampara", 30]]],
+  ["Habitación", "🛏️", [["Tender la cama", 1], ["Cambiar sábanas", 7], ["Ordenar el clóset", 30], ["Aspirar o barrer debajo de la cama", 14], ["Voltear el colchón", 90]]],
+  ["Sala y comedor", "🛋️", [["Barrer y trapear", 3], ["Quitar el polvo", 7], ["Limpiar ventanas", 30], ["Lavar cojines y mantas", 60]]],
+  ["Ropa", "🧺", [["Lavar ropa", 4], ["Doblar y guardar", 4], ["Planchar lo necesario", 7], ["Revisar ropa para donar", 90]]],
+  ["Escritorio", "💻", [["Ordenar el escritorio", 7], ["Limpiar pantalla y teclado", 14], ["Organizar archivos y descargas", 30]]]];
+function limpZonas() {
+  const R = db.limpieza ||= {rutina: JSON.parse(JSON.stringify(LIMP_BASE)), hecho: {}}, Z = R.zonas ||= {};
+  const est = (k, f) => { const u = Z[k]; if (!u) return {c: "nuevo", cu: "Sin registrar aún", p: 0}; const n = difDias(u, hoy()), p = Math.max(0, Math.round(100 * (1 - n / f)));
+    return {c: n >= f ? "toca" : n >= f * .7 ? "pronto" : "ok", cu: n === 0 ? "Hoy ✨" : n === 1 ? "Ayer" : `Hace ${n} días`, p}; };
+  const todas = ZONAS_L.flatMap(([z, , ts]) => ts.map(([t, f]) => ({z, t, f, ...est(z + "|" + t, f)}))), tocan = todas.filter(x => x.c === "toca");
+  return `<section class="t s12 lp-hero"><div><h2>🏠 Limpieza por zonas</h2><p class="sub">Cada tarea tiene su frecuencia ideal. Marca lo que vas haciendo y te aviso cuándo vuelve a tocar.</p></div><div class="chips"><span class="chip ro">${tocan.length} tocan</span><span class="chip am">${todas.filter(x => x.c === "pronto").length} pronto</span><span class="chip">${todas.filter(x => x.c === "ok").length} al día</span></div></section>
+    ${tocan.length ? `<section class="t s12 lz-toca"><h3>🔔 Lo que toca hoy</h3><div class="chips">${tocan.slice(0, 12).map(x => `<button class="chip ro" data-act="zona-hecha" data-id="${esc(x.z + "|" + x.t)}">✓ ${esc(x.t)} <small>· ${x.z}</small></button>`).join("")}</div></section>` : ""}
+    <div class="lp-sem">${ZONAS_L.map(([z, ic, ts]) => { const xs = ts.map(([t, f]) => ({t, f, ...est(z + "|" + t, f)})), sc = Math.round(xs.reduce((s, x) => s + x.p, 0) / xs.length);
+      return `<section class="t lz-zona"><h3><span>${ic} ${z}</span>${anilloM(sc, 46)}</h3>${xs.map(x => `<div class="lz-f ${x.c}"><button class="chk ${x.c === "ok" ? "on" : ""}" data-act="zona-hecha" data-id="${esc(z + "|" + x.t)}" aria-label="Hecho hoy">${x.c === "ok" ? "✓" : ""}</button><div><b>${esc(x.t)}</b><small>${x.c === "toca" ? "🔴" : x.c === "pronto" ? "🟡" : x.c === "ok" ? "🟢" : "⚪"} ${x.cu} · cada ${x.f === 1 ? "día" : x.f + " días"}</small></div></div>`).join("")}</section>`; }).join("")}</div>`;
+}
+function vLimpiezaSec() { const S = ["Mi semana", "Por zonas"], s = subDe("limpieza", S); return subtabs("limpieza", S) + (s === "Por zonas" ? limpZonas() : casaLimpieza()); }
+ACT["zona-hecha"] = el => { const Z = (db.limpieza ||= {rutina: JSON.parse(JSON.stringify(LIMP_BASE)), hecho: {}}).zonas ||= {}; const k = el.dataset.id; if (Z[k] === hoy()) delete Z[k]; else { Z[k] = hoy(); fiesta(15); } };
+
+// ---------- MI HOGAR: resumen, cuentas y servicios, mantenimiento ----------
+const SERV_BASE = [["Arriendo", "🏠"], ["Luz", "💡"], ["Agua", "🚿"], ["Gas", "🔥"], ["Internet", "📶"], ["Celular", "📱"], ["Administración", "🏢"], ["Streaming", "📺"]];
+function vHogar() {
+  const H = db.hogar ||= {servicios: [], pagos: {}}, mes = hoy().slice(0, 7), dHoy = +hoy().slice(8);
+  const S = [...H.servicios].sort((a, b) => (+a.dia || 31) - (+b.dia || 31)), pag = s => H.pagos[mes + "|" + s.id], pend = S.filter(s => !pag(s)), totM = S.reduce((t, s) => t + (+s.monto || 0), 0);
+  return casaResumen().replace(/<button class="cs-tile" data-act="casa-ir" data-id="Mi hogar"[^]*?<\/button>/, "")
+    + `<section class="t s8"><h2>🧾 Cuentas y servicios del mes <span class="chip ${pend.length ? "ro" : "am"}">${S.length - pend.length}/${S.length} pagadas</span></h2>
+      ${S.map(s => { const p = pag(s), dd = +s.dia || 0, venc = !p && dd && dd < dHoy, pronto = !p && dd && dd >= dHoy && dd - dHoy <= 3;
+        return `<div class="sv-f ${p ? "pag" : venc ? "venc" : pronto ? "pronto" : ""}"><span class="sv-ic">${s.ic || "🧾"}</span><div><b>${esc(s.n)}</b><small>${dd ? `Vence el ${dd}` : "Sin fecha"}${venc ? " · ⚠️ vencida" : pronto ? " · pronto" : ""}</small></div><b class="sv-m">${s.monto ? dinero(s.monto, s.mon) : ""}</b>
+          <button class="btn ${p ? "am" : "ro"} mini" data-act="serv-pagar" data-id="${s.id}">${p ? "✓ Pagada" : "Pagar"}</button><button class="x" data-act="serv-x" data-id="${s.id}" aria-label="Quitar">✕</button></div>`; }).join("") || `<p class="vacio">Agrega tus cuentas fijas: arriendo, luz, internet…</p>`}
+      <form class="f" data-form="serv-add"><select name="n">${SERV_BASE.map(([n, i]) => `<option value="${n}|${i}">${i} ${n}</option>`).join("")}<option value="otro|🧾">🧾 Otro…</option></select><input name="otro" placeholder="Nombre (si es otro)"><input name="monto" type="number" min="0" step="any" placeholder="Monto"><input name="dia" type="number" min="1" max="31" placeholder="Día"><button class="btn">+</button></form>
+      <p class="sub">Al marcar «Pagar» se registra como gasto de «Casa» en Finanzas. Total fijo al mes: <b>${dinero(totM)}</b>.</p></section>
+    <section class="t"><h2>🔧 Mantenimiento y arreglos</h2>${lista("mant", db.listas.mant ||= [], "Ej. cambiar bombillo del baño")}</section>
+    <section class="t"><h2>📇 Contactos de la casa</h2>${lista("contCasa", db.listas.contCasa ||= [], "Ej. Arrendador · 300 000 0000")}</section>
+    <section class="t"><h2>🌿 Plantas y cuidados</h2>${lista("plantas", db.listas.plantas ||= [], "Ej. Regar el potus (lunes y jueves)")}</section>`
+    + vCasaAnt().replace(/<section class="t am"><h2>Tareas de casa<\/h2>[^]*?<\/section>/, "").replace(/<section class="t ro"><h2>Lista de compras<\/h2>[^]*?<\/section>/, "");
+}
+Object.assign(ACT, {
+  "serv-pagar": el => { const H = db.hogar, s = porId(H.servicios, el.dataset.id), k = hoy().slice(0, 7) + "|" + s.id;
+    if (H.pagos[k]) { delete H.pagos[k]; aviso("Pago deshecho"); }
+    else { H.pagos[k] = {m: +s.monto || 0, d: hoy(), n: s.n, mon: s.mon || monBase()}; aviso(`${s.ic || "🧾"} ${s.n} pagada ✓`); } },
+  "serv-x": el => { db.hogar.servicios = db.hogar.servicios.filter(s => s.id !== el.dataset.id); }
+});
+FORM["serv-add"] = d => { const [n, ic] = d.n.split("|"); (db.hogar ||= {servicios: [], pagos: {}}).servicios.push({id: uid(), n: n === "otro" ? (d.otro.trim() || "Cuenta") : n, ic, monto: +d.monto || 0, dia: +d.dia || 0, mon: monBase()}); };
+// cuentas sin pagar en la agenda
+{ const ee = eventosExtra; eventosExtra = () => { const ev = ee(); try { const H = db.hogar; if (H) { const mes = hoy().slice(0, 7); H.servicios.filter(s => +s.dia && !H.pagos[mes + "|" + s.id]).forEach(s => { const d = `${mes}-${String(Math.min(28, +s.dia)).padStart(2, "0")}`, f2 = fecha(d); f2.setDate(f2.getDate() + 1);
+    ev.push({id: `x|tablero|sv-${s.id}|f`, title: `🧾 Pagar ${s.n}`, start: fecha(d), end: f2, allDay: true, backgroundColor: PAL.ro, textColor: PAL.ma}); }); } } catch {} return ev; }; }
+{ const fa = typeof finanzasAlma === "function" ? finanzasAlma : null; finanzasAlma = quiero => { if (fa) fa(quiero);
+    (db.mercados || []).forEach(x => quiero.set("mercado:" + x.id, {tipo: "gasto", c: "Mercado" + (x.donde ? " · " + x.donde : ""), m: x.m, mon: x.mon, cat: "Comida", d: x.d}));
+    Object.entries(db.hogar?.pagos || {}).forEach(([k, v]) => { if (v && typeof v === "object" && v.m > 0) quiero.set("hogar:" + k, {tipo: "gasto", c: v.n, m: v.m, mon: v.mon, cat: "Casa", d: v.d}); }); }; }
+Object.assign(VISTAS, {casa: vHogar, nutricion: () => vComidas(), compras: vComprasSec, limpieza: vLimpiezaSec, necesito: () => vIntercambio()});
+MONTAR.nutricion = () => { const v = ui.sub.casa; ui.sub.casa = "Comidas"; try { MONTAR.casa?.(); } finally { ui.sub.casa = v; } };
+
 window.__hub = {get ui() { return ui; }};
 /* =========================================================
    v22: REVISIÓN SEMANAL MÁS COMPLETA + RECORDATORIOS
