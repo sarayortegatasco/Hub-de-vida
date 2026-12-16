@@ -176,7 +176,7 @@ function vMetas() {
   <section class="t am"><h2>Nueva meta</h2><p class="sub">Escribe tu meta y luego tócala para planificarla.</p>
     <button class="btn" style="margin-top:12px;width:100%" data-act="meta-nueva">+ Crear meta</button></section>
   <div class="filtros">${["Todas", ...AREAS].map(a => `<button class="${ui.area === a ? "on" : ""}" data-act="area" data-id="${a}">${a}</button>`).join("")}</div>
-  <div class="mapa">${T.map(([t, r], i) => { const de = ms.filter(m => trim(m.f) === i); return `
+  <div class="mapa mapa-metas">${T.map(([t, r], i) => { const de = ms.filter(m => trim(m.f) === i); return `
     <div class="trim"><h3>${t} · 2027</h3><p class="sub">${r}</p>
       ${de.length ? de.map(m => `<button class="meta p${m.p}" data-act="meta-abrir" data-id="${m.id}">
         <b>${esc(m.t)}</b><div class="chips"><span class="chip">${m.area}</span><span class="chip">📅 ${fCorta(m.f)}</span></div>
@@ -3705,17 +3705,18 @@ function formEstrategia(h, tipo) {
     <div class="fila-btn full" style="justify-content:space-between"><button type="button" class="btn peligro mini" data-act="hab2-borrar" data-id="${h.id}" data-tipo="${tipo}">Borrar</button><button class="btn am mini">Guardar estrategia</button></div></form>`;
 }
 function vHabitos2() {
-  const S = ["Hoy", "Semana", "Estrategias"], s = subDe("habitos", S), v = votos(), nv = nivelDe(v), tip = TIPS[Math.floor(fecha(hoy()).getTime() / 864e5) % TIPS.length];
+  const S = ["Hoy", "Semana", "Gráficas", "Estrategias"], s = subDe("habitos", S), v = votos(), nv = nivelDe(v), tip = TIPS[Math.floor(fecha(hoy()).getTime() / 864e5) % TIPS.length];
   const hechos = db.habitos.filter(h => h.dias[hoy()]).length;
   const hero = `<section class="hero hero-hab"><div><small class="alma-k">NIVEL ${nv.n} · ${NOMBRES_NIV[Math.min(nv.n - 1, NOMBRES_NIV.length - 1)].toUpperCase()}</small><h2>${hechos}/${db.habitos.length} hábitos hoy ${hechos && hechos === db.habitos.length ? "🎉" : "🌱"}</h2>
       <p>Llevas <b>${num(v)}</b> votos por la persona que quieres ser. Te faltan ${nv.falta} para el siguiente nivel.</p><div class="barra-p" style="margin-top:10px"><div style="width:${nv.pct}%"></div></div></div>
     <div class="tip-hab"><b>${tip[0]} ${tip[1]}</b><p>${tip[2]}</p></div></section>`;
   let c = "";
-  if (s === "Hoy") c = `<section class="t s6"><h2>🌱 Quiero implementar</h2><div class="hab-cards">${db.habitos.map(tarjetaCrear).join("") || `<p class="vacio">Añade el primer hábito que quieres empezar.</p>`}</div>
-      <form class="f" data-form="hab2" data-tipo="crear"><input name="t" placeholder="Nuevo hábito: leer, tomar agua, entrenar…" required><button class="btn">+</button></form></section>
-    <section class="t s6 vi-s"><h2>🚫 Quiero dejar</h2><div class="hab-cards">${dejarL().map(tarjetaDejar).join("") || `<p class="vacio">¿Qué quieres soltar? Redes antes de dormir, comer a deshoras, procrastinar…</p>`}</div>
+  if (s === "Hoy") c = `<section class="t s12 hab-impl"><h2>🌱 Quiero implementar</h2><div class="hab-cards">${db.habitos.map(tarjetaCrear).join("") || `<p class="vacio">Añade el primer hábito que quieres empezar.</p>`}</div>
+      ${plantillasH()}<form class="f" data-form="hab2" data-tipo="crear"><input name="t" placeholder="Nuevo hábito: leer, tomar agua, entrenar…" required><button class="btn">+</button></form></section>
+    <section class="t s12 vi-s"><h2>🚫 Quiero dejar</h2><div class="hab-cards">${dejarL().map(tarjetaDejar).join("") || `<p class="vacio">¿Qué quieres soltar? Redes antes de dormir, comer a deshoras, procrastinar…</p>`}</div>
       <form class="f" data-form="hab2" data-tipo="dejar"><input name="t" placeholder="Hábito que quiero dejar" required><button class="btn">+</button></form></section>`;
   else if (s === "Semana") c = vHabitos();
+  else if (s === "Gráficas") c = habGraficas();
   else c = `<section class="t s12"><h2>Estrategias que funcionan</h2><div class="tips-g">${TIPS.map(([i, t, d]) => `<div class="tip"><b>${i} ${t}</b><p>${d}</p></div>`).join("")}</div>
       <p class="sub" style="margin-top:10px">Al crear un hábito, abre «Mi estrategia» y llena tu identidad, tu ancla y tu versión mínima: así la app te recuerda el plan justo cuando lo necesitas.</p></section>`;
   return hero + subtabs("habitos", S) + c;
@@ -5210,6 +5211,158 @@ FORM["mis-links"] = d => { const L = misLinks(); LINKS_B.forEach(([k]) => { L[k]
 { const vc = vColabs; vColabs = (...a) => tarjetaLinks() + vc(...a); VISTAS.colabs = vColabs; }
 
 { const pr = postRender; postRender = (...a) => { aplicarTema(); return pr(...a); }; }
+
+/* ===================== v25: hábitos medibles (páginas, agua, minutos…) y gráficas ===================== */
+const PLANT_H = [
+  {t: "Leer", ic: "📖", u: "páginas", meta: 20, pasos: [1, 5, 10, 25], tipo: "leer"},
+  {t: "Tomar agua", ic: "💧", u: "vasos", meta: 8, pasos: [1], tipo: "agua"},
+  {t: "Trabajar en mi contenido", ic: "🎬", u: "min", meta: 60, pasos: [15, 30, 60]},
+  {t: "Estudiar", ic: "📚", u: "min", meta: 45, pasos: [15, 25, 45]},
+  {t: "Meditar", ic: "🧘‍♀️", u: "min", meta: 10, pasos: [5, 10, 20]},
+  {t: "Caminar", ic: "🚶‍♀️", u: "pasos", meta: 8000, pasos: [1000, 2000, 5000]},
+  {t: "Dormir bien", ic: "😴", u: "horas", meta: 8, pasos: [6, 7, 8], fijo: 1},
+  {t: "Escribir mi libro", ic: "✍️", u: "palabras", meta: 500, pasos: [100, 250, 500]},
+  {t: "Entrenar", ic: "🏋️‍♀️", u: "min", meta: 45, pasos: [20, 45, 60]},
+  {t: "Practicar idiomas", ic: "🗣️", u: "min", meta: 10, pasos: [5, 10]}
+];
+const valH = (h, d = hoy()) => +(h.vals?.[d] || 0);
+function ponerValor(h, v, d = hoy()) { h.vals ||= {}; v = Math.max(0, Math.round(v * 10) / 10); if (v) h.vals[d] = v; else delete h.vals[d];
+  if (v >= h.med.meta) h.dias[d] = true; else delete h.dias[d]; }
+const libroDe = h => h.libro && porId(col("libros"), h.libro) || col("libros").find(l => l.estado === "Leyendo");
+function sumarH(h, n) { const antes = valH(h), meta = h.med.meta; ponerValor(h, h.med.fijo ? n : antes + n);
+  if (h.med.tipo === "leer" && n > 0 && !h.med.fijo) { const l = libroDe(h); if (l) { l.pagina = Math.min(+l.paginas || 1e9, (+l.pagina || 0) + n); if (l.paginas && l.pagina >= +l.paginas) aviso(`¡Terminaste «${l.titulo}»! Márcalo como leído en Lecturas 📚`); } }
+  if (antes < meta && valH(h) >= meta) { fiesta(40); aviso(`${h.med.ic} ¡Meta de hoy cumplida!`); } }
+const rachaMeta = h => { let n = 0, d = hoy(); if (valH(h, d) < h.med.meta) d = masDias(d, -1); while (valH(h, d) >= h.med.meta) { n++; d = masDias(d, -1); } return n; };
+function barrasSVG(h, n = 14) { const ds = Array.from({length: n}, (_, i) => masDias(hoy(), i - n + 1)), vs = ds.map(d => valH(h, d)), max = Math.max(h.med.meta, ...vs) * 1.1 || 1, W = 100 / n;
+  return `<svg class="hb-svg" viewBox="0 0 100 40" preserveAspectRatio="none" aria-label="Últimos ${n} días">${vs.map((v, i) => `<rect x="${i * W + W * .15}" y="${40 - v / max * 38}" width="${W * .7}" height="${Math.max(v ? 1 : 0, v / max * 38)}" rx="1.2" class="${v >= h.med.meta ? "ok" : ""} ${ds[i] === hoy() ? "hoy" : ""}"><title>${fCorta(ds[i])}: ${v} ${h.med.u}</title></rect>`).join("")}<line x1="0" x2="100" y1="${40 - h.med.meta / max * 38}" y2="${40 - h.med.meta / max * 38}" class="mline"/></svg>
+    <div class="hb-dias">${ds.filter((_, i) => i % 2 === 1).map(d => `<span>${fecha(d).toLocaleDateString("es", {weekday: "narrow"})}${+d.slice(8)}</span>`).join("")}</div>`; }
+function statsH(h) { const ds = Object.keys(h.vals || {}), sem = Array.from({length: 7}, (_, i) => valH(h, masDias(hoy(), -i))).reduce((a, b) => a + b, 0), mes = ds.filter(d => d.startsWith(hoy().slice(0, 7))).reduce((a, d) => a + valH(h, d), 0);
+  const prom = ds.length ? Math.round(ds.reduce((a, d) => a + valH(h, d), 0) / ds.length * 10) / 10 : 0, mejor = ds.reduce((m, d) => Math.max(m, valH(h, d)), 0);
+  return {sem, mes, prom, mejor, racha: rachaMeta(h)}; }
+function tarjetaMedible(h) {
+  const M = h.med, v = valH(h), p = Math.min(100, pct(v, M.meta)), S = statsH(h), ok = v >= M.meta;
+  let centro;
+  if (M.tipo === "agua") centro = `<div class="agua">${Array.from({length: Math.max(M.meta, Math.ceil(v))}, (_, i) => `<button class="vaso ${i < v ? "lleno" : ""}" data-act="hab-set" data-id="${h.id}" data-v="${i < v && i === Math.ceil(v) - 1 ? i : i + 1}" aria-label="Vaso ${i + 1}"><span style="--f:${i < v ? 100 : 0}%"></span></button>`).join("")}</div>
+    <p class="hm-num"><b>${v}</b> de ${M.meta} vasos${ok ? " 💧✨" : ""}</p>`;
+  else centro = `<div class="hm-ring" style="--p:${p}"><div><b>${v.toLocaleString("es")}</b><small>de ${M.meta.toLocaleString("es")} ${esc(M.u)}</small></div></div>`;
+  const l = M.tipo === "leer" ? libroDe(h) : null;
+  const libro = M.tipo === "leer" ? (l ? `<div class="hm-libro">${l.portada ? `<img src="${esc(l.portada)}" alt="">` : `<span class="hm-lomo">📕</span>`}<div><b>${esc(l.titulo)}</b><small>${l.paginas ? `Página ${+l.pagina || 0} de ${l.paginas}` : `Página ${+l.pagina || 0}`}</small>${l.paginas ? `<div class="barra-p"><div style="width:${pct(+l.pagina || 0, +l.paginas)}%"></div></div>` : ""}</div>
+      <select data-hab-libro="${h.id}" aria-label="Libro">${col("libros").filter(x => x.estado === "Leyendo" || x.id === l.id).map(x => `<option value="${x.id}" ${x.id === l.id ? "selected" : ""}>${esc(x.titulo)}</option>`).join("")}</select></div>`
+      : `<p class="sub">Marca un libro como «Leyendo» en Lecturas y aquí verás cómo avanzas.</p>`) : "";
+  return `<div class="hab-card med ${ok ? "hecho" : ""}" style="--hc:${h.color || PAL.ro}"><div class="hab-top"><div><b>${M.ic} ${esc(h.t)}</b>${h.identidad ? `<small class="hab-id">🪪 ${esc(h.identidad)}</small>` : ""}</div><span class="chip ${S.racha ? "am" : ""}">🔥 ${S.racha} ${S.racha === 1 ? "día" : "días"}</span></div>
+    ${libro}<div class="hm-centro">${centro}<div class="hm-btns">${M.tipo === "agua" ? `<button class="btn ro" data-act="hab-mas" data-id="${h.id}" data-n="1">+1 vaso</button><button class="btn cl mini" data-act="hab-mas" data-id="${h.id}" data-n="-1">−1</button>`
+      : M.fijo ? M.pasos.map(n => `<button class="btn ${v === n ? "am" : "cl"} mini" data-act="hab-mas" data-id="${h.id}" data-n="${n}">${n} ${esc(M.u)}</button>`).join("")
+      : M.pasos.map(n => `<button class="btn ${n === M.pasos[0] ? "ro" : "cl"} mini" data-act="hab-mas" data-id="${h.id}" data-n="${n}">+${n.toLocaleString("es")}</button>`).join("")}
+      <form class="hm-f" data-form="hab-val" data-id="${h.id}"><input name="n" type="number" step="any" min="0" inputmode="decimal" placeholder="${M.fijo ? "¿Cuántas?" : "Otra cantidad"}" aria-label="Cantidad"><button class="btn mini">${M.fijo ? "Guardar" : "Sumar"}</button></form>
+      ${v && !M.fijo && M.tipo !== "agua" ? `<button class="enlace-b" data-act="hab-set" data-id="${h.id}" data-v="0">Borrar lo de hoy</button>` : ""}</div></div>
+    ${barrasSVG(h)}
+    <div class="hm-stats"><span><b>${S.sem.toLocaleString("es")}</b> esta semana</span><span><b>${S.mes.toLocaleString("es")}</b> este mes</span><span><b>${S.prom}</b> promedio/día</span><span><b>${S.mejor.toLocaleString("es")}</b> mejor día</span></div>
+    <details ${ui.habEd === h.id ? "open" : ""}><summary>Meta y estrategia</summary><form class="f fg" data-form="hab-med" data-id="${h.id}"><label class="campo">Unidad<input name="u" value="${esc(M.u)}"></label><label class="campo">Meta diaria<input name="meta" type="number" step="any" min="0.1" value="${M.meta}"></label><button class="btn mini">Guardar meta</button></form>${formEstrategia(h, "crear")}</details></div>`;
+}
+{ const tc = tarjetaCrear; tarjetaCrear = h => h.med ? tarjetaMedible(h) : tc(h).replace(`<details ${ui.habEd === h.id ? "open" : ""}><summary>Mi estrategia</summary>`, `<details ${ui.habEd === h.id ? "open" : ""}><summary>Mi estrategia</summary><form class="f fg" data-form="hab-med" data-id="${h.id}"><p class="sub full">¿Quieres medirlo con números? (páginas, minutos, vasos…)</p><label class="campo">Unidad<input name="u" placeholder="minutos"></label><label class="campo">Meta diaria<input name="meta" type="number" step="any" min="0.1" placeholder="30"></label><button class="btn mini">Medir con números</button></form>`); }
+function plantillasH() { const ya = new Set(db.habitos.map(h => h.t.toLowerCase()));
+  return `<div class="hab-plant"><p class="sub">Agrega en un toque:</p>${PLANT_H.filter(p => !ya.has(p.t.toLowerCase())).map(p => `<button class="chip" data-act="hab-plant" data-id="${p.t}">${p.ic} ${p.t}</button>`).join("")}</div>`; }
+function habGraficas() {
+  const hs = db.habitos; if (!hs.length) return `<section class="t s12"><p class="vacio">Agrega hábitos para ver tus gráficas.</p></section>`;
+  const N = 84, ds = Array.from({length: N}, (_, i) => masDias(hoy(), i - N + 1)), ini = (fecha(ds[0]).getDay() + 6) % 7;
+  const nivel = (h, d) => h.med ? Math.min(4, Math.ceil(valH(h, d) / h.med.meta * 4)) : h.dias[d] ? 4 : 0;
+  const mapa = h => `<div class="hm-mapa">${Array.from({length: ini}, () => `<i class="nada"></i>`).join("")}${ds.map(d => `<i class="n${nivel(h, d)} ${d === hoy() ? "hoy" : ""}" title="${fCorta(d)}${h.med ? ": " + valH(h, d) + " " + h.med.u : h.dias[d] ? ": ✓" : ""}"></i>`).join("")}</div>`;
+  const tot = ds.slice(-30).map(d => hs.filter(h => h.dias[d]).length), cumpl = pct(tot.reduce((a, b) => a + b, 0), hs.length * 30);
+  return `<section class="t s12 hg-hero"><h2>📊 Mis últimos 30 días</h2><div class="hg-big"><div class="hm-ring grande" style="--p:${cumpl}"><div><b>${cumpl}%</b><small>cumplido</small></div></div>
+      <div class="hg-lista">${hs.map(h => { const n = ds.slice(-30).filter(d => h.dias[d]).length; return `<div class="hg-f"><span>${h.med?.ic || "✔"} ${esc(h.t)}</span><div class="barra-p"><div style="width:${pct(n, 30)}%;background:${h.color || PAL.ro}"></div></div><b>${n}/30</b></div>`; }).join("")}</div></div></section>
+    ${hs.map(h => `<section class="t s6 hg-c"><h2>${h.med?.ic || "✔"} ${esc(h.t)}</h2>${h.med ? `<div class="fig" style="height:180px"><canvas id="ch-hab-${h.id}"></canvas></div>` : ""}<p class="sub">Últimas 12 semanas</p>${mapa(h)}
+      ${h.med ? (() => { const S = statsH(h); return `<div class="hm-stats"><span><b>${S.mes.toLocaleString("es")}</b> ${esc(h.med.u)} este mes</span><span><b>${S.prom}</b> promedio</span><span><b>${S.mejor.toLocaleString("es")}</b> mejor día</span><span>🔥 <b>${S.racha}</b> racha</span></div>`; })() : `<p class="sub">🔥 Racha: ${rachaDias(h)} días · mejor semana: ${hechosSemana(h)}/${metaH(h)}</p>`}</section>`).join("")}`;
+}
+{ const m0 = MONTAR.habitos; MONTAR.habitos = () => { m0?.(); if (!window.Chart) return; db.habitos.filter(h => h.med).forEach(h => { const c = document.getElementById("ch-hab-" + h.id); if (!c) return;
+    const ds = Array.from({length: 30}, (_, i) => masDias(hoy(), i - 29));
+    charts.push(new Chart(c, {data: {labels: ds.map(d => +d.slice(8)), datasets: [{type: "bar", label: h.med.u, data: ds.map(d => valH(h, d)), backgroundColor: ds.map(d => valH(h, d) >= h.med.meta ? PAL.vi : PAL.am), borderColor: PAL.ma, borderWidth: 1, borderRadius: 6},
+      {type: "line", label: "Meta", data: ds.map(() => h.med.meta), borderColor: PAL.ma, borderDash: [5, 4], pointRadius: 0, borderWidth: 1.5}]}, options: {maintainAspectRatio: false, plugins: {legend: {display: false}}, scales: {y: {beginAtZero: true}}}})); }); }; }
+Object.assign(ACT, {
+  "hab-mas": el => { const h = porId(db.habitos, el.dataset.id); if (h?.med) sumarH(h, +el.dataset.n); },
+  "hab-set": el => { const h = porId(db.habitos, el.dataset.id); if (h?.med) { const a = valH(h); ponerValor(h, +el.dataset.v); if (a < h.med.meta && valH(h) >= h.med.meta) { fiesta(40); aviso(`${h.med.ic} ¡Meta de hoy cumplida!`); } } },
+  "hab-plant": el => { const P = PLANT_H.find(p => p.t === el.dataset.id); if (!P) return; db.habitos.push({id: uid(), t: P.t, meta: 7, color: HCOL[db.habitos.length % HCOL.length], dias: {}, vals: {}, med: {u: P.u, meta: P.meta, ic: P.ic, pasos: P.pasos, tipo: P.tipo, fijo: P.fijo}}); aviso(`${P.ic} ${P.t} agregado`); }
+});
+Object.assign(FORM, {
+  "hab-val": (d, f) => { const h = porId(db.habitos, f.dataset.id), n = parseFloat(String(d.n).replace(",", ".")); if (h?.med && !isNaN(n)) sumarH(h, n); },
+  "hab-med": (d, f) => { const h = porId(db.habitos, f.dataset.id), m = parseFloat(String(d.meta).replace(",", ".")); if (!h || !(m > 0)) return; h.med ||= {ic: "✔", pasos: [], tipo: ""}; h.med.u = (d.u || "veces").trim(); h.med.meta = m;
+    if (!h.med.pasos.length) h.med.pasos = [...new Set([1, Math.round(m / 4), Math.round(m / 2)].filter(x => x > 0))]; h.vals ||= {}; aviso("Meta guardada ✓"); }
+});
+document.addEventListener("change", e => { const id = e.target.dataset?.habLibro; if (!id) return; const h = porId(db.habitos, id); if (h) { h.libro = e.target.value; guardar(); pintar(); } });
+
+/* ===================== v25: Metas – cuadrícula 9×9 (mandala) ===================== */
+const manDe = m => { const x = m.mandala ||= {}; x.p ||= Array(8).fill(""); x.a ||= Array.from({length: 8}, () => Array(8).fill("")); x.ok ||= {}; return x; };
+const EJ_100K = {p: ["Constancia", "Series y formatos", "Calidad del contenido", "Historias y comunidad", "Colaboraciones", "Métricas", "Marca personal", "Energía y organización"],
+  a: [["Subir mínimo 3 veces por semana", "Calendario de contenido mensual", "Grabar en bloque los domingos", "Tener 5 videos de reserva", "Publicar a la misma hora", "Checklist antes de publicar", "No fallar dos semanas seguidas", "Revisar el plan cada lunes"],
+    ["Crear una serie semanal", "Formato fijo de tutorial de IA", "Serie «un día conmigo»", "Carruseles educativos", "Reels con tendencia + mi tema", "Videos de 30–45 s", "Partes 1, 2, 3 para enganchar", "Lives una vez al mes"],
+    ["Ganchos de 3 segundos", "Buena luz y audio", "Subtítulos siempre", "Guion antes de grabar", "Portadas bonitas para el feed", "Editar con ritmo", "Un CTA claro", "Aprender de los mejores 3 videos"],
+    ["Historias al menos 5 veces por semana", "Encuestas y cajas de preguntas", "Responder todos los comentarios", "Contestar DMs en 24 h", "Mostrar mi día a día", "Compartir logros y procesos", "Crear canal de difusión", "Agradecer a mi comunidad"],
+    ["2 colaboraciones con creadoras al mes", "Lista de 20 creadoras afines", "Proponer reels en colaboración", "Participar en retos", "Entrevistas o podcasts", "Marcas UGC que me compartan", "Comunidades y grupos", "Eventos y networking"],
+    ["Revisar métricas cada domingo", "Anotar los 3 mejores posts", "Medir retención y guardados", "Probar 1 cosa nueva por semana", "Mejor horario según datos", "Meta mensual de seguidores", "Comparar mes a mes", "Ajustar pilares según resultados"],
+    ["Bio clara con propuesta de valor", "Paleta y estética definidas", "Contar mi historia", "Pilares de contenido claros", "Portafolio actualizado", "Link en bio útil", "Mostrar mi cara y mi voz", "Ser consistente en el tono"],
+    ["Bloques de tiempo para crear", "Descansar sin culpa", "Batching de edición", "Plantillas en Canva", "Banco de ideas siempre lleno", "Dormir bien antes de grabar", "Celebrar avances pequeños", "Pedir ayuda cuando haga falta"]]};
+// posiciones: centro de cada bloque = 4; los 8 alrededor en este orden
+const ORD = [0, 1, 2, 5, 8, 7, 6, 3];
+function celdaMan(m, X, b, k) { // b = bloque 0..8, k = celda 0..8
+  if (b === 4) { if (k === 4) return {t: m.t, tipo: "meta"}; const i = ORD.indexOf(k); return {t: X.p[i], tipo: "pilar", i}; }
+  const pi = ORD.indexOf(b); if (k === 4) return {t: X.p[pi], tipo: "pilar2", i: pi}; const j = ORD.indexOf(k); return {t: X.a[pi][j], tipo: "accion", i: pi, j};
+}
+function bloqueMan(m, X, b, grande) {
+  const tono = ["#FFE3EE", "#FFF6CC", "#E7EAF1", "#F4E4E9", "#fff", "#FFE3EE", "#FFF6CC", "#E7EAF1", "#F4E4E9"];
+  return `<div class="man-b ${b === 4 ? "centro" : ""}" style="--bt:${b === 4 ? "var(--am)" : `var(--${["ro2", "am2", "ma2", "vi2"][ORD.indexOf(b) % 4]})`}">${Array.from({length: 9}, (_, k) => { const c = celdaMan(m, X, b, k), id = `${b}-${k}`, ok = c.tipo === "accion" && X.ok[`${c.i}-${c.j}`], sel = ui.manSel === id;
+    return `<button class="man-c ${c.tipo} ${ok ? "ok" : ""} ${sel ? "sel" : ""} ${c.t ? "" : "vacia"}" data-act="man-cel" data-id="${id}" ${c.tipo === "pilar" && !grande ? `data-foco="${c.i}"` : ""}>${c.tipo === "meta" ? `<b>${emM(m)} ${esc(c.t)}</b>` : c.t ? esc(c.t) : c.tipo === "accion" ? "+ acción" : "+ pilar"}${ok ? "<i>✓</i>" : ""}</button>`; }).join("")}</div>`;
+}
+function metasMandala() {
+  if (!db.metas.length) return `<section class="t s12"><p class="vacio">Primero crea una meta en «Mi visión».</p></section>`;
+  const m = porId(db.metas, ui.manMeta) || db.metas[0], X = manDe(m), todas = X.a.flat().filter(Boolean).length, hechas = Object.values(X.ok).filter(Boolean).length;
+  const movil = innerWidth < 760, modo = ui.manModo || (movil ? "partes" : "completa"), foco = ui.manFoco;
+  let grid;
+  if (modo === "completa") grid = `<div class="man-grid">${Array.from({length: 9}, (_, b) => bloqueMan(m, X, b, true)).join("")}</div>`;
+  else if (foco == null) grid = `<p class="sub" style="text-align:center">Toca un pilar para ver sus 8 acciones.</p><div class="man-uno">${bloqueMan(m, X, 4, false)}</div>`;
+  else grid = `<div class="fila-btn" style="justify-content:center"><button class="btn cl mini" data-act="man-foco" data-id="">← Volver a la meta</button>${[...Array(8).keys()].map(i => `<button class="chip ${i === foco ? "am" : ""}" data-act="man-foco" data-id="${i}">${i + 1}</button>`).join("")}</div><div class="man-uno">${bloqueMan(m, X, ORD[foco], true)}</div>`;
+  const S = ui.manSel ? (() => { const [b, k] = ui.manSel.split("-").map(Number); return celdaMan(m, X, b, k); })() : null;
+  const editor = S && S.tipo !== "meta" ? `<form class="f man-ed" data-form="man-ed"><label class="campo full">${S.tipo === "accion" ? `Acción ${S.j + 1} del pilar «${esc(X.p[S.i] || "sin nombre")}»` : `Pilar ${S.i + 1} (lo que necesitas para lograr tu meta)`}<input name="t" value="${esc(S.t || "")}" placeholder="${S.tipo === "accion" ? "Ej. Subir mínimo 3 veces por semana" : "Ej. Constancia"}" id="man-t" autocomplete="off"></label>
+    <div class="fila-btn full"><button class="btn am">Guardar</button>${S.tipo === "accion" && S.t ? `<button type="button" class="btn ${X.ok[`${S.i}-${S.j}`] ? "cl" : "ro"}" data-act="man-ok">${X.ok[`${S.i}-${S.j}`] ? "Desmarcar" : "✓ La estoy cumpliendo"}</button><button type="button" class="btn cl" data-act="man-accion">→ Pasar a acciones de la meta</button>` : ""}<button type="button" class="btn cl mini" data-act="man-cerrar">Cerrar</button></div></form>` : "";
+  return `<section class="t s12 man-t"><div class="man-cab"><div><h2>🧩 Cuadrícula 9×9 de mi meta</h2><p class="sub">En el centro tu sueño; alrededor, los 8 pilares que necesitas; y cada pilar se abre en 8 acciones concretas.</p></div>
+      <select data-man-meta aria-label="Meta">${db.metas.map(x => `<option value="${x.id}" ${x.id === m.id ? "selected" : ""}>${emM(x)} ${esc(x.t)}</option>`).join("")}</select></div>
+    <div class="fila-btn"><span class="chip am">${X.p.filter(Boolean).length}/8 pilares</span><span class="chip ro">${todas}/64 acciones</span><span class="chip">${hechas} en marcha</span>
+      <button class="btn cl mini" data-act="man-modo" data-id="${modo === "completa" ? "partes" : "completa"}">${modo === "completa" ? "🔍 Ver por partes" : "🔳 Ver completa"}</button>${!X.p.some(Boolean) ? `<button class="btn cl mini" data-act="man-ejemplo">✨ Usar ejemplo (100k seguidores)</button>` : ""}<button class="btn cl mini" data-act="man-imprimir">🖨️ Imprimir</button></div>
+    ${editor}${grid}</section>`;
+}
+Object.assign(ACT, {
+  "man-cel": el => { const [b, k] = el.dataset.id.split("-").map(Number); if (el.dataset.foco != null && (ui.manModo || (innerWidth < 760 ? "partes" : "completa")) === "partes") { ui.manFoco = +el.dataset.foco; ui.manSel = null; return; }
+    if (b === 4 && k === 4) { metaAbierta = (porId(db.metas, ui.manMeta) || db.metas[0]).id; return; }
+    ui.manSel = el.dataset.id; setTimeout(() => { const t = document.getElementById("man-t"); t?.focus(); t?.scrollIntoView({block: "center", behavior: "smooth"}); }, 60); },
+  "man-foco": el => { ui.manFoco = el.dataset.id === "" ? null : +el.dataset.id; ui.manSel = null; },
+  "man-modo": el => { ui.manModo = el.dataset.id; ui.manFoco = null; },
+  "man-cerrar": () => { ui.manSel = null; },
+  "man-ok": () => { const m = porId(db.metas, ui.manMeta) || db.metas[0], X = manDe(m), [b, k] = ui.manSel.split("-").map(Number), c = celdaMan(m, X, b, k), key = `${c.i}-${c.j}`; X.ok[key] = !X.ok[key]; if (X.ok[key]) fiesta(25); },
+  "man-accion": () => { const m = porId(db.metas, ui.manMeta) || db.metas[0], X = manDe(m), [b, k] = ui.manSel.split("-").map(Number), c = celdaMan(m, X, b, k);
+    if (c.t && !m.acciones.some(a => a.t === c.t)) { m.acciones.push({id: uid(), t: c.t, hecha: false}); aviso("Agregada a las acciones de tu meta ✓"); } else aviso("Ya estaba en tus acciones"); },
+  "man-ejemplo": () => { const m = porId(db.metas, ui.manMeta) || db.metas[0], X = manDe(m); X.p = [...EJ_100K.p]; X.a = EJ_100K.a.map(r => [...r]); aviso("Ejemplo cargado: cámbialo a tu medida ✨"); },
+  "man-imprimir": () => { ui.manModo = "completa"; pintar(); setTimeout(() => print(), 300); return false; }
+});
+FORM["man-ed"] = d => { const m = porId(db.metas, ui.manMeta) || db.metas[0], X = manDe(m), [b, k] = ui.manSel.split("-").map(Number), c = celdaMan(m, X, b, k), t = (d.t || "").trim();
+  if (c.tipo === "accion") X.a[c.i][c.j] = t; else X.p[c.i] = t; ui.manSel = null; };
+document.addEventListener("change", e => { if (e.target.matches?.("select[data-man-meta]")) { ui.manMeta = e.target.value; ui.manSel = null; ui.manFoco = null; pintar(); } });
+{ const vm2 = vMetas; vMetas = () => { const S = ["Mi visión", "Cuadrícula 9×9", "Línea de tiempo", "Plan y mapa"]; if (subDe("metas", S) === "Cuadrícula 9×9") return subtabs("metas", S) + metasMandala();
+    return vm2().replace(/<nav class="subtabs"[^]*?<\/nav>/, subtabs("metas", S)); }; VISTAS.metas = vMetas; }
+
+/* ===================== v25: Universidad ↔ Agenda en los dos sentidos ===================== */
+const TIPO_RX = [[/parcial/i, "Parcial"], [/final/i, "Final"], [/quiz|quices/i, "Quiz"], [/examen|exam/i, "Examen"], [/proyecto/i, "Proyecto"], [/exposici|presentaci/i, "Exposición"], [/laboratorio|\blab\b|práctica/i, "Laboratorio"], [/lectura|leer/i, "Lectura"], [/tarea|entrega|taller|trabajo|ensayo|informe/i, "Tarea"]];
+const tipoUni = t => (TIPO_RX.find(([r]) => r.test(t)) || [])[1];
+const materiaDe = t => { const n = sinTilde(t.toLowerCase()); return col("materias").find(m => m.nombre && n.includes(sinTilde(m.nombre.toLowerCase())))?.nombre || col("materias").find(m => m.nombre && sinTilde(m.nombre.toLowerCase()).split(/\s+/).some(w => w.length > 4 && n.includes(w)))?.nombre; };
+// un evento de la agenda que es de la universidad (categoría Escuela, o menciona una materia y dice parcial/tarea/…) se vuelve examen o tarea
+function eventoAUni(e) { if (!e || !e.t) return false; const tipo = tipoUni(e.t), mat = materiaDe(e.t); if (!tipo || (e.cat !== "Escuela" && !mat)) return false;
+  col("evals").push({id: uid(), creado: hoy(), titulo: e.t, materia: mat || "General", tipo, fecha: e.d, hora: e.h || "", estado: "Pendiente", deAgenda: 1});
+  db.eventos = db.eventos.filter(x => x.id !== e.id); aviso(`🎓 Guardado en Universidad como ${tipo.toLowerCase()}${mat ? " de " + mat : ""}`); return true; }
+for (const k of ["evento", "hr-ev"]) { const f0 = FORM[k]; FORM[k] = (d, f) => { const n = db.eventos.length; const r = f0(d, f); if (db.eventos.length > n) eventoAUni(db.eventos[db.eventos.length - 1]); return r; }; }
+// en Universidad: clases y eventos de la agenda marcados como Escuela
+{ const vu = vUni; vUni = (...a) => { const h = vu(...a), evs = db.eventos.filter(e => e.cat === "Escuela" && e.d >= hoy()).sort((x, y) => (x.d + (x.h || "")).localeCompare(y.d + (y.h || ""))).slice(0, 10);
+    const bloque = `<section class="t s12 uni-ag"><h2>📅 De mi agenda <span class="sub">Eventos con categoría «Escuela». Si es un examen o tarea, conviértelo y entra a tus notas y fechas.</span></h2>
+      ${evs.length ? `<ul class="lista">${evs.map(e => `<li><span class="chip">${fCorta(e.d)}${e.h ? " · " + e.h : ""}</span><span class="txt">${esc(e.t)}${materiaDe(e.t) ? `<br><span class="sub">${esc(materiaDe(e.t))}</span>` : ""}</span><button class="btn cl mini" data-act="uni-conv" data-id="${e.id}">→ Examen o tarea</button></li>`).join("")}</ul>`
+        : `<p class="vacio">Cuando agregues en la Agenda algo de la universidad (categoría Escuela) aparecerá aquí. Si escribes «Parcial de Cálculo» o «Entrega taller», se guarda solo como examen o tarea.</p>`}</section>`;
+    return h + bloque; }; VISTAS.uni = vUni; }
+ACT["uni-conv"] = el => { const e = porId(db.eventos, el.dataset.id); if (!e) return; if (!eventoAUni({...e, cat: "Escuela", t: tipoUni(e.t) ? e.t : "Tarea: " + e.t})) return; };
 
 window.__hub = {get ui() { return ui; }};
 /* =========================================================
