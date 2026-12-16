@@ -6141,6 +6141,191 @@ Object.assign(ACT, {
 });
 Object.assign(FORM, {"rec-conf": (d, f) => { const R = RC(), fd = new FormData(f); ["tareas", "habitos", "citas", "revision"].forEach(k => R[k] = fd.has(k)); R.horaT = d.horaT || "08:00"; R.horaH = d.horaH || "20:00"; aviso("Recordatorios guardados"); }});
 
+/* =========================================================
+   OPORTUNIDADES: calendario de convocatorias y eventos 2027,
+   con paletas de color que se pueden cambiar
+   ========================================================= */
+const OP_CATS = {ieee: "IEEE y robótica 🤖", mkt: "Marketing y creatividad 📣", esp: "Espacio 🚀", beca: "Becas y respuestas 🎓", upaep: "Intercambio UPAEP 🇲🇽", ing: "Ingeniería y hackathons 💡"};
+const OP_PALETAS = {
+  hub: {n: "Hub de Vida", c: {ieee: "#14213D", mkt: "#FF8FB8", esp: "#7B1E3A", beca: "#FFE98A", upaep: "#C8B6FF", ing: "#9ED8C3"}},
+  atardecer: {n: "Atardecer", c: {ieee: "#E8590C", mkt: "#FF6B6B", esp: "#845EF7", beca: "#FFD43B", upaep: "#F783AC", ing: "#3BC9DB"}},
+  oceano: {n: "Océano", c: {ieee: "#0B7285", mkt: "#74C0FC", esp: "#1864AB", beca: "#63E6BE", upaep: "#15AABF", ing: "#3B5BDB"}},
+  pastel: {n: "Pastel", c: {ieee: "#C9D7FF", mkt: "#FFC6D9", esp: "#E3CCFF", beca: "#FFE5A5", upaep: "#C5F0D6", ing: "#BDEBF2"}},
+  jardin: {n: "Jardín", c: {ieee: "#2F9E44", mkt: "#F06595", esp: "#A9746E", beca: "#FAB005", upaep: "#8CE99A", ing: "#FD7E14"}},
+  galaxia: {n: "Galaxia", c: {ieee: "#3B1C6E", mkt: "#E64980", esp: "#7048E8", beca: "#FCC419", upaep: "#22B8CF", ing: "#20C997"}}
+};
+const OP_SEMILLA = [
+  {id: "op-ias-digest", t: "IEEE IAS Annual Meeting: cierre de resúmenes (solo si vas a presentar)", cat: "ieee", d: "2026-12-21"},
+  {id: "op-icra-reg", t: "ICRA 2027: abre el registro", cat: "ieee", d: "", cuando: "Inicios de febrero de 2027"},
+  {id: "op-icra", t: "ICRA 2027 · Seúl", cat: "ieee", d: "2027-05-24", f: "2027-05-28"},
+  {id: "op-amtgp", t: "Beca de viaje AMTGP (IAS Annual Meeting)", cat: "ieee", d: "", cuando: "Aún sin fecha. En 2026 cerró el 8 de mayo", nota: "Pide ser miembro estudiante de IAS y tener voluntariado"},
+  {id: "op-ias", t: "IEEE IAS Annual Meeting 2027 · Roma", cat: "ieee", d: "2027-06-27", f: "2027-07-01"},
+  {id: "op-wie", t: "IEEE WIE Big Idea Pitch 2027", cat: "ieee", d: "", cuando: "Aún sin fecha. En 2026 abrió el 1 de junio y cerró el 15 de julio"},
+  {id: "op-idea", t: "Respuesta de la beca IDEA de IEEE RAS", cat: "beca", d: "", cuando: "Finales de enero o febrero de 2027"},
+  {id: "op-dad-abre", t: "D&AD New Blood: abre la inscripción", cat: "mkt", d: "", cuando: "Finales de enero de 2027"},
+  {id: "op-dad", t: "D&AD New Blood: fecha límite", cat: "mkt", d: "2027-03-11", nota: "Cierra a las 12:00 m. hora de Colombia"},
+  {id: "op-dad-res", t: "D&AD New Blood: resultados", cat: "mkt", d: "", cuando: "Mediados de mayo de 2027"},
+  {id: "op-dad-gala", t: "D&AD New Blood: ceremonia de premios", cat: "mkt", d: "2027-06-29"},
+  {id: "op-cannes", t: "Cannes Lions 2027", cat: "mkt", d: "2027-06-21", f: "2027-06-25"},
+  {id: "op-future", t: "Future Lions 2027", cat: "mkt", d: "", cuando: "Aún sin fecha. En 2025 fue del 17 de marzo al 13 de abril"},
+  {id: "op-brandstorm", t: "L'Oréal Brandstorm 2027", cat: "mkt", d: "", cuando: "Ya abrió el 3 de diciembre; los plazos salen según tu país al inscribirte"},
+  {id: "op-pg", t: "P&G CEO Challenge 2027", cat: "mkt", d: "", cuando: "Aún sin fecha oficial. Antes el registro en Colombia cerraba a fin de diciembre"},
+  {id: "op-sgc", t: "Space Generation Congress 2027", cat: "esp", d: "", cuando: "Aún sin fecha. Suele ser justo antes del IAC"},
+  {id: "op-sgc-beca", t: "Becas para el SGC 2027", cat: "esp", d: "", cuando: "Aún sin fecha. En 2026 cerraron entre mayo y junio"},
+  {id: "op-iac", t: "IAC 2027 · Poznań, Polonia", cat: "esp", d: "2027-09-27", f: "2027-10-01"},
+  {id: "op-upaep-insc", t: "UPAEP: inscripción de materias", cat: "upaep", d: "2027-01-06", nota: "Ese día, no antes"},
+  {id: "op-upaep-ind", t: "UPAEP: inducción (por confirmar)", cat: "upaep", d: "2027-01-12", f: "2027-01-13", nota: "Fecha por confirmar con UPAEP"},
+  {id: "op-upaep-ini", t: "UPAEP: inicio de clases Primavera 2027", cat: "upaep", d: "2027-01-18"},
+  {id: "op-upaep-ss", t: "UPAEP: vacaciones de Semana Santa", cat: "upaep", d: "2027-03-22", f: "2027-03-27"},
+  {id: "op-upaep-fin", t: "UPAEP: fin del semestre", cat: "upaep", d: "2027-05-15"},
+  {id: "op-esl", t: "Beca IAF Emerging Space Leaders (IAC 2027): cierre", cat: "esp", d: "2027-01-31", nota: "Cubre vuelos, hotel, registro al IAC y al SGC. Pide presentar un trabajo o postularte al panel Next Generation. Cierra 5:59 p. m. hora de Colombia"},
+  {id: "op-esl-res", t: "Beca Emerging Space Leaders: resultados", cat: "beca", d: "", cuando: "Mayo de 2027"},
+  {id: "op-iac-vol", t: "IAC 2027: abre la postulación de voluntarios", cat: "esp", d: "2027-02-15"},
+  {id: "op-iac-abs", t: "IAC 2027: cierre de resúmenes (400 palabras)", cat: "esp", d: "2027-02-28", nota: "Se puede presentar como presentación interactiva, tipo póster. Cierra 5:59 p. m. hora de Colombia"},
+  {id: "op-yo-std", t: "Young Ones 2027: fecha estándar (55 USD)", cat: "mkt", d: "2027-03-12"},
+  {id: "op-yo", t: "Young Ones 2027: fecha final (65 USD)", cat: "mkt", d: "2027-03-19", nota: "Pide menos de 2 años de experiencia profesional en publicidad o marketing"},
+  {id: "op-rha", t: "Cannes Lions: Roger Hatchuel Student Academy 2027", cat: "mkt", d: "", cuando: "Aún sin fecha", nota: "Para estudiantes de último año de 18 a 25 años; te postula el representante de Cannes Lions en Colombia"},
+  {id: "op-laccei", t: "LACCEI 2027: concurso de pósters de estudiantes", cat: "ing", d: "", cuando: "Aún sin fecha. En 2026 se enviaba hasta el 2 de marzo y se presentaba en julio"},
+  {id: "op-iros", t: "IROS 2027 · Florencia, Italia", cat: "ieee", d: "2027-09-27", f: "2027-10-01", nota: "Misma semana que el IAC. La beca IDEA sirve para ICRA o IROS"},
+  {id: "op-spaceapps", t: "NASA Space Apps Challenge 2027", cat: "ing", d: "", cuando: "Aún sin fecha. En 2026 fue el 14 y 15 de noviembre"}
+];
+let opAbierta = null, ecOp = null;
+function sembrarOp() {
+  if (!Array.isArray(db.oportunidades)) db.oportunidades = [];
+  if ((+db.opSeed || 0) >= 2) return;
+  OP_SEMILLA.forEach(s => { if (!porId(db.oportunidades, s.id)) db.oportunidades.push({hecha: false, nota: "", cuando: "", f: "", ...s}); });
+  db.opSeed = 2; guardar();
+}
+const opsVivas = () => (sembrarOp(), db.oportunidades.filter(o => !o.oculta));
+const paletaOp = () => OP_PALETAS[db.ajustes?.paletaOp] || OP_PALETAS.hub;
+const colorOp = cat => paletaOp().c[cat] || paletaOp().c.ieee;
+const tintaOp = hex => { const n = parseInt(hex.slice(1), 16), r = n >> 16 & 255, g = n >> 8 & 255, b = n & 255; return (0.299 * r + 0.587 * g + 0.114 * b) > 150 ? "#14213D" : "#FFFEF7"; };
+const chipOp = (txt, cat) => `<span class="chip op-chip" style="background:${colorOp(cat)};color:${tintaOp(colorOp(cat))}">${txt}</span>`;
+const rangoOp = o => o.f && o.f !== o.d ? `${fCorta(o.d)} – ${fCorta(o.f)}` : fCorta(o.d);
+function aEcOp(o) {
+  const fin = fecha(o.f && o.f > o.d ? o.f : o.d); fin.setDate(fin.getDate() + 1);
+  const bg = colorOp(o.cat);
+  return {id: `o|${o.id}`, title: `${o.hecha ? "✓ " : "★ "}${o.t}`, start: fecha(o.d), end: fin, allDay: true, backgroundColor: bg, textColor: tintaOp(bg)};
+}
+const eventosOp = (cat = "todas") => opsVivas().filter(o => o.d && (cat === "todas" || o.cat === cat)).map(aEcOp);
+
+function vOportunidades() {
+  const cat = ui.opCat || "todas", todas = opsVivas(), filtra = o => cat === "todas" || o.cat === cat;
+  const con = todas.filter(o => o.d && filtra(o)).sort((a, b) => a.d.localeCompare(b.d));
+  const prox = con.filter(o => (o.f || o.d) >= hoy() && !o.hecha), pasadas = con.filter(o => (o.f || o.d) < hoy() || o.hecha);
+  const pend = todas.filter(o => !o.d && filtra(o));
+  const sig = todas.filter(o => o.d && o.d >= hoy() && !o.hecha).sort((a, b) => a.d.localeCompare(b.d))[0];
+  const faltan = sig ? difDias(hoy(), sig.d) : 0;
+  const pal = db.ajustes?.paletaOp in OP_PALETAS ? db.ajustes.paletaOp : "hub";
+  const item = o => `<li class="${o.hecha ? "hecha" : ""}">${check("op-check", o.id, o.hecha)}${o.d ? chipOp(rangoOp(o), o.cat) : chipOp("Por confirmar", o.cat)}<span class="txt">${esc(o.t)}${o.cuando ? `<br><span class="sub">${esc(o.cuando)}</span>` : ""}${o.nota ? `<br><span class="sub">${esc(o.nota)}</span>` : ""}</span>${o.d && !o.hecha && o.d >= hoy() ? `<span class="der op-dias">${difDias(hoy(), o.d) === 0 ? "¡hoy!" : `en ${difDias(hoy(), o.d)} d`}</span>` : ""}<button class="x" data-act="op-abrir" data-id="${o.id}" aria-label="Editar">✎</button></li>`;
+  return `
+  <section class="t s12 op-hero" style="--op1:${colorOp("ieee")};--op2:${colorOp("mkt")};--op3:${colorOp("esp")};--op4:${colorOp("beca")};--op5:${colorOp("upaep")}">
+    <div class="op-hero-txt">
+      <p class="op-kicker">Mis próximas oportunidades ✨</p>
+      ${sig ? `<h2>${faltan === 0 ? "¡Hoy!" : `Faltan <span class="op-num">${faltan}</span> ${faltan === 1 ? "día" : "días"}`}</h2><p>para <b>${esc(sig.t)}</b> · ${fLarga(sig.d)}</p>` : `<h2>Todo al día</h2><p>No hay fechas próximas pendientes.</p>`}
+    </div>
+    <div class="op-paletas" role="group" aria-label="Paleta de colores">
+      <p class="op-kicker">Paleta de colores</p>
+      <div class="op-pal-grid">${Object.entries(OP_PALETAS).map(([k, p]) => `<button class="op-pal ${k === pal ? "on" : ""}" data-act="op-paleta" data-id="${k}" aria-pressed="${k === pal}"><span class="op-sw">${Object.values(p.c).map(c => `<i style="background:${c}"></i>`).join("")}</span>${p.n}</button>`).join("")}</div>
+    </div>
+  </section>
+  <section class="t s12"><div class="chips op-filtros">
+    <button class="chip ${cat === "todas" ? "ma" : ""}" data-act="op-cat" data-id="todas">Todas</button>
+    ${Object.entries(OP_CATS).map(([k, n]) => `<button class="chip op-chip ${cat === k ? "on" : ""}" data-act="op-cat" data-id="${k}" style="background:${colorOp(k)};color:${tintaOp(colorOp(k))}">${n}</button>`).join("")}
+  </div></section>
+  <section class="t s8 cal-t"><div id="ec-op"></div></section>
+  <section class="t am"><h2>Próximas fechas</h2>
+    <ul class="lista op-lista">${prox.map(item).join("") || `<li class="vacio">No hay fechas próximas en esta categoría</li>`}</ul>
+    ${pasadas.length ? `<details class="op-pasadas"><summary>Hechas o pasadas (${pasadas.length})</summary><ul class="lista op-lista">${pasadas.map(item).join("")}</ul></details>` : ""}
+  </section>
+  <section class="t s6 cr"><h2>Por confirmar</h2>
+    <ul class="lista op-lista">${pend.map(item).join("") || `<li class="vacio">Nada pendiente de fecha</li>`}</ul>
+    <p class="sub op-pie">Estas aún no tienen fecha oficial. Cuando salga, toca ✎ y ponla.</p>
+  </section>
+  <section class="t s6"><h2>Añadir oportunidad</h2>
+    <form class="f" data-form="op-nueva">
+      <input name="t" placeholder="Nombre de la convocatoria o evento" required autocomplete="off">
+      <select name="cat" aria-label="Categoría">${Object.entries(OP_CATS).map(([k, n]) => `<option value="${k}" ${k === cat ? "selected" : ""}>${n}</option>`).join("")}</select>
+      <label class="campo">Fecha<input name="d" type="date"></label>
+      <label class="campo">Hasta (opcional)<input name="f" type="date"></label>
+      <input name="cuando" placeholder="Si aún no hay fecha: ¿cuándo más o menos?">
+      <input name="nota" placeholder="Nota (opcional)">
+      <button class="btn">Añadir</button>
+    </form>
+  </section>`;
+}
+function modalOp(o) {
+  return `<h2><span>Editar oportunidad</span><button class="x" data-act="cerrar" aria-label="Cerrar">✕</button></h2>
+  <form class="f" data-form="op-editar" data-id="${o.id}">
+    <label class="campo" style="flex-basis:100%">Nombre<input name="t" value="${esc(o.t)}" required></label>
+    <label class="campo">Categoría<select name="cat">${Object.entries(OP_CATS).map(([k, n]) => `<option value="${k}" ${k === o.cat ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+    <label class="campo">Fecha<input type="date" name="d" value="${o.d || ""}"></label>
+    <label class="campo">Hasta<input type="date" name="f" value="${o.f || ""}"></label>
+    <label class="campo" style="flex-basis:100%">Si no hay fecha: ¿cuándo?<input name="cuando" value="${esc(o.cuando || "")}"></label>
+    <label class="campo" style="flex-basis:100%">Nota<input name="nota" value="${esc(o.nota || "")}"></label>
+    <div class="fila-btn" style="flex-basis:100%;justify-content:space-between"><button type="button" class="btn peligro mini" data-act="op-borrar" data-id="${o.id}">Quitar</button><button class="btn am">Guardar</button></div>
+  </form>`;
+}
+const abrirOp = id => { const o = porId(db.oportunidades || [], id); if (!o) return; opAbierta = id; $mc.innerHTML = modalOp(o); $modal.hidden = false; $modal.querySelector(".hoja").scrollTop = 0; };
+
+Object.assign(VISTAS, {oportunidades: vOportunidades});
+Object.assign(ACT, {
+  "op-paleta": el => { db.ajustes.paletaOp = el.dataset.id; aviso(`Paleta ${OP_PALETAS[el.dataset.id].n} ✨`); },
+  "op-cat": el => { ui.opCat = el.dataset.id; },
+  "op-check": el => { const o = porId(db.oportunidades, el.dataset.id); o.hecha = !o.hecha; if (o.hecha) fiesta(40); },
+  "op-abrir": el => { abrirOp(el.dataset.id); return false; },
+  "op-borrar": el => doble(el, "¿Seguro? Toca otra vez", () => { const o = porId(db.oportunidades, el.dataset.id); if (o) o.oculta = true; opAbierta = null; $modal.hidden = true; guardar(); pintar(); })
+});
+Object.assign(FORM, {
+  "op-nueva": d => { db.oportunidades.push({id: "op-" + uid(), t: d.t.trim(), cat: d.cat, d: d.d || "", f: d.f && d.d && d.f > d.d ? d.f : "", cuando: d.d ? "" : d.cuando.trim(), nota: d.nota.trim(), hecha: false}); if (d.d) ui.opEcFecha = d.d; aviso("Oportunidad añadida"); },
+  "op-editar": (d, f) => { const o = porId(db.oportunidades, f.dataset.id); if (!o) return; Object.assign(o, {t: d.t.trim(), cat: d.cat, d: d.d || "", f: d.f && d.d && d.f > d.d ? d.f : "", cuando: d.cuando.trim(), nota: d.nota.trim()}); opAbierta = null; $modal.hidden = true; aviso("Guardado"); }
+});
+MONTAR.oportunidades = () => {
+  const el = document.getElementById("ec-op"); if (!el || !window.EventCalendar) return;
+  const movil = innerWidth < 600, prox = opsVivas().filter(o => o.d && o.d >= hoy()).sort((a, b) => a.d.localeCompare(b.d))[0];
+  ecOp = EventCalendar.create(el, {
+    view: ui.opEcVista || (movil ? "listYear" : "dayGridMonth"), date: fecha(ui.opEcFecha || (prox ? prox.d : hoy())),
+    locale: "es", firstDay: 1, dayMaxEvents: true, height: movil ? "auto" : "600px",
+    eventStartEditable: true, eventDurationEditable: false,
+    headerToolbar: {start: "prev,next today", center: "title", end: "dayGridMonth,listYear"},
+    buttonText: t => ({...t, today: "Hoy", dayGridMonth: "Mes", listYear: "Año"}),
+    noEventsContent: "Sin fechas", allDayContent: "Todo el día",
+    events: eventosOp(ui.opCat || "todas"),
+    eventClick: info => abrirOp(info.event.id.split("|")[1]),
+    eventDrop: info => moverOp(info.event)
+  });
+};
+function moverOp(ev) {
+  const o = porId(db.oportunidades || [], ev.id.split("|")[1]); if (!o) return;
+  const nd = iso(ev.start); if (o.f) o.f = masDias(o.f, difDias(o.d, nd)); o.d = nd; guardar(); aviso("Fecha cambiada");
+}
+const _desmontarOp = desmontar;
+desmontar = function () {
+  if (ecOp) { try { ui.opEcVista = ecOp.getOption("view"); const f = ecOp.getOption("date"); ui.opEcFecha = f instanceof Date ? iso(f) : ui.opEcFecha; EventCalendar.destroy(ecOp); } catch {} ecOp = null; }
+  _desmontarOp();
+};
+/* en la Agenda también salen las oportunidades con fecha */
+const _montarAgendaOp = MONTAR.agenda;
+MONTAR.agenda = () => {
+  _montarAgendaOp();
+  if (!ec) return;
+  try {
+    eventosOp().forEach(e => ec.addEvent(e));
+    const click = ec.getOption("eventClick"), drop = ec.getOption("eventDrop");
+    ec.setOption("eventClick", info => info.event.id.startsWith("o|") ? abrirOp(info.event.id.split("|")[1]) : click(info));
+    ec.setOption("eventDrop", info => info.event.id.startsWith("o|") ? moverOp(info.event) : drop(info));
+  } catch (err) { console.warn(err); }
+};
+/* tarjeta en Inicio con las 3 fechas más cercanas */
+const _vInicioOp = VISTAS.inicio;
+VISTAS.inicio = () => {
+  const p = opsVivas().filter(o => o.d && (o.f || o.d) >= hoy() && !o.hecha).sort((a, b) => a.d.localeCompare(b.d)).slice(0, 3);
+  return _vInicioOp() + `<section class="t s6 op-ini"><h2>Oportunidades 🏆 <button class="btn cl mini" data-act="ir" data-id="oportunidades">Calendario</button></h2>
+    <ul class="lista">${p.map(o => `<li>${chipOp(rangoOp(o), o.cat)}<span class="txt">${esc(o.t)}</span><span class="der op-dias">${difDias(hoy(), o.d) <= 0 ? "ya" : `en ${difDias(hoy(), o.d)} d`}</span></li>`).join("") || `<li class="vacio">Sin fechas próximas</li>`}</ul></section>`;
+};
+SECC.push(["oportunidades", "Oportunidades", "🏆"]);
+{ const g = GRUPOS.find(([n]) => n === "Crecer"); if (g && !g[1].includes("oportunidades")) g[1].splice(g[1].includes("metas") ? g[1].indexOf("metas") + 1 : 0, 0, "oportunidades"); }
+
 { const h = decodeURIComponent(location.hash.slice(1)), g = localStorage.getItem("hub:vista"); actual = h in VISTAS ? h : g in VISTAS ? g : "inicio"; }
 pintar();
 iniciarSync();
