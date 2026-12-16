@@ -24,6 +24,12 @@ Para iPad/iPhone la app necesita estar publicada en una dirección https (p. ej.
 ## Datos
 Se guardan en cada dispositivo. Para pasarlos de uno a otro: Ajustes → Descargar copia / Importar copia.
 
+## Mi mundo 3D · Mi equipo IA (`/mundo/`)
+Isla en 3D con tus agentes de Claude (Claude, Aplicaciones, Marca personal, Alma Studio y Aprendizaje) alrededor de Hub de Vida.
+Está dentro de Hub en «Mi día → Mi equipo IA» y también suelta en https://sarayortegatasco.github.io/Hub-de-vida/mundo/.
+Cada agente ve una parte de tu Hub y tiene su lista de encargos; «Enviar» copia el encargo con ese contexto y abre su chat para pegarlo.
+El equipo y los encargos se guardan en tu Hub (`db.equipo`) y se sincronizan con Supabase como todo lo demás. Usa Three.js (`lib/three/`, licencia MIT).
+
 ## Planeador de Contenido (`/contenido/`)
 App aparte e instalable en https://sarayortegatasco.github.io/Hub-de-vida/contenido/ (mismo Supabase y misma cuenta que Hub de Vida).
 Para sincronizar, pega una sola vez `contenido/supabase-contenido.sql` en Supabase → SQL Editor → Run.

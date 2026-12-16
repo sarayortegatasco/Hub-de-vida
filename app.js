@@ -4971,6 +4971,23 @@ const lunesDe = d => { const x = fecha(d), w = (x.getDay() + 6) % 7; return masD
 SECC.push(["contenido", "Planeador de contenido", "🎬"]);
 { const g = GRUPOS.find(([n]) => n === "Mi marca"); if (g && !g[1].includes("contenido")) g[1].splice(g[1].indexOf("redes") + 1, 0, "contenido"); }
 VISTAS.contenido = vContenidoHub;
+
+/* ---------- Mi mundo 3D · Mi equipo IA (sub-app en mundo/) ---------- */
+SECC.push(["equipo", "Mi equipo IA", "🤖"]);
+{ const g = GRUPOS.find(([n]) => n === "Mi día"); if (g && !g[1].includes("equipo")) g[1].splice(1, 0, "equipo"); }
+function vEquipo() {
+  const E = db.equipo || {}, ags = (E.agentes || []).filter(a => !a.fuera), pend = (E.encargos || []).filter(x => !x.fuera && !x.hecha).length;
+  return `<section class="t s12 cont-bar"><div><h2>🌍 Mi mundo 3D · Mi equipo IA</h2><p class="sub">Tus agentes de Claude viven en tu isla y ven lo que tienes en tu Hub. Toca a uno para pasarle un encargo o abrir su chat.</p></div>
+    <div class="chips"><span class="chip ro">${ags.length || 5} agentes</span><span class="chip am">${pend} ${pend === 1 ? "encargo pendiente" : "encargos pendientes"}</span></div>
+    <div class="fila-btn"><a class="btn cl mini" href="mundo/" target="_blank" rel="noopener">Abrir en pantalla completa ↗</a></div></section>
+  <section class="t s12 cont-marco"><iframe src="mundo/" title="Mi mundo 3D con mi equipo IA" class="cont-frame" allow="clipboard-write; fullscreen"></iframe></section>`;
+}
+VISTAS.equipo = vEquipo;
+addEventListener("message", e => {
+  if (e.origin !== location.origin || !e.data || typeof e.data !== "object") return;
+  if (e.data.tipo === "hub-equipo" && e.data.equipo && typeof e.data.equipo === "object") { db.equipo = e.data.equipo; guardar(); }
+  if (e.data.tipo === "hub-ir" && typeof e.data.id === "string" && e.data.id in VISTAS) ir(e.data.id);
+});
 { const rc = redesContenido; redesContenido = () => { const sp = hubSinPasar().length;
     return `<section class="t s12 cont-aviso"><h2>🎬 Tu calendario de contenido ahora vive en el Planeador</h2><p>Ahí tienes feed, guiones virales, ganchos, audios y métricas. ${sp ? `Tienes ${sp} ${sp === 1 ? "pieza" : "piezas"} aquí que puedes pasar con un toque.` : "Las piezas de aquí ya están copiadas allá."}</p>
       <div class="fila-btn">${sp ? `<button class="btn am" data-act="cont-migrar">Pasar al planeador</button>` : ""}<button class="btn" data-act="ir" data-id="contenido">Abrir el planeador</button></div></section>` + rc(); }; }

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mi mundo 3D · Mi equipo IA</title>
+<meta name="theme-color" content="#14213D">
+<link rel="icon" type="image/png" sizes="32x32" href="../icons/icon-32.png">
+<link rel="apple-touch-icon" href="../icons/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="mundo.css">
+<script type="importmap">{"imports": {"three": "../lib/three/three.module.min.js", "three/addons/": "../lib/three/"}}</script>
+</head>
+<body>
+<div id="escena" aria-label="Mi mundo 3D con mis agentes de IA"></div>
+
+<header class="cab">
+  <div class="cab-t"><b>🌍 Mi mundo · Mi equipo IA</b><small id="resumen">Cargando tu Hub…</small></div>
+  <div class="cab-b">
+    <button class="b am" data-act="reunion">👥 Reunión de equipo</button>
+    <button class="b" data-act="nuevo">＋ Agente</button>
+    <a class="b cl solo" href="../">↩ Hub</a>
+  </div>
+</header>
+
+<p class="pista" id="pista">Toca a un agente para trabajar con él · arrastra para girar el mundo</p>
+
+<aside id="panel" class="panel" hidden><button class="cerrar" data-act="cerrar" aria-label="Cerrar">✕</button><div id="panel-c"></div></aside>
+<div id="aviso" class="aviso" hidden></div>
+<noscript><p class="pista">Tu navegador necesita JavaScript para ver tu mundo.</p></noscript>
+<script type="module" src="mundo.js"></script>
+</body>
+</html>
