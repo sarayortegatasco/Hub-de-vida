@@ -1,5 +1,7 @@
 # Hub de Vida + Metas 2027
 
+**En línea:** https://sarayortegatasco.github.io/Hub-de-vida/ (GitHub Pages, se publica solo con cada cambio en main).
+
 App web instalable (PWA): funciona en PC, iPad e iPhone sin App Store, también sin conexión.
 Colores: #FFE98A amarillo · #FF8FB8 rosa · #14213D marino · #7B1E3A vino · #FFFEF7 crema.
 
@@ -23,6 +25,6 @@ Para iPad/iPhone la app necesita estar publicada en una dirección https (p. ej.
 Se guardan en cada dispositivo. Para pasarlos de uno a otro: Ajustes → Descargar copia / Importar copia.
 
 ## Planeador de Contenido (`/contenido/`)
-App aparte e instalable en https://hubdevida.netlify.app/contenido/ (mismo Supabase y misma cuenta que Hub de Vida).
+App aparte e instalable en https://sarayortegatasco.github.io/Hub-de-vida/contenido/ (mismo Supabase y misma cuenta que Hub de Vida).
 Para sincronizar, pega una sola vez `contenido/supabase-contenido.sql` en Supabase → SQL Editor → Run.
 Biblioteca (ganchos, guiones, ideas, canciones, CTAs…) en `contenido/datos.js`.
