@@ -551,6 +551,8 @@ document.addEventListener("click", async e => {
     mas: () => { $("#modal-c").innerHTML = `<h2>Secciones<button class="x" data-act="cerrar" aria-label="Cerrar">✕</button></h2>${SECC.map(([g, it]) => `<h3 style="margin:10px 0 6px">${g}</h3><div class="grid-bib" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${it.map(([k, n]) => `<button class="btn bl" data-act="ir-m" data-id="${k}" style="justify-content:flex-start">${ico(k)}${n}</button>`).join("")}</div>`).join("")}`; $("#modal").hidden = false; },
     "ir-m": () => { cerrar(); ir(id); },
     nuevo: () => abrirPost(nuevoPost({fecha: b.dataset.fecha || "", estado: b.dataset.estado || "idea", titulo: b.dataset.titulo || ""}), true),
+    "insp-pal": () => { ui.inspPal = id; pintar(); }, "insp-cat": () => { ui.inspCat = id; pintar(); },
+    "insp-usar": () => abrirPost(nuevoPost({titulo: b.dataset.titulo || "", formato: b.dataset.formato || "Carrusel", notas: b.dataset.notas || "", estado: "idea"}), true),
     editar: () => { const p = db.posts.find(x => x.id === id); if (p) abrirPost(p); },
     cerrar,
     "volver-post": () => pintarEditor(),
@@ -737,6 +739,66 @@ addEventListener("online", () => sincronizar());
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") sincronizar(); });
 
 /* ---------- arranque ---------- */
+/* ---------- Inspiración de diseño: plantillas de posts hechas con CSS (originales) ---------- */
+P.inspiracion = "M12 3l2.5 5.5L20 9l-4 4 1 6-5-3-5 3 1-6-4-4 5.5-.5z";
+SECC[1][1].splice(1, 0, ["inspiracion", "Inspiración de diseño"]); NOMBRES.inspiracion = "Inspiración de diseño";
+if (location.hash.slice(1) === "inspiracion") actual = "inspiracion";
+const PAL_INSP = {
+  mios: {n: "Mis colores", v: ["#FFE98A", "#FF8FB8", "#14213D", "#7B1E3A", "#FFFEF7"]},
+  editorial: {n: "Editorial", v: ["#EDE6DA", "#C9B8A6", "#111111", "#6B5B4B", "#FAF7F2"]},
+  pastel: {n: "Pastel", v: ["#FDE2E4", "#CDE7F0", "#3D3B54", "#9A8FD1", "#FFFBF7"]},
+  neon: {n: "Tech / neón", v: ["#C6FF00", "#FF3EA5", "#0B0B14", "#6C5CE7", "#F4F4F8"]},
+  tierra: {n: "Tierra", v: ["#E9C46A", "#E76F51", "#264653", "#2A9D8F", "#FBF6EE"]}
+};
+// cada diseño: [id, nombre, categoría, formato, html, por qué funciona, tips]
+const INSP = [
+  ["portada-grande", "Portada de carrusel con número gigante", "Carrusel", "Carrusel", `<div class="ip ip-num"><span class="n">7</span><b>herramientas de IA</b><i>que uso cada semana para crear contenido</i><small>desliza →</small></div>`,
+    "El número grande promete algo concreto y fácil de consumir; la flecha invita a deslizar (y deslizar sube el alcance).", ["Número enorme, título corto (máx. 6 palabras)", "Usa siempre la misma fuente de título", "Pon tu @ pequeño en una esquina"]],
+  ["mito-realidad", "Mito vs. realidad", "Carrusel", "Carrusel", `<div class="ip ip-mito"><div class="m"><small>MITO</small><b>Necesitas 10k seguidores para cobrar UGC</b></div><div class="r"><small>REALIDAD</small><b>Las marcas pagan por tu contenido, no por tu audiencia</b></div></div>`,
+    "El contraste genera tensión y desmiente una creencia: la gente guarda y comparte para «corregir» a otros.", ["Rojo/tachado para el mito, color de marca para la realidad", "Una idea por slide", "Última slide: ¿qué otro mito conoces?"]],
+  ["frase-editorial", "Frase estilo revista", "Frase", "Post foto", `<div class="ip ip-frase"><span class="q">“</span><b>La constancia le gana al talento cuando el talento no publica.</b><small>— @saray.ortega</small></div>`,
+    "Las frases cortas y potentes se guardan y se comparten en historias: alcance gratis.", ["Mucho espacio vacío", "Comillas gigantes como elemento gráfico", "Firma con tu @"]],
+  ["checklist", "Checklist para guardar", "Educativo", "Carrusel", `<div class="ip ip-check"><b>Antes de publicar un reel</b><ul><li class="ok">Gancho en 3 s</li><li class="ok">Subtítulos</li><li class="ok">Portada bonita</li><li>CTA claro</li><li>Audio en tendencia</li></ul><small>📌 guárdalo</small></div>`,
+    "Los checklists son contenido «utilitario»: la gente los guarda para volver, y los guardados son oro para el algoritmo.", ["Máximo 5–7 puntos", "Casillas visuales (✓)", "Pide explícitamente que lo guarden"]],
+  ["antes-despues", "Antes / Después", "Transformación", "Carrusel", `<div class="ip ip-ad"><div class="a"><small>ANTES</small><b>Feed sin estrategia</b><span>😵‍💫</span></div><div class="d"><small>DESPUÉS</small><b>Pilares + calendario</b><span>✨</span></div></div>`,
+    "Mostrar una transformación es el formato más persuasivo: el cerebro ama comparar.", ["Divide en dos mitades iguales", "El «después» con tu color de marca", "Cuenta cómo lo lograste en el caption"]],
+  ["paso-a-paso", "Tutorial paso a paso", "Educativo", "Carrusel", `<div class="ip ip-pasos"><small>PASO</small><span class="n">02</span><b>Escribe tu prompt con rol + tarea + formato</b><div class="barra"><i></i><i class="on"></i><i></i><i></i></div></div>`,
+    "La barra de progreso dice «sigue, ya casi», y aumenta el tiempo de visualización del carrusel.", ["Numera con dos dígitos (01, 02…)", "Una acción por slide", "Captura de pantalla real en las slides del medio"]],
+  ["dato", "Dato impactante", "Dato", "Post foto", `<div class="ip ip-dato"><span class="n">73%</span><b>de las personas compra después de ver un video UGC</b><small>Fuente: tu fuente aquí</small></div>`,
+    "Un número sorprendente detiene el scroll; si es de tu nicho, te posiciona como experta.", ["El número ocupa media pieza", "Cita siempre la fuente", "Debajo: tu opinión en el caption"]],
+  ["error-comun", "El error número 1", "Carrusel", "Carrusel", `<div class="ip ip-error"><span class="x">✕</span><b>El error #1 al pedir colaboraciones</b><i>(y qué escribir en su lugar)</i></div>`,
+    "El miedo a equivocarse engancha más que la promesa de ganar. Funciona como portada de carrusel o de reel.", ["Ícono de ✕ grande", "Promete la solución entre paréntesis", "En la última slide: la plantilla correcta"]],
+  ["comparativa", "Comparativa de herramientas", "Comparativa", "Carrusel", `<div class="ip ip-vs"><div><b>ChatGPT</b><small>ideas rápidas</small></div><span class="vs">VS</span><div><b>Claude</b><small>textos largos</small></div></div>`,
+    "Las comparaciones generan debate en comentarios (todos tienen su favorita) y eso multiplica el alcance.", ["Dos columnas simétricas", "Termina preguntando: ¿cuál usas tú?", "Sé honesta: pros y contras"]],
+  ["testimonio", "Testimonio / resultado de clienta", "Prueba social", "Post foto", `<div class="ip ip-testi"><div class="estrellas">★★★★★</div><b>“En 2 meses triplicamos las ventas por Instagram”</b><small>— Laura, cliente de Alma Studio</small></div>`,
+    "La prueba social vende sin vender. Ideal para tu agencia y tu portafolio UGC.", ["Estrellas o captura del mensaje real", "Resultado con número", "Nombre y foto (con permiso)"]],
+  ["detras", "Detrás de cámaras", "Behind the scenes", "Carrusel", `<div class="ip ip-bts"><div class="fotos"><i></i><i></i><i></i></div><b>Así grabo 4 videos UGC en 1 hora</b><small>mi set-up real</small></div>`,
+    "Mostrar el proceso humaniza tu marca y genera confianza en marcas que quieren contratarte.", ["Collage de 3 fotos reales", "Texto corto sobre la foto", "Etiqueta las herramientas que usas"]],
+  ["guarda-esto", "Guarda esto (plantilla)", "Plantilla", "Carrusel", `<div class="ip ip-plant"><small>PLANTILLA</small><b>Mensaje para pitchear a una marca</b><div class="lineas"><i></i><i></i><i class="c"></i><i></i></div><span>📌 GUÁRDALO</span></div>`,
+    "Dar una plantilla lista para copiar es de lo que más se guarda y se comparte por DM.", ["Simula un documento o nota", "Resalta las partes a personalizar", "CTA: «comenta PLANTILLA y te la envío»"]],
+  ["pregunta", "Pregunta a la comunidad", "Comunidad", "Post foto", `<div class="ip ip-preg"><b>¿Qué te frena para empezar a crear contenido?</b><div class="ops"><span>A. El miedo</span><span>B. El tiempo</span><span>C. Las ideas</span></div></div>`,
+    "Las preguntas con opciones bajan la barrera para comentar. Más comentarios = más alcance.", ["Opciones A/B/C", "Responde todos los comentarios la primera hora", "Usa las respuestas para tus próximos videos"]],
+  ["lista-numerada", "Lista editorial", "Educativo", "Carrusel", `<div class="ip ip-lista"><b>5 hábitos de las creadoras que crecen</b><ol><li>Publican aunque no sea perfecto</li><li>Repiten lo que funciona</li><li>Responden todo</li><li>Graban en bloque</li><li>Miden cada semana</li></ol></div>`,
+    "Las listas son escaneables: en 2 segundos se entiende el valor del post.", ["Números grandes de color", "Frases de máximo 5 palabras", "Una slide extra para el detalle de cada punto"]],
+  ["lanzamiento", "Anuncio de lanzamiento", "Venta", "Post foto", `<div class="ip ip-lanz"><small>NUEVO</small><b>Guía de prompts para emprendedoras</b><span class="precio">Disponible hoy · link en bio</span><i class="destello">✦</i></div>`,
+    "Un anuncio claro y emocionante para tus infoproductos o servicios de la agencia.", ["Etiqueta «NUEVO» o «ÚLTIMOS CUPOS»", "Beneficio en el título, no el nombre del producto", "Fecha o urgencia real"]],
+  ["moodboard", "Moodboard / estética", "Inspiración", "Carrusel", `<div class="ip ip-mood"><i></i><i></i><i></i><i></i><b>mood de diciembre</b></div>`,
+    "Los moodboards son contenido aspiracional que se guarda mucho en nichos de moda, belleza y viajes (tus nichos UGC).", ["Cuadrícula irregular de fotos", "Paleta de 4 colores", "Texto mínimo, en minúscula"]],
+  ["hilo", "Hilo / tweet", "Opinión", "Post foto", `<div class="ip ip-tweet"><div class="cab"><i></i><div><b>Saray Ortega</b><small>@saray.ortega</small></div></div><p>Nadie habla de esto: el contenido que más vende es el que enseña a pensar, no el que enseña a hacer.</p><small>12:45 · 16 dic</small></div>`,
+    "El formato de tweet se lee como una opinión personal: genera conversación y se comparte en historias.", ["Opinión fuerte, no obvia", "Fondo liso de tu color", "Sin hashtags dentro de la imagen"]],
+  ["agenda-visual", "Calendario / reto de 7 días", "Reto", "Carrusel", `<div class="ip ip-reto"><b>Reto 7 días de contenido</b><div class="dias">${[1, 2, 3, 4, 5, 6, 7].map(d => `<span class="${d < 4 ? "on" : ""}">${d}</span>`).join("")}</div><small>¿te unes? comenta RETO</small></div>`,
+    "Los retos crean hábito en tu audiencia: vuelven cada día y comentan su avance.", ["Días numerados como casillas", "Una tarea simple por día", "Comparte los resultados de la comunidad"]]
+];
+const INSP_CATS = [...new Set(INSP.map(x => x[2]))];
+VISTAS.inspiracion = () => { const pal = PAL_INSP[ui.inspPal] || PAL_INSP.mios, cat = ui.inspCat || "";
+  const vs = `--a:${pal.v[0]};--b:${pal.v[1]};--c:${pal.v[2]};--d:${pal.v[3]};--e:${pal.v[4]}`;
+  return `<section class="t s12 insp-cab"><h2>✨ Inspiración de diseño</h2><p class="sub">Plantillas de posts que funcionan, listas para recrear en Canva o CapCut. Cambia la paleta para ver cómo quedan con otros colores y toca «Usar» para llevar la idea a tu calendario.</p>
+    <div class="chips">${Object.entries(PAL_INSP).map(([k, p]) => `<button class="chip ${k === (ui.inspPal || "mios") ? "on" : ""}" data-act="insp-pal" data-id="${k}"><span class="ip-sw" style="background:linear-gradient(90deg,${p.v.slice(0, 4).join(",")})"></span>${p.n}</button>`).join("")}</div>
+    <div class="chips" style="margin-top:8px"><button class="chip ${!cat ? "on" : ""}" data-act="insp-cat" data-id="">Todas</button>${INSP_CATS.map(c => `<button class="chip ${c === cat ? "on" : ""}" data-act="insp-cat" data-id="${esc(c)}">${esc(c)}</button>`).join("")}</div></section>
+  <div class="insp-g" style="${vs}">${INSP.filter(x => !cat || x[2] === cat).map(([id, n, c, f, html, por, tips]) => `<article class="insp-it"><div class="ip-marco">${html}</div><div class="insp-t"><small>${esc(c)} · ${esc(f)}</small><b>${esc(n)}</b><p>${esc(por)}</p><ul>${tips.map(t => `<li>${esc(t)}</li>`).join("")}</ul>
+    <button class="btn mini" data-act="insp-usar" data-titulo="${esc(n)}" data-formato="${esc(f)}" data-notas="${esc("Diseño: " + n + "\n" + tips.map(t => "• " + t).join("\n"))}">${ico("mas")}Usar en un post</button></div></article>`).join("")}</div>
+  <p class="sub" style="grid-column:1/-1;text-align:center;margin:18px 0">Más referencias: busca en Pinterest «instagram carousel design», «editorial instagram post» o «aesthetic infographic» y guarda tus favoritas en un tablero.</p>`; };
+
 pintar();
 iniciarSync();
 if ("serviceWorker" in navigator && location.protocol === "https:" && !/claude|anthropic/.test(location.hostname)) navigator.serviceWorker.register("sw.js").catch(() => {});

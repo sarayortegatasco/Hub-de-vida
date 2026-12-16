@@ -1,5 +1,5 @@
 // Red primero (para recibir mejoras), caché si no hay conexión.
-const CACHE = "contenido-v1";
+const CACHE = "contenido-v2";
 const FILES = ["./", "index.html", "styles.css", "app.js", "datos.js", "manifest.webmanifest", "lib/Sortable.min.js", "../config.js", "../lib/supabase.js",
   "icons/icon-64.png", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
 self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); });

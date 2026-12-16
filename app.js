@@ -4718,7 +4718,7 @@ function siguientePuzzle() { const A = azC(), c = cacheAz().filter(p => !A.hecho
 async function iniciarPuzzle() { const Ch = await cargarChess(), p = siguientePuzzle(), ch = new Ch(); let ok = true;
   if (p.fen) ch.load(p.fen); else { try { ch.loadPgn(p.pgn); } catch { ok = false; } const leg = () => ch.moves({verbose: true}).some(m => m.from + m.to + (m.promotion || "") === p.sol[0]); let k = 0; while (ok && !leg() && k++ < 3) ch.undo(); if (!leg()) ok = false; }
   if (!ok) { const c = cacheAz().filter(x => x.id !== p.id); localStorage.setItem("hub:azp", JSON.stringify(c)); return iniciarPuzzle(); }
-  ui.az = {modo: "puzzle", p, ch, paso: 0, orient: ch.turn(), estado: "jugando", fallos: 0, last: []}; pintar(); }
+  ui.az = {modo: "puzzle", p, ch, paso: 0, orient: ch.turn(), estado: "jugando", fallos: 0, last: []}; pintarAz(); }
 function terminarPuzzle(bien) { const Z = ui.az, A = azC(), d = azDia(); if (Z.estado !== "jugando") return; Z.estado = bien ? "bien" : "mal";
   if (!Z.p.repaso) { A.hechos[Z.p.id] = bien ? 1 : 2; const E = 1 / (1 + 10 ** ((Z.p.rating - A.elo) / 400)); A.elo = Math.round(A.elo + 24 * ((bien ? 1 : 0) - E)); }
   d.ej++; if (bien) { d.ok++; fiesta(50); } guardar(); traerPuzzles(3); }
@@ -4729,7 +4729,7 @@ async function jugadaPuzzle(m) { const Z = ui.az, ch = Z.ch, u = m.from + m.to +
   if (ch.isCheckmate() || Z.paso >= Z.p.sol.length && !Z.p.m2) { terminarPuzzle(Z.fallos === 0); Z.msg = ch.isCheckmate() ? "♚ ¡Jaque mate! 🎉" : "🎉 ¡Resuelto!"; return; }
   // respuesta del rival
   setTimeout(() => { if (ui.az !== Z) return; let r = Z.p.sol[Z.paso]; let mv = r ? ch.moves({verbose: true}).find(x => x.from + x.to + (x.promotion || "") === r) : null; if (!mv) mv = mejorJugada(ch, 3);
-    if (mv) { ch.move(mv); Z.last = [mv.from, mv.to]; Z.paso++; Z.msg = "Tu turno: sigue la combinación"; } pintar(); }, 450); }
+    if (mv) { ch.move(mv); Z.last = [mv.from, mv.to]; Z.paso++; Z.msg = "Tu turno: sigue la combinación"; } pintarAz(); }, 450); }
 // ---------- aperturas ----------
 const APERTURAS = [
   ["italiana", "Italiana", "w", "e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d4 exd4 cxd4 Bb4+", "El alfil apunta a f7, el punto débil de las negras. Con c3 y d4 ganas el centro."],
@@ -4742,15 +4742,15 @@ const APERTURAS = [
   ["escandinava", "Escandinava", "b", "e4 d5 exd5 Qxd5 Nc3 Qa5 d4 Nf6 Nf3 c6", "Respondes a e4 con d5 de inmediato. Fácil de aprender y directa."],
   ["indiarey", "India de Rey", "b", "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5", "Dejas que las blancas ocupen el centro y luego lo atacas. Ideal si te gusta atacar al rey."],
   ["eslava", "Eslava", "b", "d4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4 Bf5", "Defiendes d5 con c6 manteniendo libre tu alfil. Muy segura contra 1.d4."]];
-async function iniciarApertura(id) { const Ch = await cargarChess(), ap = APERTURAS.find(a => a[0] === id), ch = new Ch(); ui.az = {modo: "apertura", ap, ch, i: 0, orient: ap[2], last: [], fallos: 0, estado: "jugando", msg: ""}; if (ap[2] === "b") setTimeout(autoApertura, 400); pintar(); }
+async function iniciarApertura(id) { const Ch = await cargarChess(), ap = APERTURAS.find(a => a[0] === id), ch = new Ch(); ui.az = {modo: "apertura", ap, ch, i: 0, orient: ap[2], last: [], fallos: 0, estado: "jugando", msg: ""}; if (ap[2] === "b") setTimeout(autoApertura, 400); pintarAz(); }
 function autoApertura() { const Z = ui.az; if (Z?.modo !== "apertura") return; const ms = Z.ap[3].split(" "); if (Z.i >= ms.length) return finApertura(); if ((Z.i % 2 === 0 ? "w" : "b") === Z.ap[2]) return;
-  const m = Z.ch.move(ms[Z.i]); Z.last = [m.from, m.to]; Z.i++; if (Z.i >= ms.length) finApertura(); pintar(); }
+  const m = Z.ch.move(ms[Z.i]); Z.last = [m.from, m.to]; Z.i++; if (Z.i >= ms.length) finApertura(); pintarAz(); }
 function finApertura() { const Z = ui.az, A = azC(), r = A.aperturas[Z.ap[0]] ||= {veces: 0, fallos: 0}; if (Z.estado !== "jugando") return; Z.estado = "bien"; r.veces++; r.fallos += Z.fallos; r.ult = hoy(); azDia().ap++; Z.msg = `🎉 ¡Línea completa${Z.fallos ? "" : " sin errores"}! Ya la hiciste ${r.veces} ${r.veces === 1 ? "vez" : "veces"}.`; guardar(); fiesta(40); }
 // ---------- jugar ----------
-async function nuevaPartida(color, nivel) { const Ch = await cargarChess(), ch = new Ch(), A = azC(); A.color = color === "r" ? (Math.random() < .5 ? "w" : "b") : color; A.nivel = nivel; ui.az = {modo: "jugar", ch, orient: A.color, last: [], estado: "jugando", msg: ""}; A.partida = {pgn: "", color: A.color, nivel}; guardar(); if (A.color === "b") setTimeout(turnoIA, 300); pintar(); }
+async function nuevaPartida(color, nivel) { const Ch = await cargarChess(), ch = new Ch(), A = azC(); A.color = color === "r" ? (Math.random() < .5 ? "w" : "b") : color; A.nivel = nivel; ui.az = {modo: "jugar", ch, orient: A.color, last: [], estado: "jugando", msg: ""}; A.partida = {pgn: "", color: A.color, nivel}; guardar(); if (A.color === "b") setTimeout(turnoIA, 300); pintarAz(); }
 async function reanudar() { const A = azC(); if (!A.partida) return false; const Ch = await cargarChess(), ch = new Ch(); try { if (A.partida.pgn) ch.loadPgn(A.partida.pgn); } catch { return false; } ui.az = {modo: "jugar", ch, orient: A.partida.color, last: [], estado: ch.isGameOver() ? "fin" : "jugando", msg: ""}; return true; }
-function turnoIA() { const Z = ui.az; if (Z?.modo !== "jugar" || Z.estado !== "jugando" || Z.ch.turn() === Z.orient) return; Z.piensa = 1; pintar();
-  setTimeout(() => { const m = mejorJugada(Z.ch, azC().partida?.nivel || azC().nivel); Z.piensa = 0; if (m) { Z.ch.move(m); Z.last = [m.from, m.to]; } guardarPartida(); revisarFin(); pintar(); }, 60); }
+function turnoIA() { const Z = ui.az; if (Z?.modo !== "jugar" || Z.estado !== "jugando" || Z.ch.turn() === Z.orient) return; Z.piensa = 1; pintarAz();
+  setTimeout(() => { const m = mejorJugada(Z.ch, azC().partida?.nivel || azC().nivel); Z.piensa = 0; if (m) { Z.ch.move(m); Z.last = [m.from, m.to]; } guardarPartida(); revisarFin(); pintarAz(); }, 60); }
 function guardarPartida() { const A = azC(), Z = ui.az; if (A.partida && Z?.modo === "jugar") { A.partida.pgn = Z.ch.pgn(); guardar(); } }
 function revisarFin() { const Z = ui.az, ch = Z.ch; if (!ch.isGameOver() || Z.estado !== "jugando") return; Z.estado = "fin"; const yo = Z.orient;
   const res = ch.isCheckmate() ? (ch.turn() === yo ? "Perdí" : "Gané") : "Tablas"; Z.msg = res === "Gané" ? "🏆 ¡Ganaste! Jaque mate." : res === "Perdí" ? "♚ Jaque mate. ¡La próxima es tuya!" : "🤝 Tablas.";
@@ -4759,14 +4759,14 @@ function revisarFin() { const Z = ui.az, ch = Z.ch; if (!ch.isGameOver() || Z.es
 // ---------- clics en el tablero ----------
 async function clicCasilla(sq) { const Z = ui.az; if (!Z || Z.estado !== "jugando" || Z.piensa) return; const ch = Z.ch; if (ch.turn() !== Z.orient) return;
   const ms = ch.moves({verbose: true}); if (Z.sel) { const m = ms.find(x => x.from === Z.sel && x.to === sq && (!x.promotion || x.promotion === "q")); if (m) { Z.sel = null; Z.pista = null; await hacer(m); return; } }
-  const p = ch.get(sq); Z.sel = p && p.color === ch.turn() && Z.sel !== sq ? sq : null; pintar(); }
+  const p = ch.get(sq); Z.sel = p && p.color === ch.turn() && Z.sel !== sq ? sq : null; pintarAz(); }
 async function hacer(m) { const Z = ui.az;
   if (Z.modo === "puzzle") await jugadaPuzzle(m);
   else if (Z.modo === "apertura") { const ms = Z.ap[3].split(" "), esp = ms[Z.i]; const t = new (await cargarChess())(Z.ch.fen()); const mm = t.move(esp);
     if (m.from === mm.from && m.to === mm.to) { Z.ch.move(m); Z.last = [m.from, m.to]; Z.i++; Z.msg = "✓"; if (Z.i >= ms.length) finApertura(); else setTimeout(autoApertura, 450); }
     else { Z.fallos++; Z.msg = `Esa no es la jugada de la ${Z.ap[1]}. ${Z.fallos >= 2 ? "Mira la pista 👀" : "Prueba otra."}`; if (Z.fallos >= 2) Z.pista = mm.from; } }
   else { Z.ch.move(m); Z.last = [m.from, m.to]; Z.msg = ""; guardarPartida(); revisarFin(); if (Z.estado === "jugando") setTimeout(turnoIA, 250); }
-  pintar(); }
+  pintarAz(); }
 // ---------- vistas ----------
 function zonaTablero() { const Z = ui.az, ch = Z.ch, dest = Z.sel ? ch.moves({verbose: true}).filter(m => m.from === Z.sel).map(m => m.to) : [];
   const turno = ch.turn() === "w" ? "blancas" : "negras";
@@ -5363,6 +5363,286 @@ for (const k of ["evento", "hr-ev"]) { const f0 = FORM[k]; FORM[k] = (d, f) => {
         : `<p class="vacio">Cuando agregues en la Agenda algo de la universidad (categoría Escuela) aparecerá aquí. Si escribes «Parcial de Cálculo» o «Entrega taller», se guarda solo como examen o tarea.</p>`}</section>`;
     return h + bloque; }; VISTAS.uni = vUni; }
 ACT["uni-conv"] = el => { const e = porId(db.eventos, el.dataset.id); if (!e) return; if (!eventoAUni({...e, cat: "Escuela", t: tipoUni(e.t) ? e.t : "Tarea: " + e.t})) return; };
+
+/* ===================== v26: ajedrez más fluido + finales ===================== */
+// motor: rey al centro en finales y "mop-up" (empujar al rey rival al borde cuando se va ganando)
+const KEND = [-50,-40,-30,-20,-20,-30,-40,-50,-30,-20,-10,0,0,-10,-20,-30,-30,-10,20,30,30,20,-10,-30,-30,-10,30,40,40,30,-10,-30,-30,-10,30,40,40,30,-10,-30,-30,-10,20,30,30,20,-10,-30,-30,-30,0,0,0,0,-30,-30,-50,-30,-30,-30,-30,-30,-30,-50];
+evaluar = function (ch) { let s = 0, mat = {w: 0, b: 0}, rey = {}; const b = ch.board(), ps = [];
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) { const x = b[r][c]; if (!x) continue; ps.push([x, r, c]); if (x.type === "k") rey[x.color] = [r, c]; else if (x.type !== "p") mat[x.color] += VAL[x.type]; }
+  const fin = mat.w + mat.b <= 2000 || (!ps.some(([x]) => x.type === "q"));
+  for (const [x, r, c] of ps) { const i = x.color === "w" ? r * 8 + c : (7 - r) * 8 + c; s += (x.color === "w" ? 1 : -1) * (VAL[x.type] + (x.type === "k" && fin ? KEND[i] : PST[x.type][i])); }
+  if (fin && rey.w && rey.b) { const dif = s; if (Math.abs(dif) > 350) { const pierde = dif > 0 ? "b" : "w", [r, c] = rey[pierde], cen = Math.max(3 - r, r - 4) + Math.max(3 - c, c - 4), dk = Math.abs(rey.w[0] - rey.b[0]) + Math.abs(rey.w[1] - rey.b[1]);
+    s += (dif > 0 ? 1 : -1) * (cen * 12 + (14 - dk) * 5); } }
+  return ch.turn() === "w" ? s : -s; };
+// repintar solo el tablero (mucho más rápido que toda la página)
+function pintarAz() { const z = document.querySelector(".az-zona"); if (z && actual === "ajedrez" && ui.az && ui.az.modo !== "menu" && $modal.hidden) { const y = scrollY; z.outerHTML = zonaTablero(); scrollTo(0, y); } else pintar(); }
+// arrastrar y soltar piezas
+{ let ini = null, fantasma = null, arrastro = false;
+  document.addEventListener("pointerdown", e => { const sq = e.target.closest?.(".tablero-az .sq"); if (!sq || !ui.az || !sq.querySelector(".pz")) return; ini = {sq: sq.dataset.id, x: e.clientX, y: e.clientY, el: sq}; arrastro = false; });
+  document.addEventListener("pointermove", e => { if (!ini) return; if (!arrastro && Math.hypot(e.clientX - ini.x, e.clientY - ini.y) < 8) return;
+    if (!arrastro) { arrastro = true; const pz = ini.el.querySelector(".pz"), r = ini.el.getBoundingClientRect(); fantasma = pz.cloneNode(true); fantasma.className += " az-fantasma"; fantasma.style.width = r.width + "px"; fantasma.style.height = r.height + "px"; fantasma.style.fontSize = getComputedStyle(pz).fontSize; document.body.appendChild(fantasma); pz.style.opacity = ".3";
+      if (ui.az.sel !== ini.sq) clicCasilla(ini.sq); }
+    fantasma.style.left = e.clientX + "px"; fantasma.style.top = e.clientY + "px"; e.preventDefault(); }, {passive: false});
+  document.addEventListener("pointerup", e => { if (!ini) return; const a = arrastro, de = ini.sq; ini = null; if (fantasma) { fantasma.remove(); fantasma = null; } if (!a) return;
+    const el = document.elementFromPoint(e.clientX, e.clientY)?.closest?.(".tablero-az .sq"); arrastro = false; window.__azNoClic = Date.now();
+    if (el && el.dataset.id !== de) { if (ui.az.sel !== de) ui.az.sel = de; clicCasilla(el.dataset.id); } else pintarAz(); });
+  document.addEventListener("click", e => { if (window.__azNoClic && Date.now() - window.__azNoClic < 300 && e.target.closest?.(".tablero-az")) { e.stopPropagation(); e.preventDefault(); } }, true); }
+
+// ---------- FINALES ----------
+const FINALES = [
+  {g: "Mates básicos", id: "dama", n: "Dama y rey contra rey", fen: "8/8/8/4k3/8/8/8/4K2Q w - - 0 1", obj: "mate", lim: 30, nivel: "Fácil",
+    t: "<ol><li>Usa la dama para hacer una «caja» cada vez más pequeña: colócala a un salto de caballo del rey rival.</li><li>Cuando el rey rival esté en el borde, <b>trae tu rey</b> para ayudar.</li><li>Da mate en el borde con la dama protegida por tu rey.</li></ol><p>⚠️ Cuidado con el <b>ahogado</b>: si el rey rival no tiene jugadas y no está en jaque, son tablas. Deja siempre una casilla libre hasta el mate.</p>"},
+  {g: "Mates básicos", id: "torre", n: "Torre y rey contra rey (solo torre)", fen: "8/8/8/4k3/8/8/8/4K2R w - - 0 1", obj: "mate", lim: 40, nivel: "Fácil",
+    t: "<ol><li>Corta al rey rival con la torre en una fila o columna (la «caja»).</li><li>Acerca tu rey hasta ponerlo <b>en oposición</b> (frente a frente, con una casilla en medio).</li><li>Cuando estén en oposición, da jaque con la torre: el rey retrocede una fila.</li><li>Si no hay oposición, haz una jugada de espera con la torre (por el otro lado).</li><li>Repite hasta el borde y da mate.</li></ol>"},
+  {g: "Mates básicos", id: "dostorres", n: "Dos torres: la escalera", fen: "8/8/8/3k4/8/8/8/R3K2R w - - 0 1", obj: "mate", lim: 20, nivel: "Fácil",
+    t: "<p>Las torres se turnan: una corta una fila y la otra da jaque en la siguiente, como subiendo una escalera, hasta llegar al borde. No necesitas el rey. Si el rey rival se acerca a una torre, llévala lejos al otro extremo de la fila.</p>"},
+  {g: "Mates básicos", id: "alfiles", n: "Dos alfiles", fen: "8/8/8/4k3/8/8/8/2B1KB2 w - - 0 1", obj: "mate", lim: 50, nivel: "Medio",
+    t: "<p>Los alfiles, uno al lado del otro, forman una barrera diagonal. Con tu rey empuja al rival a una <b>esquina</b> (cualquiera). El mate llega en la esquina, con los alfiles dando jaque y tu rey quitando casillas.</p>"},
+  {g: "Mates básicos", id: "ac", n: "Alfil y caballo (avanzado)", fen: "8/8/8/4k3/8/8/8/1N2KB2 w - - 0 1", obj: "mate", lim: 50, nivel: "Difícil",
+    t: "<p>El más difícil de los básicos. Solo se puede dar mate en una esquina <b>del color de tu alfil</b>. 1) Lleva al rey rival al borde. 2) Empújalo hacia la esquina buena con la maniobra en «W» del caballo. Tienes 50 jugadas: ¡paciencia!</p>"},
+  {g: "Mates básicos", id: "caballo", n: "¿Y con solo un caballo o solo un alfil?", fen: "8/8/8/4k3/8/8/8/1N2K3 w - - 0 1", obj: "info", nivel: "Teoría",
+    t: "<p><b>No se puede dar mate</b> con un solo caballo o un solo alfil (ni con dos caballos de forma forzada): la partida es <b>tablas por material insuficiente</b>. Por eso, cuando vas ganando, cambia piezas pero cuida tus peones: un peón que corona te da la dama.</p><p>Sí se puede con: dama, torre, dos alfiles, alfil + caballo.</p>"},
+  {g: "Finales de peones", id: "cuadrado", n: "La regla del cuadrado", fen: "8/8/8/P7/8/4k3/8/6K1 w - - 0 1", obj: "promover", nivel: "Fácil",
+    t: "<p>Dibuja un cuadrado desde el peón hasta la casilla de coronación. Si el rey rival <b>puede entrar</b> en el cuadrado, alcanza al peón; si no, el peón corona solo. Aquí el rey negro está fuera: ¡corre con el peón!</p>"},
+  {g: "Finales de peones", id: "oposicion", n: "La oposición: rey y peón contra rey", fen: "8/8/8/4k3/8/4K3/4P3/8 w - - 0 1", obj: "promover", nivel: "Medio",
+    t: "<ol><li>El rey va <b>delante</b> del peón, no detrás.</li><li>Busca la <b>oposición</b>: tu rey frente al rival con una casilla en medio, y que le toque mover a él.</li><li>Si no puedes tomarla, usa una jugada de peón como «tiempo de espera».</li><li>Llega con el rey a la 6.ª fila delante del peón y la coronación es segura.</li></ol>"},
+  {g: "Finales de peones", id: "defpeon", n: "Defender: rey contra rey y peón", fen: "8/8/8/8/4k3/8/4P3/4K3 b - - 0 1", obj: "tablas", lim: 30, nivel: "Medio",
+    t: "<p>Juegas con <b>negras</b>. Pon tu rey <b>frente al peón</b> y toma la oposición. Si el rey blanco no logra adelantarse a su peón, es tablas. Ganas el ejercicio si llegas a tablas o aguantas 30 jugadas sin que corone.</p>"},
+  {g: "Finales de peones", id: "reyactivo", n: "El rey activo gana", fen: "8/5k2/8/2p5/2P5/3K4/8/8 w - - 0 1", obj: "promover", nivel: "Medio",
+    t: "<p>En los finales el rey es una pieza de ataque. Llega primero al peón rival (Re4–d5), cómetelo y después corona el tuyo. ¡El rey que llega primero gana!</p>"},
+  {g: "Finales de torres", id: "lucena", n: "Posición de Lucena: construir el puente", fen: "1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1", obj: "promover", nivel: "Difícil",
+    t: "<ol><li>Primero aleja al rey rival con un jaque de torre por la columna (Td1+).</li><li>Lleva tu torre a la 4.ª fila (Td4): ese es el <b>puente</b>.</li><li>Saca tu rey y, cuando lleguen los jaques laterales, interpón la torre.</li><li>Corona el peón.</li></ol><p>Es el final de torres más importante que existe.</p>"},
+  {g: "Finales de torres", id: "philidor", n: "Defensa de Philidor (tablas)", fen: "4k3/7R/r7/4PK2/8/8/8/8 b - - 0 1", obj: "tablas", lim: 30, nivel: "Difícil",
+    t: "<p>Juegas con <b>negras</b>. Mantén tu torre en la <b>6.ª fila</b> (la tercera desde tu lado) para que el rey blanco no avance. Cuando el peón llegue a e6, pasa la torre atrás y da jaques desde lejos. Ganas si aguantas 30 jugadas o llegas a tablas.</p>"},
+  {g: "Finales de damas", id: "damapeon", n: "Dama contra peón en séptima", fen: "8/8/8/8/8/5K2/1pk5/7Q w - - 0 1", obj: "capturar", lim: 30, nivel: "Medio",
+    t: "<p>Con jaques y clavadas obliga al rey negro a ponerse <b>delante</b> de su peón. Cada vez que lo haga, ganas un tiempo para acercar tu rey. Repite hasta capturar el peón.</p>"}
+];
+const finC = () => azC().finales ||= {};
+function vFinales() { const R = finC(), grupos = [...new Set(FINALES.map(f => f.g))], hechos = FINALES.filter(f => R[f.id]?.ok).length;
+  return `<section class="t s12 az-fin-h"><h2>👑 Finales: donde se ganan las partidas</h2><p>Practica cada técnica contra la app hasta hacerla sola. Llevas <b>${hechos}/${FINALES.filter(f => f.obj !== "info").length}</b> dominados.</p><div class="barra-p"><div style="width:${pct(hechos, FINALES.filter(f => f.obj !== "info").length)}%"></div></div></section>
+  ${grupos.map(g => `<section class="t s12"><h2>${g}</h2><div class="az-aps">${FINALES.filter(f => f.g === g).map(f => { const r = R[f.id]; return `<button class="az-ap az-fin ${r?.ok ? "ok" : ""}" data-act="az-final" data-id="${f.id}"><b>${r?.ok ? "✅ " : ""}${f.n}</b><small>${f.obj === "mate" ? `🎯 Da mate en ${f.lim} jugadas` : f.obj === "promover" ? "🎯 Corona el peón" : f.obj === "tablas" ? "🛡️ Consigue tablas" : f.obj === "capturar" ? "🎯 Gana el peón" : "📖 Lección"} · ${f.nivel}</small>${r ? `<small>${r.veces || 0} ${r.veces === 1 ? "intento" : "intentos"}${r.mejor ? ` · mejor: ${r.mejor} jugadas` : ""}</small>` : ""}</button>`; }).join("")}</div></section>`).join("")}
+  <section class="t s12 az-aprende"><h2>🧭 Medio juego: planes y estructuras</h2>${LECC_MEDIO.map(([t, x]) => `<details><summary><b>${t}</b></summary><div>${x}</div></details>`).join("")}</section>`; }
+const LECC_MEDIO = [
+  ["🏰 Peón aislado (de dama)", "<p><b>Si lo tienes:</b> te da actividad y casillas (e5, c5); ataca antes de que el final llegue. <b>Si lo enfrentas:</b> bloquéalo con un caballo en la casilla de delante, cambia piezas y atácalo en el final.</p>"],
+  ["➕ Mayoría de peones", "<p>Si tienes más peones en un flanco, empújalos para crear un <b>peón pasado</b>. Regla: avanza primero el peón que no tiene enfrente a otro (el «candidato»).</p>"],
+  ["📏 Columnas abiertas", "<p>Pon tus torres en las columnas sin peones. Duplicarlas (una detrás de otra) o llegar a la <b>7.ª fila</b> suele decidir la partida.</p>"],
+  ["🐴 Puestos avanzados", "<p>Una casilla en el campo rival que ningún peón enemigo puede atacar es ideal para un caballo. Un caballo en d5 o e6 vale casi como una torre.</p>"],
+  ["⚖️ Alfil bueno y alfil malo", "<p>Tu alfil es «malo» si tus peones están en casillas de su color. Pon los peones en el color contrario a tu alfil, o cambia el alfil malo.</p>"],
+  ["🎯 Cómo hacer un plan", "<ol><li>¿Qué piezas están mal? Mejora la peor.</li><li>¿Dónde está el punto débil del rival? Apunta ahí tus piezas.</li><li>¿En qué flanco tengo más espacio? Ataca por ese lado.</li><li>Si vas ganando material, cambia piezas (no peones) y ve al final.</li></ol>"],
+  ["🔄 Del medio juego al final", "<p>Antes de cambiar damas pregúntate: ¿mi rey estará activo? ¿tengo un peón pasado? ¿mis peones están sanos? Si la respuesta es sí, ¡el final es tuyo!</p>"]];
+async function iniciarFinal(id) { const Ch = await cargarChess(), F = FINALES.find(f => f.id === id), ch = new Ch(F.fen), yo = ch.turn();
+  ui.az = {modo: "final", F, ch, orient: yo, estado: F.obj === "info" ? "info" : "jugando", last: [], msg: F.obj === "info" ? "Tablas por material insuficiente: con un solo caballo no hay mate posible." : "", n: 0};
+  const r = finC()[id] ||= {}; if (F.obj !== "info") r.veces = (r.veces || 0) + 1; guardar(); pintar(); }
+function finalOk(Z, ok, msg) { Z.estado = ok ? "bien" : "mal"; Z.msg = msg; if (ok) { const r = finC()[Z.F.id] ||= {}; r.ok = 1; r.mejor = r.mejor ? Math.min(r.mejor, Z.n) : Z.n; azDia().ap++; fiesta(60); } guardar(); }
+function revisarFinal(Z) { const ch = Z.ch, F = Z.F, yo = Z.orient, otro = yo === "w" ? "b" : "w", h = ch.history({verbose: true}), ult = h[h.length - 1];
+  if (ch.isCheckmate()) { if (ch.turn() === otro) return finalOk(Z, F.obj !== "tablas" || true, "♚ ¡Jaque mate! 🎉"); return finalOk(Z, false, "Te dieron mate. ¡Inténtalo otra vez!"); }
+  if (F.obj === "promover" && ult && ult.color === yo && ult.promotion) return finalOk(Z, true, "👑 ¡Coronaste! Técnica dominada.");
+  if (F.obj === "capturar" && !ch.board().flat().some(x => x && x.color === otro && x.type === "p")) return finalOk(Z, true, "🎉 ¡Ganaste el peón! Ahora el mate es fácil.");
+  if (ult && ult.color === otro && ult.promotion) return finalOk(Z, F.obj === "tablas" ? false : false, "El rival coronó. Mira la técnica y vuelve a intentarlo.");
+  if (ch.isDraw() || ch.isStalemate()) return finalOk(Z, F.obj === "tablas", F.obj === "tablas" ? "🤝 ¡Tablas! Defensa perfecta." : ch.isStalemate() ? "😬 ¡Ahogado! El rey no tenía jugadas y no estaba en jaque: son tablas." : "Tablas: se perdió la ventaja.");
+  if (F.lim && Z.n >= F.lim) return finalOk(Z, F.obj === "tablas", F.obj === "tablas" ? `🛡️ ¡Aguantaste ${F.lim} jugadas!` : `Se acabaron las ${F.lim} jugadas. Repasa la técnica y vuelve a intentarlo.`);
+}
+{ const h0 = hacer; hacer = async m => { const Z = ui.az; if (Z?.modo !== "final") return h0(m);
+    Z.ch.move(m); Z.last = [m.from, m.to]; Z.n++; Z.msg = ""; Z.pista = null; revisarFinal(Z); pintarAz();
+    if (Z.estado === "jugando") setTimeout(() => { if (ui.az !== Z) return; Z.piensa = 1; const r = mejorJugada(Z.ch, 4); Z.piensa = 0; if (r) { Z.ch.move(r); Z.last = [r.from, r.to]; } revisarFinal(Z); pintarAz(); }, 120); }; }
+{ const zt = zonaTablero; zonaTablero = () => { const Z = ui.az; if (Z?.modo !== "final") return zt();
+    const F = Z.F, ch = Z.ch, dest = Z.sel ? ch.moves({verbose: true}).filter(m => m.from === Z.sel).map(m => m.to) : [];
+    const obj = F.obj === "mate" ? `Da mate en ${F.lim} jugadas o menos` : F.obj === "promover" ? "Corona el peón" : F.obj === "tablas" ? `Consigue tablas o aguanta ${F.lim} jugadas` : F.obj === "capturar" ? "Gana el peón negro" : "Lección";
+    const cab = `<h2>👑 ${esc(F.n)}</h2><p class="az-turno">Juegas con <b>${Z.orient === "w" ? "blancas" : "negras"}</b> · 🎯 ${obj}${F.lim && F.obj !== "info" ? ` · jugada <b>${Z.n}</b>/${F.lim}` : ""}</p><details class="az-tec" ${Z.n === 0 ? "open" : ""}><summary>📖 La técnica</summary>${F.t}</details>`;
+    const pie = `<div class="fila-btn">${Z.estado === "jugando" ? `<button class="btn cl mini" data-act="az-pista-f">💡 Pista</button><button class="btn cl mini" data-act="az-deshacer-f">↶ Deshacer</button>` : ""}<button class="btn ${Z.estado === "jugando" ? "cl mini" : "am"}" data-act="az-final" data-id="${F.id}">↻ ${Z.estado === "jugando" ? "Reiniciar" : "Otra vez"}</button>${Z.estado !== "jugando" ? (() => { const i = FINALES.indexOf(F), sig = FINALES[i + 1]; return sig ? `<button class="btn ro" data-act="az-final" data-id="${sig.id}">Siguiente: ${esc(sig.n)} →</button>` : ""; })() : ""}</div>`;
+    return `<section class="t s12 az-zona"><button class="btn cl mini az-volver" data-act="az-salir">← Volver</button><div class="az-grid"><div>${tableroHTML(ch, {orient: Z.orient, sel: Z.sel, dest, last: Z.last, pista: Z.pista, cls: Z.estado === "bien" ? "ok" : Z.estado === "mal" ? "mal" : ""})}</div><div class="az-info">${cab}${Z.piensa ? `<p class="az-msg">🤔 Pensando…</p>` : Z.msg ? `<p class="az-msg">${Z.msg}</p>` : ""}${pie}</div></div></section>`; }; }
+Object.assign(ACT, {
+  "az-final": el => { iniciarFinal(el.dataset.id); return false; },
+  "az-pista-f": () => { const Z = ui.az; Z.msg = "🤔 Buscando…"; pintarAz(); setTimeout(() => { const m = mejorJugada(Z.ch, 4); if (m) { Z.pista = m.from; Z.sel = null; Z.msg = `💡 Mueve la pieza de ${m.from} (por ejemplo a ${m.to})`; } pintarAz(); }, 30); return false; },
+  "az-deshacer-f": () => { const Z = ui.az; if (Z.n < 1) return false; Z.ch.undo(); if (Z.ch.turn() !== Z.orient) Z.ch.undo(); Z.n = Math.max(0, Z.n - 1); Z.last = []; Z.msg = ""; pintarAz(); return false; }
+});
+{ const as = ACT["az-salir"]; ACT["az-salir"] = el => { const fin = ui.az?.modo === "final"; const r = as(el); if (fin) ui.azSub = "Finales"; return r; }; }
+{ const va = vAjedrez; vAjedrez = () => { if (ui.az && ui.az.modo !== "menu") return va(); const fin = ui.azSub === "Finales"; if (fin) ui.azSub = "Hoy"; let h = va(); if (fin) ui.azSub = "Finales";
+    h = h.replace(/<nav class="subtabs">([^]*?)<\/nav>/, (all, inner) => `<nav class="subtabs">${(fin ? inner.replace(/ class="on"/, ' class=""') : inner).replace(/(<button[^>]*data-id="Aperturas"[^>]*>Aperturas<\/button>)/, `$1<button class="${fin ? "on" : ""}" data-act="az-sub" data-id="Finales">👑 Finales</button>`)}</nav>`);
+    if (fin) h = h.replace(/<\/nav>[^]*$/, "</nav>" + vFinales());
+    else if (!ui.azSub || ui.azSub === "Hoy") h = h.replace(`<li class="${azDia().pj ? "hecha" : ""}">`, `<li class="${azDia().ap > 1 ? "hecha" : ""}"><span class="txt"><b>👑 Un final</b><br><small>Tu punto a mejorar: técnicas de mate y finales de peones y torres</small></span><button class="btn ro mini" data-act="az-sub" data-id="Finales">Practicar</button></li><li class="${azDia().pj ? "hecha" : ""}">`);
+    return h; }; VISTAS.ajedrez = vAjedrez; }
+
+/* ===================== v27: Negocio – plan de negocio real ===================== */
+const TIPOS_NEG = [["Agencia / servicios", "🚀"], ["Creadora UGC / freelance", "🎬"], ["Infoproducto / curso", "🎓"], ["Producto físico", "📦"], ["Tienda online", "🛍️"], ["App o tecnología", "📱"], ["Otro", "💡"]];
+const ETAPAS_NEG = [["Idea", "💭"], ["Validando", "🔍"], ["Lanzando", "🚀"], ["Creciendo", "🌱"], ["Escalando", "🏔️"]];
+// [clave, título, pregunta guía, ejemplo]
+const PARTES_NEG = [
+  ["La idea", "am", [
+    ["resumen", "Resumen en una frase", "¿Qué haces, para quién y qué resultado les das?", "Ayudo a marcas de belleza en LATAM a vender más en Instagram con contenido auténtico."],
+    ["problema", "Problema que resuelves", "¿Qué le duele o le cuesta a tu cliente hoy? Escribe 1 a 3 problemas.", "No tienen tiempo para crear contenido; publican sin estrategia y no venden."],
+    ["cliente", "Cliente ideal", "Edad, país, tipo de negocio, qué le preocupa, dónde pasa el tiempo.", "Emprendedoras de 25 a 40 años con tienda online que facturan pero no tienen equipo."],
+    ["propuesta", "Propuesta de valor", "¿Por qué te elegirían a ti y no a otra persona?", "Contenido humano + procesos con IA: calidad de agencia a precio de freelance."]]],
+  ["Qué vendes", "ro", [
+    ["solucion", "Productos o servicios", "Describe qué vendes. Los precios y costos van en «Números».", "3 planes mensuales + paquetes sueltos de videos UGC."],
+    ["ingresos", "Cómo entra el dinero", "¿Pago único, mensualidad, comisión, anticipo? ¿Cómo cobras?", "Mensualidad con 50 % de anticipo; paquetes pagados por adelantado."]]],
+  ["Cómo llegas", "ma", [
+    ["canales", "Canales", "¿Dónde te encuentran y dónde compran? Redes, web, referidos, ferias…", "Instagram (principal), LinkedIn para empresas, referidos de clientas."],
+    ["relacion", "Relación con clientes", "¿Cómo los atiendes y fidelizas? Onboarding, seguimiento, comunidad.", "Reunión mensual de resultados, grupo de WhatsApp y reporte bonito."],
+    ["marketing", "Plan de marketing y ventas", "¿Qué harás cada semana para conseguir clientes? Contenido, prospección, anuncios.", "3 posts por semana + 10 mensajes a prospectos + 1 caso de éxito al mes."],
+    ["competencia", "Competencia", "¿Quién más lo hace? ¿Qué hacen bien y en qué eres distinta?", "Agencias grandes (caras y lentas) y freelancers sueltos (sin estrategia)."]]],
+  ["Cómo funciona", "vi", [
+    ["actividades", "Actividades clave", "Lo que tienes que hacer sí o sí para que el negocio funcione.", "Crear contenido, estrategia, edición, atención a clientes, reportes."],
+    ["recursos", "Recursos clave", "Herramientas, equipo, conocimientos, dinero que necesitas.", "Celular, luz, Canva, CapCut, Meta Business, portafolio."],
+    ["aliados", "Aliados", "Personas o empresas que te ayudan: proveedores, socias, freelancers.", "Fotógrafa, diseñador web, contador."],
+    ["legal", "Legal y operación", "Registro, facturación, contratos, políticas de pago.", "RUT, contrato de servicios, política de anticipo y de cambios."]]],
+  ["Dinero y riesgos", "cr", [
+    ["costos", "Costos principales", "Lo que pagas para operar. Los montos van en «Números».", "Suscripciones, freelancers, anuncios, internet."],
+    ["riesgos", "Riesgos y plan B", "¿Qué podría salir mal y qué harías?", "Depender de 1 cliente grande → tener mínimo 3 clientes activos."]]]
+];
+const CLAVES_NEG = PARTES_NEG.flatMap(g => g[2].map(p => p[0]));
+const negs = () => db.negocios ||= [];
+const negSel = () => { const L = negs(); return porId(L, ui.negSel) || L[0]; };
+const negDe = n => { n.plan ||= {}; n.prods ||= []; n.fijos ||= []; n.hitos ||= []; n.etapa ??= 0; n.mon ||= db.ajustes.moneda || "COP"; return n; };
+const negPct = n => pct(CLAVES_NEG.filter(k => (n.plan[k] || "").trim()).length + (n.prods.length ? 1 : 0) + (n.fijos.length ? 1 : 0), CLAVES_NEG.length + 2);
+const emNeg = n => (TIPOS_NEG.find(t => t[0] === n.tipo) || TIPOS_NEG[6])[1];
+function numsNeg(n) {
+  const ing = n.prods.reduce((s, p) => s + (+p.precio || 0) * (+p.ventas || 0), 0), varc = n.prods.reduce((s, p) => s + (+p.costo || 0) * (+p.ventas || 0), 0),
+    fij = n.fijos.reduce((s, f) => s + (+f.m || 0), 0), util = ing - varc - fij, uds = n.prods.reduce((s, p) => s + (+p.ventas || 0), 0),
+    mU = uds ? (ing - varc) / uds : (n.prods.length ? n.prods.reduce((s, p) => s + (+p.precio || 0) - (+p.costo || 0), 0) / n.prods.length : 0);
+  return {ing, varc, fij, util, margen: ing ? Math.round(100 * util / ing) : 0, eq: mU > 0 ? Math.ceil(fij / mU) : null, uds};
+}
+function negCabecera(n) {
+  return `<section class="t s12 neg-cab"><div class="neg-top"><span class="neg-em">${emNeg(n)}</span><div style="flex:1;min-width:180px"><h2 style="margin:0">${esc(n.n)}</h2><p class="sub">${esc(n.tipo || "")} · plan ${negPct(n)}% completo</p></div>${anilloM(negPct(n), 62)}
+      ${negs().length > 1 ? `<select data-neg-sel aria-label="Negocio">${negs().map(x => `<option value="${x.id}" ${x.id === n.id ? "selected" : ""}>${emNeg(x)} ${esc(x.n)}</option>`).join("")}</select>` : ""}
+      <button class="btn cl mini" data-act="neg-nuevo-ver">+ Otro negocio</button></div>
+    <div class="neg-etapas">${ETAPAS_NEG.map((e, i) => `<button class="${i === n.etapa ? "on" : i < n.etapa ? "ya" : ""}" data-act="neg-etapa" data-id="${i}"><span>${e[1]}</span>${e[0]}</button>`).join("")}</div></section>`;
+}
+function negNuevo(primero) {
+  return `<section class="t s12 neg-nuevo"><h2>${primero ? "💼 Arma el plan de tu negocio" : "Nuevo negocio"}</h2>
+    <p class="sub">Un plan de negocio de verdad: idea, cliente, qué vendes, cómo llegas, cómo funciona, números y riesgos. Lo puedes ver como lienzo y calcular si te dan las cuentas.</p>
+    ${`<div class="fila-btn" style="margin:12px 0"><button class="btn am" data-act="neg-alma">🌸 Empezar con Alma Studio (ya tengo tus datos)</button><button class="btn ro" data-act="neg-ugc">🎬 Mi negocio de UGC</button></div>`}
+    <form class="f" data-form="neg-nuevo"><label class="campo">Nombre<input name="n" required placeholder="Ej. Mi tienda de accesorios"></label>
+      <label class="campo">Tipo de negocio<select name="tipo">${TIPOS_NEG.map(t => `<option>${t[0]}</option>`).join("")}</select></label>
+      <label class="campo">Moneda<select name="mon">${["COP", "USD", "MXN", "EUR"].map(m => `<option ${m === (db.ajustes.moneda || "COP") ? "selected" : ""}>${m}</option>`).join("")}</select></label>
+      <button class="btn">Crear plan</button>${primero ? "" : `<button type="button" class="btn cl" data-act="neg-nuevo-ver">Cancelar</button>`}</form></section>`;
+}
+function negPlan(n) {
+  const foco = ui.negFoco;
+  return PARTES_NEG.map(([g, tono, ps], gi) => `<section class="t s12 neg-grupo g-${tono}"><h2><span class="neg-n">${gi + 1}</span> ${g} <span class="chip">${ps.filter(p => (n.plan[p[0]] || "").trim()).length}/${ps.length}</span></h2>
+    <div class="neg-partes">${ps.map(([k, t, q, ej]) => { const v = n.plan[k] || "";
+      return `<div class="neg-p ${v.trim() ? "ok" : ""} ${foco === k ? "foco" : ""}" id="np-${k}"><label><b>${v.trim() ? "✓ " : ""}${t}</b><small>${q}</small>
+        <textarea data-neg-p="${k}" rows="${Math.min(8, Math.max(3, v.split("\n").length + 1))}" placeholder="Ej. ${esc(ej)}">${esc(v)}</textarea></label>
+        ${k === "solucion" ? `<p class="sub">${n.prods.length ? n.prods.map(p => `<span class="chip">${esc(p.n)} · ${dinero(p.precio, n.mon)}</span>`).join(" ") : ""} <button class="btn cl mini" data-act="sub" data-s="negocio" data-id="Números">💰 Precios en Números</button></p>` : ""}
+        ${k === "costos" ? `<p class="sub">${n.fijos.length ? `Fijos al mes: <b>${dinero(numsNeg(n).fij, n.mon)}</b>` : ""} <button class="btn cl mini" data-act="sub" data-s="negocio" data-id="Números">💰 Costos en Números</button></p>` : ""}</div>`; }).join("")}</div></section>`).join("")
+    + `<section class="t s12"><div class="fila-btn"><button class="btn cl mini" data-act="neg-imprimir">🖨️ Imprimir o guardar PDF</button><button class="btn cl mini" data-act="neg-borrar">🗑️ Borrar este plan</button></div></section>`;
+}
+function negLienzo(n) {
+  const c = (k, t, cls = "") => { const v = (n.plan[k] || "").trim(); return `<button class="lz-c ${cls} ${v ? "" : "vacia"}" data-act="neg-ir" data-id="${k}"><b>${t}</b><span>${v ? esc(v).replace(/\n/g, "<br>") : "Toca para escribir"}</span></button>`; };
+  const N = numsNeg(n);
+  return `<section class="t s12"><h2>🧩 Lienzo de mi negocio</h2><p class="sub">Todo tu modelo en una sola hoja (lienzo de modelo de negocio). Toca un bloque para editarlo.</p>
+    <div class="lienzo">${c("aliados", "🤝 Aliados", "a")}${c("actividades", "⚙️ Actividades clave", "b")}${c("recursos", "🧰 Recursos clave", "c")}${c("propuesta", "💎 Propuesta de valor", "d")}${c("relacion", "💌 Relación con clientes", "e")}${c("canales", "📣 Canales", "f")}${c("cliente", "🎯 Cliente ideal", "g")}
+      <button class="lz-c h" data-act="neg-ir" data-id="costos"><b>💸 Costos</b><span>${esc(n.plan.costos || "")}${N.fij ? `<br><em>Fijos: ${dinero(N.fij, n.mon)}/mes</em>` : ""}</span></button>
+      <button class="lz-c i" data-act="neg-ir" data-id="ingresos"><b>💰 Ingresos</b><span>${esc(n.plan.ingresos || "")}${n.prods.length ? `<br><em>${n.prods.map(p => `${esc(p.n)} ${dinero(p.precio, n.mon)}`).join(" · ")}</em>` : ""}</span></button></div>
+    <div class="lz-pie">${c("problema", "😣 Problema")}${c("competencia", "🥊 Competencia")}${c("riesgos", "⚠️ Riesgos")}</div>
+    <div class="fila-btn" style="margin-top:12px"><button class="btn cl mini" data-act="neg-imprimir">🖨️ Imprimir lienzo</button></div></section>`;
+}
+function negNumeros(n) {
+  const N = numsNeg(n), mx = Math.max(N.ing, N.varc + N.fij, 1), mes = hoy().slice(0, 7);
+  const real = movsMes(mes).filter(x => x.tipo === "ingreso" && (["Negocio", "Ventas"].includes(x.cat) || (/alma/i.test(n.n) && String(x.origen || "").startsWith("alma:")) || (/ugc/i.test(n.n + n.tipo) && String(x.origen || "").startsWith("colab:")))).reduce((s, x) => s + x.m, 0);
+  const fila = p => `<tr><td><input data-neg-prod="${p.id}" data-k="n" value="${esc(p.n)}" aria-label="Nombre"></td><td><input type="number" min="0" step="any" data-neg-prod="${p.id}" data-k="precio" value="${p.precio || 0}" aria-label="Precio"></td><td><input type="number" min="0" step="any" data-neg-prod="${p.id}" data-k="costo" value="${p.costo || 0}" aria-label="Costo"></td><td><input type="number" min="0" step="any" data-neg-prod="${p.id}" data-k="ventas" value="${p.ventas || 0}" aria-label="Ventas al mes"></td><td>${dinero((+p.precio || 0) * (+p.ventas || 0), n.mon)}</td><td><button class="x" data-act="neg-prod-borrar" data-id="${p.id}" aria-label="Borrar">✕</button></td></tr>`;
+  return `<section class="t s12 neg-kpi"><div class="kpi am"><small>Ingresos esperados / mes</small><b>${dinero(N.ing, n.mon)}</b></div><div class="kpi ro"><small>Costos / mes</small><b>${dinero(N.varc + N.fij, n.mon)}</b></div>
+      <div class="kpi ${N.util >= 0 ? "ok" : "mal"}"><small>Te queda (utilidad)</small><b>${dinero(N.util, n.mon)}</b><span>${N.margen}% de margen</span></div>
+      <div class="kpi"><small>Punto de equilibrio</small><b>${N.eq == null ? "—" : N.eq + " ventas"}</b><span>al mes para cubrir costos fijos</span></div></section>
+    <section class="t s8"><h2>💰 Lo que vendes</h2><p class="sub">Precio por unidad, lo que te cuesta hacerla y cuántas esperas vender al mes (${n.mon}).</p>
+      <div class="neg-tabla"><table><thead><tr><th>Producto o servicio</th><th>Precio</th><th>Costo</th><th>Ventas/mes</th><th>Total</th><th></th></tr></thead><tbody>${n.prods.map(fila).join("") || `<tr><td colspan="6" class="vacio">Agrega tu primer producto o servicio</td></tr>`}</tbody></table></div>
+      <form class="f" data-form="neg-prod"><input name="n" placeholder="Ej. Plan Florece" required><input name="precio" type="number" min="0" step="any" placeholder="Precio" required><input name="costo" type="number" min="0" step="any" placeholder="Costo"><input name="ventas" type="number" min="0" step="any" placeholder="Ventas/mes"><button class="btn">+</button></form></section>
+    <section class="t"><h2>🧾 Costos fijos al mes</h2>${n.fijos.map(f => `<div class="fila-x"><span>${esc(f.n)}</span><b>${dinero(f.m, n.mon)}</b><button class="x" data-act="neg-fijo-borrar" data-id="${f.id}" aria-label="Borrar">✕</button></div>`).join("") || `<p class="vacio">Ej. Canva, internet, freelancer, anuncios</p>`}
+      <form class="f" data-form="neg-fijo"><input name="n" placeholder="Concepto" required><input name="m" type="number" min="0" step="any" placeholder="Monto" required><button class="btn">+</button></form></section>
+    <section class="t s8"><h2>📊 Cómo se reparte</h2><div class="neg-barras">
+      <div><span>Ingresos</span><i style="width:${100 * N.ing / mx}%;background:var(--am)"></i><b>${dinero(N.ing, n.mon)}</b></div>
+      <div><span>Costos variables</span><i style="width:${100 * N.varc / mx}%;background:var(--ro)"></i><b>${dinero(N.varc, n.mon)}</b></div>
+      <div><span>Costos fijos</span><i style="width:${100 * N.fij / mx}%;background:var(--vi)"></i><b>${dinero(N.fij, n.mon)}</b></div>
+      <div><span>Utilidad</span><i style="width:${100 * Math.max(0, N.util) / mx}%;background:var(--ma)"></i><b>${dinero(N.util, n.mon)}</b></div></div>
+      <p class="sub" style="margin-top:10px">${N.util < 0 ? "Con estos números aún pierdes dinero: sube precios, baja costos o vende más." : N.ing ? `Por cada ${dinero(100, n.mon)} que vendes te quedan ${dinero(N.margen, n.mon)}.` : "Agrega productos para ver tus números."}</p></section>
+    <section class="t"><h2>📅 Real este mes</h2><p class="num" style="font-size:1.8rem">${dinero(real)}</p><p class="sub">Ingresos de Finanzas (Negocio, Ventas${/alma/i.test(n.n) ? ", cobros de Alma" : ""}${/ugc/i.test(n.n + n.tipo) ? ", pagos de marcas" : ""}). ${N.ing ? `Vas en ${pct(real, N.ing)}% de lo esperado.` : ""}</p>${N.ing ? `<div class="barra-p"><div style="width:${Math.min(100, pct(real, N.ing))}%"></div></div>` : ""}</section>`;
+}
+function negHitos(n) {
+  const H = [...n.hitos].sort((a, b) => (a.f || "9") < (b.f || "9") ? -1 : 1), hechos = H.filter(h => h.hecha).length;
+  return `<section class="t s8"><h2>🏁 Hitos del negocio</h2><p class="sub">Los grandes pasos con fecha. Aparecen en tu agenda.</p>
+      ${H.map(h => `<div class="fila-x ${h.hecha ? "hecho" : ""}"><button class="chk ${h.hecha ? "on" : ""}" data-act="neg-hito" data-id="${h.id}" aria-label="Hecho">${h.hecha ? "✓" : ""}</button><span>${esc(h.t)}</span>${h.f ? `<span class="chip">📅 ${fCorta(h.f)}</span>` : ""}<button class="x" data-act="neg-hito-borrar" data-id="${h.id}" aria-label="Borrar">✕</button></div>`).join("") || `<p class="vacio">Ej. Primer cliente, lanzar web, 3 testimonios</p>`}
+      <form class="f" data-form="neg-hito"><input name="t" placeholder="Nuevo hito" required><input name="f" type="date" aria-label="Fecha"><button class="btn">+</button></form>
+      ${!H.length ? `<button class="btn cl mini" data-act="neg-hitos-ej">✨ Sugerir hitos para ${esc(ETAPAS_NEG[n.etapa][0].toLowerCase())}</button>` : ""}</section>
+    <section class="t am"><h2>Avance</h2>${anilloM(pct(hechos, H.length), 90)}<p class="sub" style="margin-top:8px">${hechos} de ${H.length} hitos logrados.</p>
+      <h3 style="margin-top:14px">Metas de negocio</h3>${db.metas.filter(m => m.area === "Negocio").map(m => `<div class="fila-meta"><div class="top"><span>${esc(m.t)}</span><span>${progMeta(m)}%</span></div><div class="barra-p"><div style="width:${progMeta(m)}%"></div></div></div>`).join("") || `<p class="vacio">Crea metas con el área Negocio</p>`}</section>`;
+}
+const HITOS_EJ = [["Definir cliente ideal y propuesta", "Hablar con 10 posibles clientes", "Validar precio con 3 personas"], ["Oferta piloto con 3 clientes", "Conseguir 3 testimonios", "Ajustar precios"],
+  ["Lanzar redes y portafolio", "Primeras 5 ventas", "Registrar el negocio"], ["Llegar a la meta de ingreso mensual", "Documentar procesos", "Primer aliado o freelancer"], ["Delegar producción", "Nuevo producto o plan", "Duplicar ingresos"]];
+{ const vn0 = vNegocio;
+  vNegocio = () => {
+    if (!negs().length || ui.negNuevo) return negNuevo(!negs().length) + (negs().length ? "" : vn0());
+    const n = negDe(negSel()), S = ["Mi plan", "Lienzo", "Números", "Hitos", "Tareas"], s = subDe("negocio", S);
+    const cuerpo = s === "Mi plan" ? negPlan(n) : s === "Lienzo" ? negLienzo(n) : s === "Números" ? negNumeros(n) : s === "Hitos" ? negHitos(n) : vn0();
+    return subtabs("negocio", S) + negCabecera(n) + cuerpo;
+  }; VISTAS.negocio = vNegocio; }
+const nuevoNeg = o => { const n = negDe({id: uid(), creado: hoy(), ...o}); negs().push(n); ui.negSel = n.id; ui.negNuevo = false; ui.sub.negocio = "Mi plan"; return n; };
+Object.assign(ACT, {
+  "neg-nuevo-ver": () => { ui.negNuevo = !ui.negNuevo; },
+  "neg-etapa": el => { negSel().etapa = +el.dataset.id; },
+  "neg-ir": el => { ui.negFoco = el.dataset.id; ui.sub.negocio = "Mi plan"; setTimeout(() => { const t = document.querySelector(`#np-${el.dataset.id} textarea`); t?.scrollIntoView({block: "center", behavior: "smooth"}); t?.focus(); }, 80); },
+  "neg-alma": () => { const A = almaC(), M = A.marca || {};
+    nuevoNeg({n: "Alma Studio", tipo: "Agencia / servicios", mon: A.meta?.mon || "USD", etapa: 1, plan: {resumen: [M.eslogan, M.mision].filter(Boolean).join("\n"), cliente: M.cliente || "", propuesta: M.diferencial || "", canales: M.redes || "",
+      solucion: "Planes mensuales de redes sociales para marcas, más extras por proyecto.", ingresos: "Mensualidades por plan, con anticipo al iniciar. Extras cobrados por proyecto.", relacion: "Onboarding con brief, reunión de arranque, reporte mensual y grupo de comunicación.",
+      actividades: "Estrategia, creación de contenido, edición, community management, reportes.", legal: "RUT y facturación, contrato de servicios, política de anticipo."},
+      prods: A.planes.map(p => ({id: uid(), n: p.n, precio: +p.precio || 0, costo: 0, ventas: 0}))});
+    aviso("Plan creado con tus datos de Alma Studio ✨"); },
+  "neg-ugc": () => { nuevoNeg({n: "Saray UGC", tipo: "Creadora UGC / freelance", mon: "USD", etapa: 2, plan: {resumen: "Creo videos UGC auténticos para marcas de moda, belleza, viajes, apps, mascotas y comida.", canales: "Portafolio en Canva, Instagram, TikTok, LinkedIn, plataformas UGC y correo directo a marcas.",
+      ingresos: "Pago por video o por paquete; derechos de uso y anuncios se cobran aparte."}, prods: (col("tarifas") || []).slice(0, 8).map(t => ({id: uid(), n: t.servicio || "Paquete", precio: +t.precio || 0, costo: 0, ventas: 0}))});
+    aviso("Plan de UGC creado ✨"); },
+  "neg-borrar": () => { const n = negSel(); if (!confirm(`¿Borrar el plan «${n.n}»? Las tareas del tablero se quedan.`)) return false; db.negocios = negs().filter(x => x !== n); ui.negSel = null; },
+  "neg-imprimir": () => { setTimeout(() => print(), 100); return false; },
+  "neg-prod-borrar": el => { const n = negSel(); n.prods = n.prods.filter(p => p.id !== el.dataset.id); },
+  "neg-fijo-borrar": el => { const n = negSel(); n.fijos = n.fijos.filter(p => p.id !== el.dataset.id); },
+  "neg-hito": el => { const h = porId(negSel().hitos, el.dataset.id); h.hecha = !h.hecha; if (h.hecha) fiesta(40); },
+  "neg-hito-borrar": el => { const n = negSel(); n.hitos = n.hitos.filter(h => h.id !== el.dataset.id); },
+  "neg-hitos-ej": () => { const n = negSel(); HITOS_EJ[n.etapa].forEach(t => n.hitos.push({id: uid(), t, hecha: false})); }
+});
+FORM["neg-nuevo"] = d => { nuevoNeg({n: d.n.trim(), tipo: d.tipo, mon: d.mon}); };
+FORM["neg-prod"] = d => { negSel().prods.push({id: uid(), n: d.n.trim(), precio: +d.precio || 0, costo: +d.costo || 0, ventas: +d.ventas || 0}); };
+FORM["neg-fijo"] = d => { negSel().fijos.push({id: uid(), n: d.n.trim(), m: +d.m || 0}); };
+FORM["neg-hito"] = d => { negSel().hitos.push({id: uid(), t: d.t.trim(), f: d.f || "", hecha: false}); };
+document.addEventListener("change", e => { const t = e.target;
+  if (t.matches?.("select[data-neg-sel]")) { ui.negSel = t.value; pintar(); }
+  else if (t.matches?.("textarea[data-neg-p]")) { const n = negSel(); n.plan[t.dataset.negP] = t.value; t.closest(".neg-p")?.classList.toggle("ok", !!t.value.trim()); guardar(); }
+  else if (t.matches?.("input[data-neg-prod]")) { const p = porId(negSel().prods, t.dataset.negProd); if (p) { p[t.dataset.k] = t.dataset.k === "n" ? t.value : +t.value || 0; guardar(); pintar(); } } });
+// hitos del negocio en el calendario
+{ const ie0 = eventosExtra; eventosExtra = () => { const ev = ie0(); try { negs().forEach(n => (n.hitos || []).filter(h => h.f && !h.hecha).forEach(h => { const f2 = fecha(h.f); f2.setDate(f2.getDate() + 1); ev.push({id: `x|tablero|${h.id}|f`, title: `🏁 ${n.n}: ${h.t}`, start: fecha(h.f), end: f2, allDay: true, backgroundColor: PAL.am, textColor: PAL.ma}); })); } catch {} return ev; }; }
+
+/* ===================== v27: Mi cerebro más visual ===================== */
+function cerDona(ns) {
+  const K = Object.keys(TIPOS_N), cu = K.map(k => ns.filter(n => (n.tipo || "Pensamiento") === k).length), T = cu.reduce((a, b) => a + b, 0) || 1, R = 46, L = 2 * Math.PI * R; let off = 0;
+  return `<div class="cv-dona"><svg viewBox="0 0 120 120" width="130" height="130" aria-hidden="true"><circle cx="60" cy="60" r="${R}" fill="none" stroke="rgba(20,33,61,.08)" stroke-width="18"/>${K.map((k, i) => { if (!cu[i]) return ""; const l = L * cu[i] / T, s = `<circle cx="60" cy="60" r="${R}" fill="none" stroke="${TIPOS_N[k][1]}" stroke-width="18" stroke-dasharray="${l} ${L - l}" stroke-dashoffset="${-off}" transform="rotate(-90 60 60)"/>`; off += l; return s; }).join("")}
+    <text x="60" y="58" text-anchor="middle" font-size="22" font-weight="800" fill="currentColor">${ns.length}</text><text x="60" y="76" text-anchor="middle" font-size="10" fill="currentColor">notas</text></svg>
+    <div class="cv-ley">${K.map((k, i) => `<button class="${(ui.cerFiltro || "") === k ? "on" : ""}" data-act="cer-filtro" data-id="${(ui.cerFiltro || "") === k ? "" : k}"><i style="background:${TIPOS_N[k][1]}"></i>${TIPOS_N[k][0]} ${k} <b>${cu[i]}</b></button>`).join("")}</div></div>`;
+}
+function cerCalor(ns) {
+  const cuenta = {}; ns.forEach(n => { const d = (n.fecha || n.creado || "").slice(0, 10); if (d) cuenta[d] = (cuenta[d] || 0) + 1; });
+  const fin = hoy(), ini = masDias(fin, -7 * 12 + 1 - ((fecha(fin).getDay() + 6) % 7)); const dias = []; for (let d = ini; d <= fin; d = masDias(d, 1)) dias.push(d);
+  const racha = (() => { let r = 0, d = fin; if (!cuenta[d]) d = masDias(d, -1); while (cuenta[d]) { r++; d = masDias(d, -1); } return r; })();
+  return `<div class="cv-calor"><div class="cv-hm">${dias.map(d => `<i title="${fCorta(d)}: ${cuenta[d] || 0}" style="opacity:${cuenta[d] ? Math.min(1, .35 + cuenta[d] * .22) : 1};background:${cuenta[d] ? "var(--ro)" : "rgba(20,33,61,.08)"}"></i>`).join("")}</div>
+    <p class="sub">🔥 ${racha} día${racha === 1 ? "" : "s"} seguidos anotando · ${Object.keys(cuenta).filter(d => d >= ini).length} días con ideas en 12 semanas</p></div>`;
+}
+function cerTablero() {
+  const ns = col("notas"), f = ui.cerFiltro || "", q = (ui.cerQ || "").toLowerCase();
+  const l = [...ns].filter(n => (!f || (n.tipo || "Pensamiento") === f) && (!q || (n.titulo + " " + (n.texto || "") + " " + (n.temas || "")).toLowerCase().includes(q))).sort((a, b) => (b.fecha || b.creado || "").localeCompare(a.fecha || a.creado || ""));
+  const cuenta = {}; ns.forEach(n => temasDe(n).forEach(t => cuenta[t] = (cuenta[t] || 0) + 1)); const top = Object.entries(cuenta).sort((a, b) => b[1] - a[1]).slice(0, 12), mx = top[0]?.[1] || 1;
+  const conex = n => vecinos(n.id).length;
+  return `<section class="t s4 cv-panel"><h2>🎨 Así piensas</h2>${cerDona(ns)}</section>
+    <section class="t s4 cv-panel"><h2>🫧 Tus temas</h2><div class="cv-burbujas">${top.map(([t, k], i) => `<button data-act="cer-sel" data-id="t:${esc(t)}" style="--s:${48 + 52 * k / mx}px;font-size:${Math.min((48 + 52 * k / mx) / 7.5 + 4, (48 + 52 * k / mx) * 1.35 / (t.length + 1)).toFixed(1)}px;--c:${["var(--ro)", "var(--am)", "var(--ma2)", "var(--vi2)", "var(--ro2)", "var(--am2)"][i % 6]}">#${esc(t)}<small>${k}</small></button>`).join("") || `<p class="vacio">Ponle temas a tus notas y aparecerán aquí como burbujas.</p>`}</div></section>
+    <section class="t s4 cv-panel"><h2>📅 Tu ritmo</h2>${cerCalor(ns)}</section>
+    <section class="t s12"><div class="cv-barra"><input class="buscar" data-cer-q placeholder="Buscar en mi tablero…" value="${esc(ui.cerQ || "")}">${btnNuevo("notas", "+ Nota con foto", "mini")}</div>
+      <div class="cv-muro">${l.map((n, i) => { const [ic, c] = TIPOS_N[n.tipo] || TIPOS_N.Pensamiento, k = conex(n);
+        return `<button class="cv-nota ${n.foto ? "foto" : ""} ${n.tipo === "Cita" ? "cita" : ""}" data-act="cer-sel" data-id="${n.id}" style="--c:${c};--r:${((i * 37) % 7 - 3) * .6}deg">
+          ${n.foto ? `<img src="${n.foto}" alt="" loading="lazy">` : `<span class="cv-ic">${ic}</span>`}
+          <b>${esc(n.titulo)}</b>${n.texto ? `<p>${esc(n.texto.slice(0, 160))}${n.texto.length > 160 ? "…" : ""}</p>` : ""}
+          <span class="cv-pie">${temasDe(n).slice(0, 3).map(t => `<em>#${esc(t)}</em>`).join("")}${k ? `<em class="hilo">🧵 ${k}</em>` : ""}</span></button>`; }).join("") || `<p class="vacio" style="padding:20px">${ns.length ? "Nada con ese filtro." : "Anota tu primera idea arriba: aparecerá aquí como una tarjeta."}</p>`}</div></section>
+    ${ui.cerSel ? `<section class="t s12 panel-n">${ui.cerSel.startsWith("t:") ? panelTema(ui.cerSel.slice(2)) : porId(ns, ui.cerSel) ? panelNota(porId(ns, ui.cerSel)) : ""}</section>` : ""}`;
+}
+{ const vc0 = vCerebro;
+  vCerebro = () => { const S = ["Tablero", "Mapa", "Notas", "Temas"], s = subDe("ideas", S);
+    if (s !== "Tablero") return vc0().replace(/<nav class="subtabs"[^]*?<\/nav>/, subtabs("ideas", S));
+    const html = vc0(), i = html.indexOf('<nav class="subtabs"'); return html.slice(0, i) + subtabs("ideas", S) + cerTablero(); };
+  VISTAS.ideas = vCerebro; }
 
 window.__hub = {get ui() { return ui; }};
 /* =========================================================
