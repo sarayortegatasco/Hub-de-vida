@@ -1550,12 +1550,12 @@ function cicCal(S) {
   const sel = ui.cdia ||= hoy();
   const celdas = Array.from({length: diasMes}, (_, i) => {
     const k = `${mes}-${String(i + 1).padStart(2, "0")}`, F = S.ult ? faseDe(k, S) : null, d = S.c.dias[k] || {};
-    const marcas = (d.flujo ? "<i class='gota'></i>" : "") + (F?.f === "ovu" ? "<i class='estrella'>★</i>" : "") + (Object.keys(d).some(x => x !== "flujo" && d[x] != null && d[x] !== "") ? "<i class='punto'></i>" : "");
+    const marcas = (d.flujo ? "<i class='gota'></i>" : "") + (F?.f === "ovu" ? "<i class='estrella'>★</i>" : "") + (Object.keys(d).some(x => !["flujo", "sexo", "mast"].includes(x) && d[x] != null && d[x] !== "") ? "<i class='punto'></i>" : "") + (d.sexo || d.mast ? `<i class='int'>${d.sexo ? "❤️" : ""}${d.mast ? "💜" : ""}</i>` : "");
     return `<button class="${F ? "f-" + F.f : ""} ${F?.pred ? "pred" : ""} ${d.flujo >= 2 ? "sangra" : ""} ${k === sel ? "sel" : ""} ${k === hoy() ? "hoy" : ""}" data-act="cdia" data-id="${k}" aria-label="${fLarga(k)}${F ? ", " + FASES[F.f][0] : ""}">${i + 1}${marcas}</button>`;
   }).join("");
   return `<div class="cal-nav"><button class="btn cl mini" data-act="cmes" data-id="-1" aria-label="Mes anterior">‹</button><b>${nombre}</b><button class="btn cl mini" data-act="cmes" data-id="1" aria-label="Mes siguiente">›</button></div>
     <div class="mes-g cal-ciclo">${["L", "M", "X", "J", "V", "S", "D"].map(x => `<b>${x}</b>`).join("")}${"<i></i>".repeat(primero)}${celdas}</div>
-    <div class="leyenda"><span><i class="f-men"></i>Menstrual</span><span><i class="f-fol"></i>Folicular</span><span><i class="f-fer"></i>Fértil</span><span><i class="f-ovu"></i>Ovulación</span><span><i class="f-lut"></i>Lútea</span><span><i class="f-men pred"></i>Previsto</span></div>`;
+    <div class="leyenda"><span><i class="f-men"></i>Menstrual</span><span><i class="f-fol"></i>Folicular</span><span><i class="f-fer"></i>Fértil</span><span><i class="f-ovu"></i>Ovulación</span><span><i class="f-lut"></i>Lútea</span><span><i class="f-men pred"></i>Previsto</span><span>❤️ Relaciones</span><span>💜 Masturbación</span></div>`;
 }
 
 function cicDia(S) {
@@ -1572,7 +1572,7 @@ function cicDia(S) {
     <h3>Sueño y apetito</h3><div class="f" style="margin-top:0"><label class="campo">Horas de sueño<input type="number" min="0" max="16" step="0.5" data-cin="sueno" value="${esc(d.sueno ?? "")}"></label></div>
     ${opcT("dormir", ["Dormí mal", "Regular", "Dormí bien"], d.dormir)}${opcT("apetito", ["Poco apetito", "Normal", "Mucho apetito"], d.apetito)}
     <h3>Cuerpo y piel</h3><div class="opc">${TOGGLES.map(([kk, t]) => `<button class="${d[kk] ? "on" : ""}" data-act="cset" data-k="${kk}" data-v="1">${t}</button>`).join("")}</div>
-    <h3>Actividad sexual <span class="sub">(opcional)</span></h3>${opcT("sexo", ["Con protección", "Sin protección"], d.sexo)}
+    <h3>Vida íntima <span class="sub">(opcional, solo tú lo ves)</span></h3><div class="opc intima">${["Con protección", "Sin protección"].map(t => `<button class="${d.sexo === t ? "on" : ""}" data-act="cset" data-k="sexo" data-v="${t}">❤️ Relaciones · ${t.toLowerCase()}</button>`).join("")}<button class="${d.mast ? "on" : ""}" data-act="cset" data-k="mast" data-v="1">💜 Masturbación</button></div>
     <h3>Medicamentos</h3>
     ${S.c.pastilla.on ? `<div class="opc"><button class="${d.pastilla ? "on" : ""}" data-act="cset" data-k="pastilla" data-v="1">💊 Tomé mi ${esc(S.c.pastilla.nombre || "pastilla")}</button></div>` : ""}
     <input data-cin="meds" value="${esc(d.meds || "")}" placeholder="Ej: ibuprofeno 400 mg" style="width:100%;margin-top:6px">

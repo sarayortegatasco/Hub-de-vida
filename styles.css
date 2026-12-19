@@ -1425,3 +1425,4 @@ body[data-fondo=flores] main{background-image:url("data:image/svg+xml,%3Csvg xml
 .hab-diabar input[type=date]{border:0;background:transparent;font:inherit;margin-left:4px}.hab-diabar.pasado{background:var(--am);border:2px solid var(--vi)}.hab-diatxt{flex-basis:100%;color:var(--vi)}
 .hab-minimo{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0;padding:8px 10px;border-radius:12px;background:rgba(255,233,138,.45);font-size:.9rem}
 .hab-minimo input{flex:1;min-width:140px;border:1.5px solid rgba(20,33,61,.2);border-radius:10px;padding:6px 10px;font:inherit}
+.cal-ciclo button .int{position:absolute;top:1px;right:2px;font-size:.8rem;font-style:normal;line-height:1;pointer-events:none}
