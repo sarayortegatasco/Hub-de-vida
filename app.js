@@ -34,7 +34,9 @@ try {
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const hoy = () => iso(new Date());
+let HOYX = null; // día que se está registrando en Hábitos (para marcar días pasados)
+const hoyReal = () => iso(new Date());
+const hoy = () => HOYX || iso(new Date());
 const fecha = s => new Date(s + "T00:00");
 const masDias = (s, n) => { const d = fecha(s); d.setDate(d.getDate() + n); return iso(d); };
 const difDias = (a, b) => Math.round((fecha(b) - fecha(a)) / 864e5);
@@ -6356,6 +6358,29 @@ document.addEventListener("change", e => { if (e.target.matches?.("[data-wr-foto
 FORM["wr-add"] = d => { (db.wrapped ||= {momentos: []}).momentos.push({id: uid(), d: d.d || hoy(), t: d.t.trim(), cat: d.cat, foto: wrFoto}); wrFoto = ""; fiesta(40); aviso("Momento guardado ⭐"); };
 VISTAS.wrapped = vWrapped;
 
+
+
+// ---------- Hábitos: mi mínimo visible en cada tarjeta ----------
+{ const tc = tarjetaCrear; tarjetaCrear = h => { let html = tc(h); const min = h.dias[hoy()] === "min";
+    const bloque = h.minimo ? `<div class="hab-minimo"><span>🪶 <b>Mi mínimo:</b> ${esc(h.minimo)}</span>${h.med ? `<button class="btn ${min ? "am" : "cl"} mini" data-act="hab-min" data-id="${h.id}">${min ? "✓ " : ""}Hice el mínimo</button>` : ""}<button class="enlace-b" data-act="hab-min-ed" data-id="${h.id}">Cambiar</button></div>`
+      : `<form class="hab-minimo" data-form="hab-minimo" data-id="${h.id}"><span>🪶 <b>¿Cuál es tu mínimo?</b></span><input name="m" placeholder="${h.med ? "Ej. 1 vaso, 1 página, 5 minutos" : "Ej. 2 minutos, 1 página"}" required><button class="btn cl mini">Guardar</button></form>`;
+    html = html.replace(/>(✓ )?Versión mínima<\/button>/, (m, c) => `>${c || ""}🪶 Hice el mínimo</button>`);
+    const k = html.indexOf("<details"); return k < 0 ? html.replace(/<\/div>$/, bloque + "</div>") : html.slice(0, k) + bloque + html.slice(k); }; }
+FORM["hab-minimo"] = (d, f) => { const h = porId(db.habitos, f.dataset.id); if (h && d.m.trim()) { h.minimo = d.m.trim(); aviso("Mínimo guardado 🪶 En días difíciles, con eso basta."); } };
+ACT["hab-min-ed"] = el => { const h = porId(db.habitos, el.dataset.id); if (h) delete h.minimo; };
+// ---------- Hábitos: marcar días pasados (se me olvidó ayer) ----------
+const conDiaHab = fn => { const d = ui.habDia && ui.habDia < hoyReal() ? ui.habDia : null; HOYX = d; try { return fn(); } finally { HOYX = null; } };
+{ const vh = VISTAS.habitos; VISTAS.habitos = (...a) => { const s = subDe("habitos", ["Hoy", "Semana", "Gráficas", "Estrategias"]); if (s !== "Hoy") return vh(...a);
+    const r = hoyReal(), d = ui.habDia && ui.habDia < r ? ui.habDia : r, pas = d !== r;
+    let h = conDiaHab(() => vh(...a));
+    if (pas) h = h.replace(/Lo hice hoy/g, "Lo hice ese día").replace(/¡Hecho hoy!/g, "¡Hecho!").replace(/Borrar lo de hoy/g, "Borrar lo de ese día").replace(/¡Meta de hoy cumplida!/g, "¡Meta cumplida!").replace(/hábitos hoy/g, "hábitos ese día");
+    const dias = [[r, "Hoy"], [masDias(r, -1), "Ayer"], [masDias(r, -2), "Antier"]];
+    const barra = `<section class="t s12 hab-diabar ${pas ? "pasado" : ""}"><span>📅 Estás marcando:</span>${dias.map(([f, n]) => `<button class="chip ${f === d ? "vi" : ""}" data-act="hab-diax" data-id="${f}">${n}</button>`).join("")}
+      <label class="chip">Otro día <input type="date" data-hab-dia max="${r}" value="${d}"></label>${pas ? `<b class="hab-diatxt">Marcando el ${fLarga(d)}. Tus rachas se actualizan solas.</b><button class="btn cl mini" data-act="hab-diax" data-id="${r}">Volver a hoy</button>` : ""}</section>`;
+    const k = h.indexOf('<nav class="subtabs"'); if (k < 0) return barra + h; const e = h.indexOf("</nav>", k) + 6; return h.slice(0, e) + barra + h.slice(e); }; }
+["hab-hoy", "hab-min", "hab-mas", "hab-set"].forEach(k => { const f = ACT[k]; if (f) ACT[k] = el => conDiaHab(() => f(el)); });
+ACT["hab-diax"] = el => { ui.habDia = el.dataset.id === hoyReal() ? null : el.dataset.id; };
+document.addEventListener("change", e => { if (e.target.matches?.("[data-hab-dia]")) { const v = e.target.value; ui.habDia = v && v < hoyReal() ? v : null; pintar(); } });
 window.__hub = {get ui() { return ui; }};
 /* =========================================================
    v22: REVISIÓN SEMANAL MÁS COMPLETA + RECORDATORIOS

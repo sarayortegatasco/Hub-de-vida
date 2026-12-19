@@ -1421,3 +1421,7 @@ body[data-fondo=flores] main{background-image:url("data:image/svg+xml,%3Csvg xml
 .wr-zona{position:absolute;top:0;bottom:0;width:40%;background:none;border:0;z-index:2;cursor:pointer}.wr-zona.izq{left:0}.wr-zona.der{right:0;width:60%}
 .wr-s{text-align:center;padding:24px;max-width:520px;animation:wrIn .5s ease}.wr-big{font-size:4.5rem}.wr-num{font-size:clamp(4rem,16vw,7rem);font-weight:900;line-height:1;text-shadow:4px 4px 0 rgba(0,0,0,.2)}.wr-s h1{font-size:clamp(1.5rem,5vw,2.3rem)}
 @keyframes wrIn{from{opacity:0;transform:translateY(20px) scale(.96)}}
+.hab-diabar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 16px}.hab-diabar .chip{cursor:pointer;border:0}.hab-diabar .chip.vi{background:var(--vi);color:var(--cr)}
+.hab-diabar input[type=date]{border:0;background:transparent;font:inherit;margin-left:4px}.hab-diabar.pasado{background:var(--am);border:2px solid var(--vi)}.hab-diatxt{flex-basis:100%;color:var(--vi)}
+.hab-minimo{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0;padding:8px 10px;border-radius:12px;background:rgba(255,233,138,.45);font-size:.9rem}
+.hab-minimo input{flex:1;min-width:140px;border:1.5px solid rgba(20,33,61,.2);border-radius:10px;padding:6px 10px;font:inherit}
