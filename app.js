@@ -495,8 +495,8 @@ document.addEventListener("submit", e => {
 /* ---------- campos que se guardan solos ---------- */
 document.addEventListener("input", e => {
   const t = e.target;
-  if (t.dataset.menu) { db.menu[t.dataset.menu] = t.value; guardar(); }
-  if (t.dataset.diario) { (db.diario[ui.ddia] ||= {})[t.dataset.diario] = t.value; guardar(); }
+  if (t.dataset.menu) { db.menu[t.dataset.menu] = t.value; guardarLuego(); }
+  if (t.dataset.diario) { (db.diario[ui.ddia] ||= {})[t.dataset.diario] = t.value; guardarLuego(); }
 });
 document.addEventListener("change", e => {
   const t = e.target;
@@ -1375,6 +1375,7 @@ async function iniciarSync() {
 }
 async function sincronizar(manual) {
   if (!sync.cli || !sync.user || sync.ocupado || !navigator.onLine) return;
+  if (!manual && escribiendo()) { clearTimeout(sync.t); sync.t = setTimeout(() => sincronizar(), 3000); return; } // no traer cambios mientras escribe
   sync.ocupado = true; const previo = sync.estado; sync.estado = "sincronizando"; pintarSync();
   try {
     const m = metaSync();
@@ -6381,7 +6382,30 @@ const conDiaHab = fn => { const d = ui.habDia && ui.habDia < hoyReal() ? ui.habD
 ["hab-hoy", "hab-min", "hab-mas", "hab-set"].forEach(k => { const f = ACT[k]; if (f) ACT[k] = el => conDiaHab(() => f(el)); });
 ACT["hab-diax"] = el => { ui.habDia = el.dataset.id === hoyReal() ? null : el.dataset.id; };
 document.addEventListener("change", e => { if (e.target.matches?.("[data-hab-dia]")) { const v = e.target.value; ui.habDia = v && v < hoyReal() ? v : null; pintar(); } });
-window.__hub = {get ui() { return ui; }};
+
+// ---------- Escribir sin trabas: no repintar ni sincronizar encima de lo que se está escribiendo ----------
+const CAMPO_TXT = 'textarea, [contenteditable="true"], input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=range]):not([type=date]):not([type=time]):not([type=file]):not([type=color])';
+let ultTecla = 0, enviando = false;
+document.addEventListener("input", e => { if (e.target.matches?.(CAMPO_TXT)) ultTecla = Date.now(); }, true);
+document.addEventListener("submit", () => { enviando = true; setTimeout(() => enviando = false, 0); }, true);
+function escribiendo() { const a = document.activeElement; return !!(a && a !== document.body && a.matches?.(CAMPO_TXT) && Date.now() - ultTecla < 8000); }
+function firmaCampo(el) { const at = [...el.attributes].filter(a => a.name === "name" || a.name === "id" || a.name.startsWith("data-") || a.name === "placeholder").map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join("");
+  const sel = el.tagName.toLowerCase() + at, form = el.closest("[data-form]"), fs = form ? `[data-form="${CSS.escape(form.dataset.form)}"]${form.dataset.id ? `[data-id="${CSS.escape(form.dataset.id)}"]` : ""} ` : "";
+  const todos = [...document.querySelectorAll(fs + sel)]; return {sel: fs + sel, i: Math.max(0, todos.indexOf(el))}; }
+let repintarLuego = false; const enCampo = () => { const a = document.activeElement; return !!(a && a !== document.body && a.matches?.(CAMPO_TXT)); };
+document.addEventListener("focusout", () => setTimeout(() => { if (repintarLuego && !enCampo()) { repintarLuego = false; pintar(); } }, 120));
+{ const p0 = pintar; pintar = (...a) => { const w = window.event;
+    // si se guardó un campo al salir de él y ya se pasó a otro campo, no borrar el nuevo: repintar cuando termine de escribir
+    if (w?.type === "change" && w.target?.matches?.(CAMPO_TXT)) { repintarLuego = true; setTimeout(() => { if (repintarLuego && !enCampo()) { repintarLuego = false; p0(...a); } }, 60); return; }
+    repintarLuego = false; const el = document.activeElement; let g = null;
+    if (el && el !== document.body && el.matches?.(CAMPO_TXT) && document.contains(el)) { try { g = {...firmaCampo(el), v: el.value ?? el.textContent, s: el.selectionStart, e: el.selectionEnd, y: scrollY, env: enviando || !!el.closest("form") && enviando}; } catch {} }
+    const r = p0(...a);
+    if (g) { try { const n = document.querySelectorAll(g.sel)[g.i]; if (n && n.matches(CAMPO_TXT) && n !== el) {
+      const ev = window.event?.type; if (!g.env && !ev && "value" in n && n.value !== g.v) n.value = g.v; // solo en repintados automáticos (sincronización)
+      n.focus({preventScroll: true}); if (g.s != null && n.setSelectionRange) { const L = n.value.length; n.setSelectionRange(Math.min(g.s, L), Math.min(g.e, L)); } } } catch {} }
+    return r; }; }
+document.addEventListener("focusout", () => setTimeout(() => { if (!escribiendo() && sync.user && metaSync().sucio) { clearTimeout(sync.t); sync.t = setTimeout(() => sincronizar(), 1500); } }, 50));
+window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
    v22: REVISIÓN SEMANAL MÁS COMPLETA + RECORDATORIOS
    ========================================================= */
