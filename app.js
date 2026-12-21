@@ -6405,6 +6405,188 @@ document.addEventListener("focusout", () => setTimeout(() => { if (repintarLuego
       n.focus({preventScroll: true}); if (g.s != null && n.setSelectionRange) { const L = n.value.length; n.setSelectionRange(Math.min(g.s, L), Math.min(g.e, L)); } } } catch {} }
     return r; }; }
 document.addEventListener("focusout", () => setTimeout(() => { if (!escribiendo() && sync.user && metaSync().sucio) { clearTimeout(sync.t); sync.t = setTimeout(() => sincronizar(), 1500); } }, 50));
+/* ===================== v33: Mis rutinas, Retos, Glow (skincare) y Bucket list ===================== */
+const wd = d => (fecha(d).getDay() + 6) % 7; // 0 = lunes
+const DSEM = ["L", "M", "X", "J", "V", "S", "D"];
+const anilloR = (p, t = 64, c = "var(--vi)") => `<span class="vring" style="--p:${Math.round(p)};--t:${t}px;background:conic-gradient(${c} calc(${Math.round(p)}*1%),rgba(20,33,61,.08) 0)"><b>${Math.round(p)}%</b></span>`;
+document.addEventListener("change", e => { const t = e.target, k = t.dataset?.fotoDe; if (!k || !t.files?.[0]) return;
+  reducirImg(t.files[0], 900).then(src => { if (!src) return; const [c, id] = k.split("|");
+    const x = c === "glow" ? porId(glowC().prods, id) : c === "bucket" ? porId(db.bucket, id) : c === "piel" ? ((glowC().log[id] ||= {}).piel ||= {}) : null;
+    if (x) { x.foto = src; guardar(); pintar(); } }); });
+
+// ---------- GLOW (skincare) ----------
+const TIPOS_SK = [["Limpiador", "🫧"], ["Tónico", "💧"], ["Esencia", "✨"], ["Sérum", "💎"], ["Tratamiento", "🧪"], ["Contorno de ojos", "👁️"], ["Hidratante", "🧴"], ["Aceite", "🌼"], ["Protector solar", "☀️"], ["Exfoliante", "🍓"], ["Mascarilla", "🧖‍♀️"], ["Labios", "💋"]];
+const icSk = t => (TIPOS_SK.find(x => x[0] === t) || [0, "🧴"])[1];
+const PIEL = ["Radiante ✨", "Normal", "Grasa", "Reseca", "Granitos", "Sensible / roja", "Opaca", "Ojeras"];
+function glowC() { const G = db.glow ||= {}; G.prods ||= []; G.log ||= {}; G.spf ||= {on: true, cada: 3}; return G; }
+const ordenSk = p => TIPOS_SK.findIndex(t => t[0] === p.tipo);
+function pasosSk(d, m) { // productos que tocan en un momento (am | pm) de un día
+  return glowC().prods.filter(p => !p.agotado && (p.mom === "Ambos" || p.mom === m.toUpperCase()) && (!p.dias?.length || p.dias.includes(wd(d))) && !(m === "pm" && p.tipo === "Protector solar")).sort((a, b) => ordenSk(a) - ordenSk(b));
+}
+const avSk = (d, m) => { const ps = pasosSk(d, m), L = glowC().log[d]?.[m] || {}; return {ps, n: ps.filter(p => L[p.id]).length, t: ps.length}; };
+function venceSk(p) { if (!p.abierto || !+p.pao) return null; const f = new Date(fecha(p.abierto)); f.setMonth(f.getMonth() + +p.pao); return iso(f); }
+function vGlow() {
+  const G = glowC(), S = ["Hoy", "Mis productos", "Calendario", "Mi piel"], s = subDe("glow", S), d = hoy();
+  let c = "";
+  if (s === "Hoy") {
+    const am = avSk(d, "am"), pm = avSk(d, "pm"), L = G.log[d] ||= {}, act = G.prods.filter(p => p.dias?.length && p.dias.includes(wd(d)));
+    const lista = (m, A) => `<section class="t s6 gl-rut ${m}"><div class="gl-cab"><div><small>${m === "am" ? "☀️ Mañana" : "🌙 Noche"}</small><h2>Rutina ${m === "am" ? "AM" : "PM"}</h2><p class="sub">${A.n}/${A.t} pasos</p></div>${anilloR(A.t ? A.n / A.t * 100 : 0, 70, m === "am" ? "#E9A93B" : "var(--vi)")}</div>
+      <ol class="gl-pasos">${A.ps.map((p, i) => { const ok = L[m]?.[p.id]; return `<li><button class="${ok ? "ok" : ""}" data-act="gl-paso" data-m="${m}" data-id="${p.id}"><span class="gl-n">${ok ? "✓" : i + 1}</span>${p.foto ? `<img src="${p.foto}" alt="">` : `<span class="gl-ic">${icSk(p.tipo)}</span>`}<span><b>${esc(p.n)}</b><small>${esc(p.tipo)}${p.marca ? " · " + esc(p.marca) : ""}</small></span></button></li>`; }).join("") || `<p class="vacio">Agrega tus productos en «Mis productos» y aquí aparece tu rutina en orden.</p>`}</ol></section>`;
+    const spf = L.spf || [], ult = spf[spf.length - 1];
+    c = `<section class="t s12 gl-hero"><div><small>Glow</small><h2>🧴 Tu piel hoy</h2><p>${act.length ? `Hoy toca: ${act.map(p => `<b>${esc(p.n)}</b>`).join(", ")}.` : "Hoy no hay activos especiales: rutina básica y mucha agua 💧"}</p></div>
+      <div class="gl-spf"><b>☀️ Protector</b><small>${ult ? `Última vez: ${ult}` : "Aún no te lo pones hoy"}</small><button class="btn am mini" data-act="gl-spf">Me lo puse ahora</button></div></section>
+      ${lista("am", am)}${lista("pm", pm)}
+      <section class="t s12"><h2>🪞 ¿Cómo está tu piel hoy?</h2><div class="chips">${PIEL.map(x => `<button class="chip ${(L.piel?.est || []).includes(x) ? "vi" : ""}" data-act="gl-piel" data-id="${x}">${x}</button>`).join("")}</div>
+        <div class="fila-btn" style="margin-top:8px"><input class="gl-nota" data-gl-nota="${d}" value="${esc(L.piel?.nota || "")}" placeholder="Nota: probé un producto nuevo, dormí poco…"><label class="btn cl mini">📷 Foto de progreso<input type="file" accept="image/*" data-foto-de="piel|${d}" hidden></label></div>${L.piel?.foto ? `<img class="gl-prog" src="${L.piel.foto}" alt="Foto de hoy">` : ""}</section>`;
+  } else if (s === "Mis productos") {
+    const ps = [...G.prods].sort((a, b) => ordenSk(a) - ordenSk(b));
+    c = `<section class="t s12"><h2>➕ Agregar producto</h2><form class="f fg" data-form="gl-prod"><label class="campo">Nombre<input name="n" required placeholder="Ej. Sérum de niacinamida"></label><label class="campo">Marca<input name="marca" placeholder="The Ordinary"></label>
+      <label class="campo">Tipo<select name="tipo">${TIPOS_SK.map(([t, i]) => `<option value="${t}">${i} ${t}</option>`).join("")}</select></label><label class="campo">¿Cuándo?<select name="mom"><option value="AM">☀️ Mañana</option><option value="PM">🌙 Noche</option><option selected>Ambos</option></select></label>
+      <label class="campo">Lo abrí el<input name="abierto" type="date" value="${hoy()}"></label><label class="campo">Dura abierto (meses)<input name="pao" type="number" min="1" max="36" placeholder="12"></label><label class="campo">Precio<input name="precio" type="number" min="0"></label><button class="btn ro">Guardar</button></form></section>
+      <section class="t s12"><h2>🧴 Mis productos <span class="chip">${ps.length}</span></h2><div class="gl-prods">${ps.map(p => { const v = venceSk(p), dv = v ? difDias(hoy(), v) : null;
+        return `<article class="gl-prod ${p.agotado ? "agotado" : ""}">${p.foto ? `<img src="${p.foto}" alt="">` : `<span class="gl-big">${icSk(p.tipo)}</span>`}<label class="gl-foto">📷<input type="file" accept="image/*" data-foto-de="glow|${p.id}" hidden></label>
+          <b>${esc(p.n)}</b><small>${esc(p.marca || "")} · ${esc(p.tipo)} · ${p.mom === "Ambos" ? "AM y PM" : p.mom}</small>
+          ${dv != null ? `<span class="chip ${dv < 0 ? "vi" : dv < 30 ? "am" : ""}">${dv < 0 ? "Venció" : `Vence en ${dv} días`}</span>` : ""}${p.dias?.length ? `<span class="chip">📅 ${p.dias.map(i => DSEM[i]).join(" ")}</span>` : ""}
+          <div class="fila-btn"><button class="btn ${p.acaba ? "am" : "cl"} mini" data-act="gl-acaba" data-id="${p.id}">${p.acaba ? "✓ En la lista de compras" : "Se está acabando"}</button><button class="btn cl mini" data-act="gl-agotado" data-id="${p.id}">${p.agotado ? "Lo volví a comprar" : "Se acabó"}</button><button class="x" data-act="gl-borrar" data-id="${p.id}" aria-label="Borrar">✕</button></div></article>`; }).join("") || `<p class="vacio">Todavía no hay productos. Empieza por limpiador, hidratante y protector ☀️</p>`}</div></section>`;
+  } else if (s === "Calendario") {
+    const ps = [...G.prods].sort((a, b) => ordenSk(a) - ordenSk(b));
+    c = `<section class="t s12"><h2>📅 ¿Qué días usas cada producto?</h2><p class="sub">Sin marcar = todos los días. Marca días para activos como retinol, exfoliante o mascarilla y la app te dice cuándo tocan.</p>
+      <div class="gl-tabla"><div class="gl-fila cab"><span></span>${DSEM.map((x, i) => `<b class="${i === wd(hoy()) ? "hoy" : ""}">${x}</b>`).join("")}</div>${ps.map(p => `<div class="gl-fila"><span>${icSk(p.tipo)} ${esc(p.n)}</span>${DSEM.map((_, i) => { const on = !p.dias?.length || p.dias.includes(i); return `<button class="${on ? (p.dias?.length ? "on" : "todos") : ""}" data-act="gl-dia" data-id="${p.id}" data-d="${i}" aria-label="${DSEM[i]}">${on ? "●" : ""}</button>`; }).join("")}</div>`).join("") || `<p class="vacio">Agrega productos primero.</p>`}</div></section>
+      <section class="t s12"><h2>⏰ Recordatorio de protector</h2><label class="sw"><input type="checkbox" data-act="gl-spfon" ${G.spf.on ? "checked" : ""}> Recordarme reaplicar protector cada <select data-gl-cada>${[2, 3, 4].map(n => `<option ${+G.spf.cada === n ? "selected" : ""}>${n}</option>`).join("")}</select> horas (de 8 a 17, con la app abierta)</label></section>`;
+  } else {
+    const ds = Array.from({length: 28}, (_, i) => masDias(hoy(), -i)); let S0 = null; try { S0 = cicS(); } catch {}
+    const cnt = {}; ds.forEach(x => (G.log[x]?.piel?.est || []).forEach(e => cnt[e] = (cnt[e] || 0) + 1));
+    const fases = {}; if (S0?.ult) ds.forEach(x => { const F = faseDe(x, S0); if (F && (G.log[x]?.piel?.est || []).includes("Granitos")) fases[FASES[F.f][0]] = (fases[FASES[F.f][0]] || 0) + 1; });
+    const topF = Object.entries(fases).sort((a, b) => b[1] - a[1])[0];
+    c = `<section class="t s12 gl-hero"><div><h2>🪞 Mi piel en 4 semanas</h2><p>${Object.keys(cnt).length ? Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, n]) => `${k}: ${n} días`).join(" · ") : "Registra cómo está tu piel en «Hoy» y aquí verás tus patrones."}</p>${topF ? `<p>🌙 Los granitos aparecieron más en tu fase <b>${topF[0].toLowerCase()}</b> (${topF[1]} días).</p>` : ""}</div></section>
+      <section class="t s12"><div class="gl-diario">${ds.filter(x => G.log[x]?.piel || G.log[x]?.am || G.log[x]?.pm).map(x => { const P = G.log[x].piel || {}, a = avSk(x, "am"), b = avSk(x, "pm"), F = S0?.ult ? faseDe(x, S0) : null;
+        return `<article>${P.foto ? `<img src="${P.foto}" alt="">` : ""}<small>${fCorta(x)}${F ? " · " + FASES[F.f][1] : ""}</small><b>${(P.est || []).join(", ") || "Sin registro de piel"}</b>${P.nota ? `<p>${esc(P.nota)}</p>` : ""}<span class="chip">AM ${a.n}/${a.t} · PM ${b.n}/${b.t}</span></article>`; }).join("") || `<p class="vacio">Aún no hay días registrados.</p>`}</div></section>`;
+  }
+  return subtabs("glow", S) + c;
+}
+FORM["gl-prod"] = d => { glowC().prods.push({id: uid(), n: d.n.trim(), marca: d.marca.trim(), tipo: d.tipo, mom: d.mom, abierto: d.abierto, pao: d.pao, precio: d.precio, dias: d.tipo === "Exfoliante" || d.tipo === "Mascarilla" ? [6] : []}); aviso("Producto guardado 🧴"); };
+Object.assign(ACT, {
+  "gl-paso": el => { const L = ((glowC().log[hoy()] ||= {})[el.dataset.m] ||= {}); L[el.dataset.id] = !L[el.dataset.id]; if (!L[el.dataset.id]) delete L[el.dataset.id]; const A = avSk(hoy(), el.dataset.m); if (A.t && A.n === A.t) { fiesta(40); aviso(el.dataset.m === "am" ? "Rutina de mañana lista ☀️" : "Rutina de noche lista 🌙"); } },
+  "gl-spf": () => { const L = glowC().log[hoy()] ||= {}; (L.spf ||= []).push(new Date().toTimeString().slice(0, 5)); const p = glowC().prods.find(p => p.tipo === "Protector solar"); if (p) ((L.am ||= {})[p.id] = true); aviso("☀️ Protegida. Te aviso para reaplicar."); },
+  "gl-piel": el => { const P = (glowC().log[hoy()] ||= {}).piel ||= {}; P.est ||= []; const i = P.est.indexOf(el.dataset.id); if (i < 0) P.est.push(el.dataset.id); else P.est.splice(i, 1); },
+  "gl-dia": el => { const p = porId(glowC().prods, el.dataset.id), i = +el.dataset.d; if (!p.dias?.length) p.dias = [0, 1, 2, 3, 4, 5, 6]; p.dias = p.dias.includes(i) ? p.dias.filter(x => x !== i) : [...p.dias, i].sort(); if (p.dias.length === 7 || !p.dias.length) p.dias = []; },
+  "gl-acaba": el => { const p = porId(glowC().prods, el.dataset.id); p.acaba = !p.acaba; const L = db.listas.compras ||= [], id = "sk-" + p.id;
+    if (p.acaba) { if (!L.some(x => x.id === id)) L.push({id, t: `${p.n}${p.marca ? " (" + p.marca + ")" : ""}`, hecha: false, cat: "Cuidado personal"}); aviso("Agregado a tu lista de compras 🛒"); } else db.listas.compras = L.filter(x => x.id !== id); },
+  "gl-agotado": el => { const p = porId(glowC().prods, el.dataset.id); p.agotado = !p.agotado; if (!p.agotado) { p.abierto = hoy(); p.acaba = false; } },
+  "gl-borrar": el => doble(el, "¿Borrar? Toca otra vez", () => { glowC().prods = glowC().prods.filter(p => p.id !== el.dataset.id); guardar(); pintar(); }),
+  "gl-spfon": el => { glowC().spf.on = el.checked; }
+});
+document.addEventListener("change", e => { const t = e.target; if (t.dataset?.glNota) { ((glowC().log[t.dataset.glNota] ||= {}).piel ||= {}).nota = t.value.trim(); guardar(); } else if (t.matches?.("[data-gl-cada]")) { glowC().spf.cada = +t.value; guardar(); } });
+setInterval(() => { try { const G = db.glow; if (!G?.spf?.on || document.hidden) return; const h = new Date().getHours(); if (h < 8 || h >= 17) return; const s = G.log[hoy()]?.spf || []; if (!s.length) return;
+  const [hh, mm] = s[s.length - 1].split(":").map(Number), min = h * 60 + new Date().getMinutes() - (hh * 60 + mm); const k = "hub:spf:" + hoy() + s.length;
+  if (min >= (+G.spf.cada || 3) * 60 && !localStorage.getItem(k)) { localStorage.setItem(k, 1); aviso("☀️ Hora de reaplicar tu protector solar"); try { if (Notification.permission === "granted") new Notification("Hub de Vida", {body: "☀️ Hora de reaplicar tu protector solar"}); } catch {} } } catch {} }, 5 * 60 * 1000);
+
+// ---------- MIS RUTINAS ----------
+const RUT_BASE = [{id: "r-man", n: "Mañana", ic: "☀️", rein: "dia", pasos: ["Tomar un vaso de agua", "Tender la cama", "Estiramientos 5 min", "Desayunar", "Revisar Mi día"]},
+  {id: "r-noc", n: "Noche", ic: "🌙", rein: "dia", pasos: ["Preparar la ropa de mañana", "Leer 10 min", "Agradecer 3 cosas", "Celular lejos de la cama"]},
+  {id: "r-dom", n: "Reset de domingo", ic: "🧺", rein: "semana", pasos: ["Lavar la ropa", "Cambiar sábanas", "Limpiar el cuarto", "Planear la semana", "Preparar comidas", "Revisar finanzas"]}];
+function rutC() { if (!db.rutinas) db.rutinas = RUT_BASE.map(r => ({...r, pasos: r.pasos.map(t => ({id: uid(), t}))})); db.rutHecho ||= {}; return db.rutinas; }
+const rutClave = r => r.rein === "semana" ? lunes(hoy()) : hoy();
+const rutAv = r => { const H = db.rutHecho[rutClave(r) + "|" + r.id] || {}; const n = r.pasos.filter(p => H[p.id]).length; return {H, n, t: r.pasos.length, p: r.pasos.length ? n / r.pasos.length * 100 : 0}; };
+function vRutinas() {
+  const R = rutC(), am = avSk(hoy(), "am"), pm = avSk(hoy(), "pm"), tot = R.reduce((s, r) => s + rutAv(r).t, 0) + am.t + pm.t, hech = R.reduce((s, r) => s + rutAv(r).n, 0) + am.n + pm.n;
+  const tarjeta = r => { const A = rutAv(r), ed = ui.rutEd === r.id;
+    return `<section class="t s6 rut ${A.t && A.n === A.t ? "lista" : ""}"><div class="rut-cab"><span class="rut-ic">${r.ic}</span><div><h2>${esc(r.n)}</h2><small>${r.rein === "semana" ? "Se reinicia cada lunes" : "Se reinicia cada día"} · ${A.n} de ${A.t}</small></div>${anilloR(A.p, 54)}</div>
+      <ul class="rut-pasos">${r.pasos.map(p => `<li><button class="${A.H[p.id] ? "ok" : ""}" data-act="rut-paso" data-r="${r.id}" data-id="${p.id}"><i>${A.H[p.id] ? "✓" : ""}</i>${esc(p.t)}</button>${ed ? `<button class="x" data-act="rut-quitar" data-r="${r.id}" data-id="${p.id}" aria-label="Quitar">✕</button>` : ""}</li>`).join("")}</ul>
+      <form class="rut-add" data-form="rut-paso" data-id="${r.id}"><input name="t" placeholder="Añadir un paso…" required><button class="btn mini" aria-label="Añadir">+</button></form>
+      <div class="fila-btn"><button class="enlace-b" data-act="rut-ed" data-id="${r.id}">${ed ? "Listo" : "Editar"}</button>${ed ? `<select data-rut-rein="${r.id}"><option value="dia" ${r.rein !== "semana" ? "selected" : ""}>Cada día</option><option value="semana" ${r.rein === "semana" ? "selected" : ""}>Cada semana</option></select><button class="enlace-b peligro" data-act="rut-borrar" data-id="${r.id}">Borrar rutina</button>` : ""}</div></section>`; };
+  const skin = (m, A) => `<section class="t s6 rut skin"><div class="rut-cab"><span class="rut-ic">🧴</span><div><h2>Skincare ${m === "am" ? "☀️ AM" : "🌙 PM"}</h2><small>Desde tus productos de Glow · ${A.n} de ${A.t}</small></div>${anilloR(A.t ? A.n / A.t * 100 : 0, 54)}</div>
+    <ul class="rut-pasos">${A.ps.map(p => `<li><button class="${glowC().log[hoy()]?.[m]?.[p.id] ? "ok" : ""}" data-act="gl-paso" data-m="${m}" data-id="${p.id}"><i>${glowC().log[hoy()]?.[m]?.[p.id] ? "✓" : ""}</i>${icSk(p.tipo)} ${esc(p.n)}</button></li>`).join("") || `<li class="vacio">Agrega tus productos en Glow.</li>`}</ul><button class="enlace-b" data-act="ir" data-id="glow">Ir a Glow →</button></section>`;
+  return `<section class="t s12 rut-hero"><div><small>Productividad</small><h2>✨ Mis rutinas</h2><p>Los pequeños rituales que arman un día bonito y en orden.</p></div><div class="rut-tot">${anilloR(tot ? hech / tot * 100 : 0, 86, "var(--ro)")}<small>de tu día</small></div></section>
+    ${R.map(tarjeta).join("")}${skin("am", am)}${skin("pm", pm)}
+    <section class="t s12"><form class="f" data-form="rut-nueva"><input name="ic" maxlength="2" value="💫" style="flex:0 0 60px;width:60px;text-align:center" aria-label="Emoji"><input name="t" required placeholder="Nueva rutina: Antes de grabar, Día de estudio, Viaje…"><button class="btn am">Crear rutina</button></form></section>`;
+}
+FORM["rut-paso"] = (d, f) => { const r = porId(rutC(), f.dataset.id); if (r && d.t.trim()) r.pasos.push({id: uid(), t: d.t.trim()}); };
+FORM["rut-nueva"] = d => { rutC().push({id: uid(), n: d.t.trim(), ic: d.ic || "💫", rein: "dia", pasos: []}); };
+Object.assign(ACT, {
+  "rut-paso": el => { const r = porId(rutC(), el.dataset.r), k = rutClave(r) + "|" + r.id, H = db.rutHecho[k] ||= {}; H[el.dataset.id] = !H[el.dataset.id]; if (!H[el.dataset.id]) delete H[el.dataset.id]; const A = rutAv(r); if (A.t && A.n === A.t) { fiesta(50); aviso(`${r.ic} ¡Rutina ${r.n.toLowerCase()} completa!`); } },
+  "rut-ed": el => { ui.rutEd = ui.rutEd === el.dataset.id ? null : el.dataset.id; },
+  "rut-quitar": el => { const r = porId(rutC(), el.dataset.r); r.pasos = r.pasos.filter(p => p.id !== el.dataset.id); },
+  "rut-borrar": el => doble(el, "¿Borrar rutina? Toca otra vez", () => { db.rutinas = rutC().filter(r => r.id !== el.dataset.id); guardar(); pintar(); })
+});
+document.addEventListener("change", e => { const id = e.target.dataset?.rutRein; if (id) { porId(rutC(), id).rein = e.target.value; guardar(); pintar(); } });
+
+// ---------- RETOS ----------
+const RETOS_PLANT = [{t: "75 soft", ic: "🌸", desc: "Moverme, 2 L de agua, leer y nada de doomscrolling", dias: 75}, {t: "No spend January", ic: "💸", desc: "Solo gastos necesarios", dias: 31, auto: "nospend"},
+  {t: "10k pasos", ic: "👟", desc: "Cada día", dias: 30}, {t: "2 L de agua", ic: "💧", desc: "Cada día", dias: 30, auto: "agua"}, {t: "Sin azúcar", ic: "🍭", desc: "Nada de dulces ni gaseosas", dias: 21},
+  {t: "Leer cada día", ic: "📚", desc: "Al menos 10 páginas", dias: 30}, {t: "Contenido diario", ic: "🎬", desc: "Publicar o grabar algo", dias: 30}, {t: "Madrugar", ic: "⏰", desc: "Levantarme antes de las 6:30", dias: 21}];
+const retosL = () => db.retos ||= [];
+const diaReto = r => Math.min(r.dias, difDias(r.ini, hoy()) + 1);
+const hechoReto = (r, d = hoy()) => { if (r.hechos?.[d]) return true; if (r.auto === "agua") { const h = db.habitos.find(h => h.med?.tipo === "agua"); return !!(h && valH(h, d) >= h.med.meta); } return false; };
+const rachaReto = r => { let n = 0, d = hoy(); if (!hechoReto(r, d)) d = masDias(d, -1); while (d >= r.ini && hechoReto(r, d)) { n++; d = masDias(d, -1); } return n; };
+const mejorReto = r => { let m = 0, n = 0; for (let d = r.ini; d <= hoy() && d <= masDias(r.ini, r.dias - 1); d = masDias(d, 1)) { n = hechoReto(r, d) ? n + 1 : 0; m = Math.max(m, n); } return m; };
+const cumplidosReto = r => { let n = 0; for (let d = r.ini; d <= hoy() && d <= masDias(r.ini, r.dias - 1); d = masDias(d, 1)) if (hechoReto(r, d)) n++; return n; };
+const activoReto = r => !r.fin && difDias(r.ini, hoy()) < r.dias;
+function vRetos() {
+  const L = retosL(), act = L.filter(activoReto), term = L.filter(r => !activoReto(r)), sem = Array.from({length: 7}, (_, i) => masDias(lunes(hoy()), i));
+  const porDia = sem.map(d => act.filter(r => hechoReto(r, d)).length), mx = Math.max(1, act.length);
+  const tarjeta = r => { const dia = diaReto(r), ok = hechoReto(r), cum = cumplidosReto(r), gastos = r.auto === "nospend" ? movsMes(hoy().slice(0, 7)).filter(m => m.tipo === "gasto" && m.d === hoy()).length : 0;
+    return `<article class="t s6 reto ${ok ? "ok" : ""}"><div class="reto-cab">${anilloR(cum / r.dias * 100, 64, "var(--ro)")}<div><h2>${r.ic} ${esc(r.t)}</h2><small>${esc(r.desc || "")}</small></div><span class="chip">Día ${dia} de ${r.dias}</span></div>
+      <div class="reto-puntos">${Array.from({length: r.dias}, (_, i) => { const d = masDias(r.ini, i); return `<i class="${hechoReto(r, d) ? "si" : d < hoy() ? "no" : ""} ${d === hoy() ? "hoy" : ""}" title="${fCorta(d)}"></i>`; }).join("")}</div>
+      <p class="sub">🔥 ${rachaReto(r)} ${rachaReto(r) === 1 ? "día seguido" : "días seguidos"} · ${cum} ${cum === 1 ? "cumplido" : "cumplidos"}${r.auto === "agua" ? " · se marca solo con tu hábito de agua" : ""}${r.auto === "nospend" ? ` · hoy llevas ${gastos} gasto${gastos === 1 ? "" : "s"} en Finanzas` : ""}</p>
+      <div class="fila-btn"><button class="btn ${ok ? "am" : "ma"} reto-btn" data-act="reto-hoy" data-id="${r.id}">${ok ? "✓ ¡Lo hiciste hoy!" : "Lo hice hoy ✓"}</button>${masDias(hoy(), -1) >= r.ini ? `<button class="enlace-b" data-act="reto-ayer" data-id="${r.id}">${r.hechos?.[masDias(hoy(), -1)] ? "✓ Ayer" : "Marcar ayer"}</button>` : ""}<button class="x" data-act="reto-borrar" data-id="${r.id}" aria-label="Borrar">✕</button></div></article>`; };
+  return `<section class="t s12 reto-hero"><div><small>Autocuidado</small><h2>🏆 Retos</h2><p>Pequeñas promesas contigo, cumplidas cada día.</p></div>
+      <div class="reto-stats"><div><small>Activos</small><b>${act.length}</b><span>retos en curso</span></div><div><small>Racha más larga</small><b>${(n => `${n} ${n === 1 ? "día" : "días"}`)(Math.max(0, ...L.map(mejorReto)))}</b><span>sigue así</span></div><div><small>Días cumplidos</small><b>${L.reduce((s, r) => s + cumplidosReto(r), 0)}</b><span>en todos tus retos</span></div>
+        <div class="reto-sem"><small>Esta semana</small><div>${porDia.map((n, i) => `<span><i style="height:${Math.max(6, n / mx * 100)}%" class="${sem[i] === hoy() ? "hoy" : ""}"></i><em>${DSEM[i]}</em></span>`).join("")}</div></div></div></section>
+    ${act.map(tarjeta).join("")}
+    <section class="t s12"><h2>✨ Empezar un reto</h2><div class="chips">${RETOS_PLANT.filter(p => !act.some(r => r.t === p.t)).map(p => `<button class="chip" data-act="reto-plant" data-id="${p.t}">${p.ic} ${p.t} · ${p.dias} días</button>`).join("")}</div>
+      <form class="f fg" data-form="reto" style="margin-top:10px"><label class="campo">Mi reto<input name="t" required placeholder="Ej. 30 días de journaling"></label><label class="campo">Días<input name="dias" type="number" min="3" max="365" value="30"></label><label class="campo">Empieza<input name="ini" type="date" value="${hoy()}"></label><label class="campo">Emoji<input name="ic" maxlength="2" value="⭐"></label><button class="btn ro">Crear reto</button></form></section>
+    ${term.length ? `<section class="t s12"><h2>🏅 Retos terminados</h2><ul class="lista">${term.map(r => `<li><span class="txt">${r.ic} ${esc(r.t)} · ${cumplidosReto(r)}/${r.dias} días ${cumplidosReto(r) >= r.dias * .8 ? "🏆" : ""}</span><button class="x" data-act="reto-borrar" data-id="${r.id}" aria-label="Borrar">✕</button></li>`).join("")}</ul></section>` : ""}`;
+}
+FORM.reto = d => { retosL().push({id: uid(), t: d.t.trim(), dias: +d.dias || 30, ini: d.ini || hoy(), ic: d.ic || "⭐", hechos: {}}); fiesta(30); };
+Object.assign(ACT, {
+  "reto-plant": el => { const p = RETOS_PLANT.find(x => x.t === el.dataset.id); retosL().push({id: uid(), ...p, ini: hoy(), hechos: {}}); fiesta(30); aviso(`${p.ic} ¡Reto empezado! Día 1 de ${p.dias}`); },
+  "reto-hoy": el => { const r = porId(retosL(), el.dataset.id); r.hechos ||= {}; if (r.hechos[hoy()]) delete r.hechos[hoy()]; else { r.hechos[hoy()] = true; fiesta(40); if (cumplidosReto(r) === r.dias) aviso("🏆 ¡Completaste el reto!"); } },
+  "reto-ayer": el => { const r = porId(retosL(), el.dataset.id), a = masDias(hoy(), -1); if (a < r.ini) return false; r.hechos ||= {}; if (r.hechos[a]) delete r.hechos[a]; else r.hechos[a] = true; },
+  "reto-borrar": el => doble(el, "¿Borrar reto? Toca otra vez", () => { db.retos = retosL().filter(r => r.id !== el.dataset.id); guardar(); pintar(); })
+});
+
+// ---------- BUCKET LIST ----------
+const CATS_BK = [["Viajar", "✈️"], ["Aprender", "📚"], ["Vivir", "🎢"], ["Lograr", "🏆"], ["Crear", "🎨"], ["Dar", "💞"]];
+function vBucket() { const L = db.bucket ||= [], f = ui.bkF || "Todas", ls = L.filter(x => f === "Todas" || x.cat === f), ok = L.filter(x => x.hecha).length;
+  return `<section class="t s12 bk-hero"><div><small>Visión</small><h2>🌟 Bucket list</h2><p>Todo lo que quiero vivir algún día. Cuando cumples algo, pasa solo a tu Wrapped ⭐</p></div><div class="rut-tot">${anilloR(L.length ? ok / L.length * 100 : 0, 86, "var(--am)")}<small>${ok} de ${L.length} cumplidas</small></div></section>
+    <section class="t s12"><form class="f fg" data-form="bucket"><label class="campo full">Quiero…<input name="t" required placeholder="Ver la aurora boreal, dar una charla TEDx, aprender a bucear…"></label><label class="campo">Tipo<select name="cat">${CATS_BK.map(([c, i]) => `<option value="${c}">${i} ${c}</option>`).join("")}</select></label><button class="btn am">Agregar</button></form>
+      <div class="chips" style="margin-top:10px">${["Todas", ...CATS_BK.map(c => c[0])].map(c => `<button class="chip ${c === f ? "vi" : ""}" data-act="bk-f" data-id="${c}">${c}</button>`).join("")}</div></section>
+    <section class="t s12"><div class="bk-muro">${ls.sort((a, b) => (a.hecha ? 1 : 0) - (b.hecha ? 1 : 0)).map(x => `<figure class="bk ${x.hecha ? "hecha" : ""}">${x.foto ? `<img src="${x.foto}" alt="">` : `<span class="bk-e">${(CATS_BK.find(c => c[0] === x.cat) || [0, "🌟"])[1]}</span>`}<label class="gl-foto">📷<input type="file" accept="image/*" data-foto-de="bucket|${x.id}" hidden></label>
+      <figcaption><b>${esc(x.t)}</b><small>${x.hecha ? `✓ Cumplida el ${fCorta(x.fecha)}` : esc(x.cat)}</small></figcaption><div class="fila-btn"><button class="btn ${x.hecha ? "am" : "ro"} mini" data-act="bk-hecha" data-id="${x.id}">${x.hecha ? "✓ ¡Lo viví!" : "¡Lo cumplí!"}</button><button class="x" data-act="bk-borrar" data-id="${x.id}" aria-label="Borrar">✕</button></div></figure>`).join("") || `<p class="vacio">Escribe tu primer sueño ✨</p>`}</div></section>`; }
+FORM.bucket = d => { (db.bucket ||= []).push({id: uid(), t: d.t.trim(), cat: d.cat, hecha: false}); };
+Object.assign(ACT, {
+  "bk-f": el => { ui.bkF = el.dataset.id; },
+  "bk-hecha": el => { const x = porId(db.bucket, el.dataset.id), W = db.wrapped ||= {momentos: []}, wid = "bk-" + x.id; x.hecha = !x.hecha;
+    if (x.hecha) { x.fecha = hoy(); if (!W.momentos.some(m => m.id === wid)) W.momentos.push({id: wid, d: hoy(), t: `🌟 Cumplí: ${x.t}`, cat: "Primera vez", foto: x.foto || ""}); fiesta(90); aviso("🌟 ¡Sueño cumplido! Guardado en tu Wrapped"); }
+    else { delete x.fecha; W.momentos = W.momentos.filter(m => m.id !== wid); } },
+  "bk-borrar": el => doble(el, "¿Borrar? Toca otra vez", () => { db.bucket = db.bucket.filter(x => x.id !== el.dataset.id); guardar(); pintar(); })
+});
+
+// ---------- registro de secciones y conexiones ----------
+SECC.push(["rutinas", "Mis rutinas", "✨"], ["retos", "Retos", "🏆"], ["glow", "Glow (skincare)", "🧴"], ["bucket", "Bucket list", "🌟"]);
+Object.assign(SEC_N, {rutinas: "✨ Mis rutinas", retos: "🏆 Retos", glow: "🧴 Glow", bucket: "🌟 Bucket list"});
+{ const g = GRUPOS.find(([n]) => n === "Mi día"); if (g) { const i = g[1].indexOf("habitos"); g[1].splice(i + 1, 0, "rutinas", "retos"); }
+  const v = GRUPOS.find(([n]) => n === "Mi vida"); if (v) { const i = v[1].indexOf("ciclo"); v[1].splice(i < 0 ? v[1].length : i + 1, 0, "glow"); }
+  const c = GRUPOS.find(([n]) => n === "Crecer"); if (c) { const i = c[1].indexOf("metas"); c[1].splice(i < 0 ? c[1].length : i + 1, 0, "bucket"); } }
+Object.assign(VISTAS, {rutinas: vRutinas, retos: vRetos, glow: vGlow, bucket: vBucket});
+{ const pd = planDelDia; planDelDia = () => { const P = pd();
+    try { rutC().filter(r => r.rein !== "semana" || wd(hoy()) === 6).forEach(r => { const A = rutAv(r); if (A.t && A.n < A.t) P.casa.unshift({ic: r.ic, t: `Rutina ${r.n.toLowerCase()}`, de: `${A.n}/${A.t}`, act: `data-act="ir" data-id="rutinas"`}); });
+      const h = new Date().getHours(); ["am", "pm"].forEach(m => { const A = avSk(hoy(), m); if (A.t && A.n < A.t && (m === "am" ? h < 14 : h >= 17)) P.casa.unshift({ic: "🧴", t: `Skincare ${m.toUpperCase()}`, de: `${A.n}/${A.t} pasos`, act: `data-act="ir" data-id="glow"`}); });
+      retosL().filter(r => activoReto(r) && !hechoReto(r)).forEach(r => P.crecer.unshift({ic: r.ic, t: `Reto: ${r.t}`, de: `día ${diaReto(r)} de ${r.dias}`, act: `data-act="ir" data-id="retos"`})); } catch {}
+    return P; }; }
+{ const sa = statsAno; statsAno = Y => { const s = sa(Y), en = d => String(d || "").startsWith(String(Y));
+    try { const rt = retosL().filter(r => en(r.ini)), ok = rt.filter(r => cumplidosReto(r) >= r.dias * .8); if (rt.length) s.push(["🏆", ok.length, ok.length === 1 ? "reto superado" : "retos superados", rt.map(r => r.t).slice(0, 3).join(" · ")]); } catch {}
+    try { const bk = (db.bucket || []).filter(x => x.hecha && en(x.fecha)); if (bk.length) s.push(["🌟", bk.length, bk.length === 1 ? "sueño de tu bucket list" : "sueños de tu bucket list", bk.map(x => x.t).slice(0, 2).join(" · ")]); } catch {}
+    try { const ds = Object.entries(glowC().log).filter(([d, L]) => en(d) && (Object.keys(L.am || {}).length || Object.keys(L.pm || {}).length)).length; if (ds) s.push(["🧴", ds, "días cuidando tu piel", ""]); } catch {}
+    return s; }; }
+{ const ib = indiceBusqueda; indiceBusqueda = () => { const r = ib();
+    try { glowC().prods.forEach(p => r.push({t: p.n, q: `${p.n} ${p.marca || ""} ${p.tipo} skincare`, de: `producto de skincare · ${p.tipo}`, sec: "glow"})); } catch {}
+    try { rutC().forEach(x => r.push({t: `Rutina ${x.n}`, q: `${x.n} ${x.pasos.map(p => p.t).join(" ")}`, de: "rutina", sec: "rutinas"})); } catch {}
+    try { retosL().forEach(x => r.push({t: x.t, q: `${x.t} ${x.desc || ""} reto`, de: `reto · día ${diaReto(x)} de ${x.dias}`, sec: "retos"})); } catch {}
+    try { (db.bucket || []).forEach(x => r.push({t: x.t, q: `${x.t} ${x.cat} bucket`, de: `bucket list${x.hecha ? " · cumplida" : ""}`, sec: "bucket"})); } catch {}
+    return r; }; }
+
 window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
    v22: REVISIÓN SEMANAL MÁS COMPLETA + RECORDATORIOS
