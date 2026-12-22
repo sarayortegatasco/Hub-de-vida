@@ -1375,6 +1375,32 @@ async function iniciarSync() {
   } catch (e) { sync.estado = "error"; sync.msg = "No se pudo conectar con Supabase"; console.warn(e); }
   if (actual === "ajustes") pintar();
 }
+// ---- base de la última sincronización (para fusionar en 3 vías sin pisar cambios de otros dispositivos) ----
+const idbBase = () => new Promise((ok, mal) => { const r = indexedDB.open("hub-base", 1); r.onupgradeneeded = () => { r.result.createObjectStore("kv"); }; r.onsuccess = () => ok(r.result); r.onerror = () => mal(r.error); });
+async function baseLeer(k = "base") { try { const b = await idbBase(); return await new Promise(ok => { const q = b.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => ok(q.result ?? null); q.onerror = () => ok(null); }); } catch { return null; } }
+async function baseGuardar(v, k = "base") { try { const b = await idbBase(); await new Promise(ok => { const t = b.transaction("kv", "readwrite"); t.objectStore("kv").put(v, k); t.oncomplete = ok; t.onerror = ok; }); } catch {} }
+async function seguroAntes(json, motivo) { try { const L = (await baseLeer("seg")) || []; L.unshift({t: new Date().toISOString(), motivo, json}); await baseGuardar(L.slice(0, 8), "seg"); } catch {} }
+const vacioV = v => v == null || v === "" || (Array.isArray(v) && !v.length);
+const conIdA = a => Array.isArray(a) && a.length > 0 && a.every(x => x && typeof x === "object" && "id" in x);
+const esObj = v => v && typeof v === "object" && !Array.isArray(v);
+function fusionarSinBase(rem, loc) { // sin historia: une todo y, si chocan, gana lo que no está vacío
+  if (loc === undefined) return rem; if (rem === undefined) return loc;
+  if (Array.isArray(rem) && Array.isArray(loc)) { if ((conIdA(rem) || !rem.length) && (conIdA(loc) || !loc.length) && (rem.length || loc.length)) { const m = new Map(rem.map(x => [x.id, x])); loc.forEach(x => m.set(x.id, m.has(x.id) ? fusionarSinBase(m.get(x.id), x) : x)); return [...m.values()]; }
+    if (rem.length === loc.length) return loc.map((x, i) => fusionarSinBase(rem[i], x)); return loc.length >= rem.length ? loc : rem; }
+  if (esObj(rem) && esObj(loc)) { const o = {...rem}; for (const k in loc) o[k] = fusionarSinBase(rem[k], loc[k]); return o; }
+  return vacioV(loc) && !vacioV(rem) ? rem : loc; }
+const igualJ = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+function fusionar3(base, rem, loc) {
+  if (igualJ(loc, base)) return rem === undefined ? loc : rem; if (igualJ(rem, base)) return loc; if (loc === undefined) return rem; if (rem === undefined) return loc;
+  if (Array.isArray(rem) && Array.isArray(loc)) {
+    if ((conIdA(rem) || !rem.length) && (conIdA(loc) || !loc.length)) { const B = new Map((Array.isArray(base) ? base : []).filter(x => x && typeof x === "object").map(x => [x.id, x])), L = new Map(loc.map(x => [x.id, x])), R = new Map(rem.map(x => [x.id, x])), out = [];
+      for (const x of rem) { const l = L.get(x.id), b = B.get(x.id); if (l) out.push(fusionar3(b, x, l)); else if (!(b && igualJ(x, b))) out.push(x); }
+      for (const x of loc) if (!R.has(x.id)) { const b = B.get(x.id); if (!(b && igualJ(x, b))) out.push(x); }
+      return out; }
+    if (rem.length === loc.length && Array.isArray(base) && base.length === loc.length) return loc.map((x, i) => fusionar3(base[i], rem[i], x));
+    return fusionarSinBase(rem, loc); }
+  if (esObj(rem) && esObj(loc)) { const b = esObj(base) ? base : {}, o = {}; for (const k of new Set([...Object.keys(rem), ...Object.keys(loc)])) { const v = k in loc ? (k in rem ? fusionar3(b[k], rem[k], loc[k]) : (k in b && igualJ(loc[k], b[k]) ? undefined : loc[k])) : (k in b && igualJ(rem[k], b[k]) ? undefined : rem[k]); if (v !== undefined) o[k] = v; } return o; }
+  return loc; }
 async function sincronizar(manual) {
   if (!sync.cli || !sync.user || sync.ocupado || !navigator.onLine) return;
   if (!manual && escribiendo()) { clearTimeout(sync.t); sync.t = setTimeout(() => sincronizar(), 3000); return; } // no traer cambios mientras escribe
@@ -1385,18 +1411,19 @@ async function sincronizar(manual) {
     if (error) throw error;
     let subir = !!m.sucio || !fila;
     if (fila && fila.actualizado !== m.rev) {
-      const remoto = fila.datos || {};
-      if (m.sucio) { db = Object.assign(VACIO(), fusionar(remoto, db)); subir = true; }
-      else { db = Object.assign(VACIO(), remoto); try { localStorage.setItem(CLAVE, JSON.stringify(db)); } catch {} ponMeta({rev: fila.actualizado}); }
-      if ($modal.hidden) pintar();
+      const remoto = fila.datos || {}, antes = JSON.stringify(db);
+      if (m.sucio) { const bj = await baseLeer(), base = bj ? JSON.parse(bj) : null; await seguroAntes(antes, "antes de unir con otro dispositivo");
+        db = Object.assign(VACIO(), base ? fusionar3(base, remoto, JSON.parse(antes)) : fusionarSinBase(remoto, JSON.parse(antes))); subir = true; }
+      else { await seguroAntes(antes, "antes de traer cambios de otro dispositivo"); db = Object.assign(VACIO(), remoto); try { localStorage.setItem(CLAVE, JSON.stringify(db)); } catch {} ponMeta({rev: fila.actualizado}); await baseGuardar(JSON.stringify(remoto)); }
+      if ($modal.hidden && !escribiendo()) pintar();
     }
     if (subir) {
       const ahora = new Date().toISOString();
       const {error: e2} = await sync.cli.from("hub_datos").upsert({user_id: sync.user.id, datos: db, actualizado: ahora});
       if (e2) throw e2;
       try { localStorage.setItem(CLAVE, JSON.stringify(db)); } catch {}
-      ponMeta({rev: ahora, sucio: false});
-    }
+      ponMeta({rev: ahora, sucio: false}); await baseGuardar(JSON.stringify(db));
+    } else if (fila && !(await baseLeer())) await baseGuardar(JSON.stringify(fila.datos || {}));
     ponMeta({ultima: new Date().toISOString()}); sync.estado = "lista"; sync.msg = "";
     if (actual === "inicio" && previo !== "lista" && $modal.hidden) pintar();
     if (manual) aviso("Sincronizado ✓");
@@ -7405,6 +7432,34 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) gcTr
 { const vh = VISTAS.habitos; VISTAS.habitos = (...a) => { const h = vh(...a); if (!h.includes('<section class="t s12 hab-impl">')) return h;
     const tot = (h.match(/class="hab-card(?:"| (?!dejar)[^"]*")/g) || []).length, ok = (h.match(/class="hab-card[^"]*\bhecho\b[^"]*"/g) || []).length; if (!tot) return h;
     return h.replace('<section class="t s12 hab-impl"><h2>🌱 Quiero implementar</h2>', `<section class="t s12 hab-impl"><h2>🌱 Quiero implementar</h2><div class="hab-resumen">${tot - ok ? `<span class="pend">⏳ Te ${tot - ok === 1 ? "falta" : "faltan"} ${tot - ok}</span>` : `<span class="ok">🎉 ¡Todos hechos!</span>`}${ok ? `<span class="ok">✓ ${ok} ${ok === 1 ? "hecho" : "hechos"}</span>` : ""}</div>`); }; }
+
+/* ===================== v46: Recuperar cuadrículas 9×9 desde las copias del dispositivo ===================== */
+const manCuenta = X => X ? (X.p || []).filter(Boolean).length + (X.a || []).flat().filter(Boolean).length : 0;
+async function manBuscarCopias() { const out = [], fuentes = [];
+  try { (await copiasLista()).forEach(c => fuentes.push({de: `Copia del ${fLarga(c.d)}`, t: c.t, json: c.json})); } catch {}
+  try { ((await baseLeer("seg")) || []).forEach(c => fuentes.push({de: `Guardado ${c.motivo}`, t: c.t, json: c.json})); } catch {}
+  try { const b = await baseLeer(); if (b) fuentes.push({de: "Última sincronización de este dispositivo", t: "", json: b}); } catch {}
+  for (const F of fuentes) { let d; try { d = JSON.parse(F.json); } catch { continue; }
+    (d.metas || []).forEach(m => { const n = manCuenta(m.mandala); if (n) out.push({de: F.de, t: F.t, id: m.id, nom: m.t, n, X: m.mandala}); }); }
+  return out.sort((a, b) => b.n - a.n || String(b.t).localeCompare(String(a.t))); }
+function manRecHTML() { const R = ui.manRec; if (!R) return "";
+  if (R.cargando) return `<section class="t s12 man-rec"><p>🔎 Buscando tus cuadrículas en las copias de este dispositivo…</p></section>`;
+  const filas = R.l.map((x, i) => { const act = porId(db.metas, x.id) || db.metas.find(m => m.t === x.nom), ahora = act ? manCuenta(act.mandala) : 0;
+    return `<li><span class="txt"><b>${esc(x.nom)}</b><br><small>${esc(x.de)}${x.t ? " · " + new Date(x.t).toLocaleString("es", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}) : ""} · <b>${x.n}</b> casillas escritas (ahora tienes ${ahora})</small></span>${x.n > ahora ? `<button class="btn ro mini" data-act="man-rec-usar" data-i="${i}">Recuperar</button>` : `<span class="chip">ya está</span>`}</li>`; }).join("");
+  return `<section class="t s12 man-rec"><h2>🛟 Recuperar mis cuadrículas</h2><p class="sub">Esto es lo que encontré en las copias guardadas en <b>este</b> dispositivo. «Recuperar» solo llena las casillas que ahora están vacías: no borra nada de lo que escribiste después.</p>
+    ${filas ? `<ul class="lista">${filas}</ul>` : `<p class="vacio">No encontré cuadrículas con texto en las copias de este dispositivo. Prueba abriendo esto mismo en tu otro computador o en el iPad.</p>`}<button class="btn cl mini" data-act="man-rec-cerrar">Cerrar</button></section>`; }
+Object.assign(ACT, {
+  "man-rec": () => { ui.manRec = {cargando: 1}; manBuscarCopias().then(l => { ui.manRec = {l}; pintar(); }); },
+  "man-rec-cerrar": () => { ui.manRec = null; },
+  "man-rec-usar": el => { const x = ui.manRec?.l[+el.dataset.i]; if (!x) return false; let m = porId(db.metas, x.id) || db.metas.find(mm => mm.t === x.nom); if (!m) { aviso("Esa meta ya no existe"); return false; }
+    const X = manDe(m); let n = 0; (x.X.p || []).forEach((t, i) => { if (t && !X.p[i]) { X.p[i] = t; n++; } }); (x.X.a || []).forEach((r, i) => (r || []).forEach((t, j) => { if (t && !X.a[i][j]) { X.a[i][j] = t; n++; } }));
+    Object.entries(x.X.ok || {}).forEach(([k, v]) => { if (v && !(k in X.ok)) X.ok[k] = v; }); ui.manMeta = m.id; fiesta(60); aviso(`🛟 Recuperé ${n} casillas de «${m.t}»`); }
+});
+{ const mm = metasMandala; metasMandala = () => { let h = mm(); if (!db.metas.length) return h;
+    h = h.replace('<button class="btn cl mini" data-act="man-imprimir">🖨️ Imprimir</button>', '<button class="btn cl mini" data-act="man-imprimir">🖨️ Imprimir</button><button class="btn am mini" data-act="man-rec">🛟 Recuperar de mis copias</button>');
+    return manRecHTML() + h; }; }
+// copia extra cada vez que se sale de la app con cambios (además de la diaria)
+document.addEventListener("visibilitychange", () => { if (document.hidden && metaSync().sucio) seguroAntes(JSON.stringify(db), "al salir de la app"); });
 
 window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
