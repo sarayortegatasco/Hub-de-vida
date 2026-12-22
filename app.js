@@ -92,13 +92,13 @@ const sumar = (arr, tipo) => arr.filter(x => x.tipo === tipo).reduce((s, x) => s
 
 /* ---------- INICIO ---------- */
 function vInicio() {
-  const d = hoy(), evs = db.eventos.filter(e => e.d === d).sort((a, b) => (a.h || "99").localeCompare(b.h || "99"));
+  const d = hoy(), evs = evVis(d, d).sort((a, b) => (a.h || "99").localeCompare(b.h || "99"));
   const metas = [...db.metas].sort((a, b) => a.p - b.p);
   const mm = movsMes(d.slice(0, 7)), gasto = sumar(mm, "gasto"), ingreso = sumar(mm, "ingreso");
   const habHoy = db.habitos.filter(h => h.dias[d]).length;
   const pasos = metas.flatMap(m => m.acciones.filter(a => !a.hecha).slice(0, 1).map(a => ({a, m}))).slice(0, 4);
   const hora = new Date().getHours(), saludo = hora < 13 ? "Buenos días" : hora < 20 ? "Buenas tardes" : "Buenas noches";
-  const proximos = db.eventos.filter(e => e.d > d).sort((a, b) => (a.d + a.h).localeCompare(b.d + b.h)).slice(0, 3);
+  const proximos = evVis(masDias(d, 1), masDias(d, 60)).sort((a, b) => (a.d + a.h).localeCompare(b.d + b.h)).slice(0, 3);
   return `
   <section class="hero">
     <div>
@@ -135,7 +135,7 @@ function vAgenda() {
   return `<section class="t s8 cal-t"><div id="ec"></div></section>${ladoAgenda()}`;
 }
 function ladoAgenda() {
-  const evs = db.eventos.filter(e => e.d === ui.dia).sort((a, b) => (a.h || "").localeCompare(b.h || ""));
+  const evs = evVis(ui.dia, ui.dia).sort((a, b) => (a.h || "").localeCompare(b.h || ""));
   const p = ui.pre || {};
   return `<section class="t am" id="lado-agenda"><h2 class="cap">${fLarga(ui.dia)}</h2>
     <ul class="lista">${evs.length ? evs.map(e => `<li><span class="hora">${rangoHora(e)}</span><span class="punto" style="background:${CATS_EV[e.cat]}"></span><span class="txt">${esc(e.t)}${e.nota ? `<br><span class="sub">${esc(e.nota)}</span>` : ""}</span><button class="x" data-act="ev-abrir" data-id="${e.id}" aria-label="Editar">✎</button></li>`).join("") : `<li class="vacio">Sin eventos este día. Toca o arrastra sobre el calendario para crear uno.</li>`}</ul>
@@ -530,7 +530,7 @@ const aEc = e => {
   const ini = e.h ? new Date(`${e.d}T${e.h}`) : fecha(e.d); let fin = new Date(ini);
   if (e.h) { if (e.hf && e.hf > e.h) fin = new Date(`${e.d}T${e.hf}`); else fin.setHours(fin.getHours() + 1); } else fin.setDate(fin.getDate() + 1);
   const bg = CATS_EV[e.cat] || PAL.ro;
-  return {id: e.id, title: e.t, start: ini, end: fin, allDay: !e.h, backgroundColor: bg, textColor: [PAL.am, PAL.ro, PAL.cr].includes(bg) ? PAL.ma : PAL.cr};
+  return {id: e.id, title: (e.rep ? "↻ " : "") + e.t, start: ini, end: fin, allDay: !e.h, backgroundColor: bg, textColor: oscuro(bg) ? "#fff" : PAL.ma, borderColor: oscuro(bg) ? bg : "rgba(20,33,61,.25)"};
 };
 function ordenarSortable(el, lista) {
   const ids = [...el.querySelectorAll(":scope > [data-id]")].map(x => x.dataset.id);
@@ -567,7 +567,7 @@ const MONTAR = {
         e.h = hora(info.event.start); e.hf = hora(info.event.end); guardar(); document.getElementById("lado-agenda").outerHTML = ladoAgenda(); aviso("Horario cambiado");
       },
       allDayContent: "Todo el día", noEventsContent: "Sin eventos",
-      events: [...db.eventos.map(aEc), ...eventosExtra()],
+      events: [...evVis(masDias(ui.dia, -120), masDias(ui.dia, 400)).map(aEc), ...eventosExtra()],
       dateClick: info => { ui.dia = iso(info.date); document.getElementById("lado-agenda").outerHTML = ladoAgenda(); },
       eventClick: info => {
         if (info.event.id.startsWith("x|")) { const [, c, id] = info.event.id.split("|"); regAbierto = {c, id}; $mc.innerHTML = modalReg(regAbierto); $modal.hidden = false; return; }
@@ -4435,7 +4435,7 @@ Object.assign(ACT, {
       else if (c === "colabs") x.estado = ["Entregada", "Pagada"].includes(x.estado) ? "En producción" : "Entregado";
       else if (c === "volproy") x.estado = x.estado === "Terminado" ? "En curso" : "Terminado";
       else { regAbierto = {c, id}; return; } }
-    if (actual === "agenda") { guardar(); const l = document.getElementById("lado-agenda"); if (l) l.outerHTML = ladoAgenda(); try { ec?.setOption("events", [...db.eventos.map(aEc), ...eventosExtra()]); } catch {} return false; } }
+    if (actual === "agenda") { guardar(); const l = document.getElementById("lado-agenda"); if (l) l.outerHTML = ladoAgenda(); try { ec?.setOption("events", [...evVis(masDias(ui.dia, -120), masDias(ui.dia, 400)).map(aEc), ...eventosExtra()]); } catch {} return false; } }
 });
 // --- Buscador global ---
 const COL_SEC = {contenido: "redes", metricas: "redes", productos: "redes", ventas: "redes", banco: "redes", colabs: "colabs", tarifas: "colabs", agencia: "agencia", servicios: "agencia", almatareas: "agencia", almapagos: "agencia", almaherr: "agencia",
@@ -5018,10 +5018,10 @@ const TIPOS_CAL = {Eventos: ["📅", "#14213D", "#FFFEF7"], Tareas: ["✅", "#FF
 const C_TIPO = {contenido: "Contenido", planeador: "Contenido", colabs: "Marca", agencia: "Marca", almatareas: "Marca", citas: "Salud", viajes: "Viajes", vlugares: "Viajes", vreservas: "Viajes",
   evals: "Estudio", materias: "Estudio", voltareas: "Voluntariado", volproy: "Voluntariado", tablero: "Tareas"};
 const calOff = () => db.calOff ||= [];
-const agVista = () => ui.agVista || (() => { try { return localStorage.getItem("hub:agVista"); } catch {} })() || "mes";
+const agVista = () => ui.agVista || (() => { try { return localStorage.getItem("hub:agVista2"); } catch {} })() || "cal";
 function itemsCal(desde, hasta) {
   const it = [], add = (d, o) => { if (d && d >= desde && d <= hasta) it.push({d, ...o}); };
-  db.eventos.forEach(e => add(e.d, {h: e.h, t: e.t, tipo: "Eventos", act: `data-act="ev-abrir" data-id="${e.id}"`, dot: CATS_EV[e.cat]}));
+  evVis(desde, hasta).forEach(e => add(e.d, {h: e.h, t: e.t, tipo: "Eventos", act: `data-act="ev-abrir" data-id="${e.base || e.id}"`, dot: CATS_EV[e.cat], col: CATS_EV[e.cat]}));
   let extra = []; try { extra = eventosExtra(); } catch (err) { console.warn(err); }
   extra.forEach(e => { const [, c, id] = e.id.split("|"), tipo = C_TIPO[c] || "Eventos";
     const act = c === "tablero" ? `data-act="ir" data-id="negocio"` : `data-act="reg-abrir" data-c="${c}" data-id="${id}"`;
@@ -5044,7 +5044,7 @@ function vMiMes() {
   const delMes = todos.filter(x => x.d >= p1 && x.d <= ult), cuenta = t => delMes.filter(x => x.tipo === t).length;
   const titulo = new Date(Y, M - 1, 1).toLocaleDateString("es", {month: "long", year: "numeric"});
   const celdas = []; for (let d = ini; d <= fin; d = masDias(d, 1)) celdas.push(d);
-  const pill = x => { const [ic, bg, tx] = TIPOS_CAL[x.tipo]; return `<span class="mm-p ${x.hecha ? "hecha" : ""} ${x.est ? "est" : ""}" style="--bg:${bg};--tx:${tx}">${ic} ${esc(x.t)}</span>`; };
+  const pill = x => { let [ic, bg, tx] = TIPOS_CAL[x.tipo]; if (x.col) { bg = x.col; tx = oscuro(x.col) ? "#fff" : PAL.ma; ic = ""; } return `<span class="mm-p ${x.hecha ? "hecha" : ""} ${x.est ? "est" : ""}" style="--bg:${bg};--tx:${tx}">${ic} ${esc(x.t)}</span>`; };
   return `<section class="t s8 mimes">
     <div class="mm-cab"><button class="btn cl mini" data-act="cal-mes" data-n="-1" aria-label="Mes anterior">‹</button><h2 class="cap">${titulo}</h2><button class="btn cl mini" data-act="cal-mes" data-n="1" aria-label="Mes siguiente">›</button><button class="btn mini" data-act="cal-mes" data-n="0">Hoy</button></div>
     <div class="mm-filtros">${Object.entries(TIPOS_CAL).map(([t, [ic, bg, tx]]) => `<button class="mm-f ${off.includes(t) ? "off" : ""}" data-act="cal-filtro" data-id="${t}" style="--bg:${bg};--tx:${tx}">${ic} ${t}${cuenta(t) ? ` <b>${cuenta(t)}</b>` : ""}</button>`).join("")}</div>
@@ -5066,13 +5066,13 @@ function diaTodo(d) {
     : `<p class="vacio">Nada planeado. Añade un evento abajo o disfruta el día 🌿</p>`}</section>`;
 }
 Object.assign(ACT, {
-  "ag-vista": el => { ui.agVista = el.dataset.id; try { localStorage.setItem("hub:agVista", el.dataset.id); } catch {} },
+  "ag-vista": el => { ui.agVista = el.dataset.id; try { localStorage.setItem("hub:agVista2", el.dataset.id); } catch {} },
   "cal-mes": el => { const n = +el.dataset.n; if (!n) { ui.mes = hoy().slice(0, 7); ui.dia = hoy(); return; } const [y, m] = (ui.mes || ui.dia.slice(0, 7)).split("-").map(Number), x = new Date(y, m - 1 + n, 1); ui.mes = iso(x).slice(0, 7); },
   "cal-dia": el => { ui.dia = el.dataset.id; if (innerWidth < 900) setTimeout(() => document.getElementById("dia-cal")?.scrollIntoView({behavior: "smooth", block: "start"}), 60); },
   "cal-filtro": el => { const o = calOff(), i = o.indexOf(el.dataset.id); if (i >= 0) o.splice(i, 1); else o.push(el.dataset.id); }
 });
 { const va = vAgenda; vAgenda = () => { const v = agVista();
-    return `<div class="ag-sw s12x"><button class="${v === "mes" ? "on" : ""}" data-act="ag-vista" data-id="mes">✨ Mi mes con todo</button><button class="${v === "cal" ? "on" : ""}" data-act="ag-vista" data-id="cal">🗓 Calendario (semana, día, horas)</button></div>` + (v === "mes" ? vMiMes() : va()); };
+    return `<div class="ag-sw s12x"><button class="${v === "cal" ? "on" : ""}" data-act="ag-vista" data-id="cal">🗓 Calendario</button><button class="${v === "mes" ? "on" : ""}" data-act="ag-vista" data-id="mes">✨ Mi mes con todo</button></div>` + (v === "mes" ? vMiMes() : va()); };
   VISTAS.agenda = vAgenda; }
 
 /* ===================== v24: idiomas con miles de frases (Tatoeba, CC BY 2.0 FR), más ejercicios y conversaciones ===================== */
@@ -5195,7 +5195,7 @@ ACT["ir-paletas"] = () => { ir("ajustes"); setTimeout(() => document.getElementB
 const SLOTS = Array.from({length: 36}, (_, i) => `${String(6 + Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
 const finSlot = h => masHora(h, 30) || "23:59";
 function horasDia(d) {
-  const R = ui.rango && ui.rango.d === d ? ui.rango : null, evs = db.eventos.filter(e => e.d === d && e.h);
+  const R = ui.rango && ui.rango.d === d ? ui.rango : null, evs = evVis(d, d).filter(e => e.h);
   let extra = []; try { extra = itemsCal(d, d).filter(x => x.h && x.tipo !== "Eventos"); } catch {}
   const en = sl => evs.filter(e => e.h <= sl && sl < (e.hf || masHora(e.h))), sel = sl => R && R.a && (R.b ? sl >= R.a && sl < R.b : sl === R.a);
   const ahora = d === hoy() ? hora(new Date()) : null;
@@ -6796,6 +6796,67 @@ document.addEventListener("change", e => { const i = e.target.dataset?.iaG; if (
     const extra = (F.err ? `<p class="aviso-ciclo">${esc(F.err)}</p>` : "") + (F.modo === "ia" ? iaHTML(F) : (gemKey() ? `<button class="btn ro mini fp-reia" data-act="fp-ia">🤖 Analizar con IA</button>` : "")) + claveHTML();
     h = h.replace("<!--fpx-->", extra);
     return h; }; }
+
+
+/* ===================== v36: Agenda como Google Calendar — mis categorías con cualquier color, ocultar, repetir y creación rápida ===================== */
+const CATS_BASE = Object.entries(CATS_EV).map(([n, c]) => ({n, c: c === "#FFFEF7" ? "#9AD0C2" : c}));
+const catsEv = () => { if (!Array.isArray(db.catsEv) || !db.catsEv.length) db.catsEv = CATS_BASE.map(x => ({...x})); return db.catsEv; };
+function syncCats() { const L = catsEv(); Object.keys(CATS_EV).forEach(k => delete CATS_EV[k]); L.forEach(x => CATS_EV[x.n] = x.c); }
+syncCats();
+const catOff = () => db.catOff ||= [];
+const SWATCH = ["#D50000", "#E67C73", "#F4511E", "#F6BF26", "#33B679", "#0B8043", "#039BE5", "#3F51B5", "#7986CB", "#8E24AA", "#616161", "#FF8FB8", "#7B1E3A", "#14213D", "#FFE98A", "#9AD0C2"];
+const REPS = [["", "No se repite"], ["dia", "Cada día"], ["lab", "De lunes a viernes"], ["semana", "Cada semana"], ["2sem", "Cada 2 semanas"], ["mes", "Cada mes"], ["anio", "Cada año"]];
+function ocurre(e, d) { if (d < e.d || (e.repHasta && d > e.repHasta) || (e.excl || []).includes(d)) return false; const n = difDias(e.d, d), w = (fecha(d).getDay() + 6) % 7;
+  switch (e.rep) { case "dia": return true; case "lab": return w < 5; case "semana": return n % 7 === 0; case "2sem": return n % 14 === 0; case "mes": return d.slice(8) === e.d.slice(8); case "anio": return d.slice(5) === e.d.slice(5); } return d === e.d; }
+function evVis(desde, hasta) { const off = catOff(), out = [];
+  db.eventos.forEach(e => { if (off.includes(e.cat)) return; if (!e.rep) { if (e.d >= desde && e.d <= hasta) out.push(e); return; }
+    for (let d = e.d > desde ? e.d : desde, k = 0; d <= hasta && k < 800; d = masDias(d, 1), k++) if (ocurre(e, d)) out.push(d === e.d ? e : {...e, id: e.id + "@" + d, base: e.id, d}); });
+  return out; }
+// panel «Mis calendarios»
+function misCalHTML() { const L = catsEv(), off = catOff(), ed = ui.catEd;
+  return `<div class="mis-cal"><div class="mc-cab"><h2>🗂️ Mis calendarios</h2><button class="btn cl mini" data-act="cat-nueva">+ Nueva</button></div>
+    <ul class="mc-l">${L.map((x, i) => `<li><label class="mc-ck" style="--c:${x.c}"><input type="checkbox" data-cat-vis="${esc(x.n)}" ${off.includes(x.n) ? "" : "checked"}><i></i></label>
+      ${ed === i ? `<input class="mc-n" data-cat-n="${i}" value="${esc(x.n)}" aria-label="Nombre">` : `<span class="mc-t">${esc(x.n)}</span>`}<small>${db.eventos.filter(e => e.cat === x.n).length}</small>
+      <button class="mc-col" style="background:${x.c}" data-act="cat-ed" data-id="${i}" aria-label="Cambiar color y nombre"></button></li>
+      ${ed === i ? `<li class="mc-ed"><div class="mc-sw">${SWATCH.map(c => `<button style="background:${c}" class="${c.toLowerCase() === x.c.toLowerCase() ? "on" : ""}" data-act="cat-col" data-id="${i}" data-c="${c}" aria-label="${c}"></button>`).join("")}<label class="mc-pick" title="Cualquier color">🎨<input type="color" value="${x.c}" data-cat-c="${i}"></label></div>
+        <div class="fila-btn"><button class="btn am mini" data-act="cat-ok">Listo</button>${L.length > 1 ? `<button class="enlace-b peligro" data-act="cat-borrar" data-id="${i}">Borrar categoría</button>` : ""}</div></li>` : ""}`).join("")}</ul></div>`; }
+Object.assign(ACT, {
+  "cat-nueva": () => { const L = catsEv(); let n = "Nueva", k = 2; while (L.some(x => x.n === n)) n = "Nueva " + k++; L.push({n, c: SWATCH[L.length % SWATCH.length]}); ui.catEd = L.length - 1; syncCats(); setTimeout(() => { const i = document.querySelector("[data-cat-n]"); i?.focus(); i?.select(); }, 60); },
+  "cat-ed": el => { ui.catEd = ui.catEd === +el.dataset.id ? null : +el.dataset.id; },
+  "cat-ok": () => { ui.catEd = null; },
+  "cat-col": el => { catsEv()[+el.dataset.id].c = el.dataset.c; syncCats(); },
+  "cat-borrar": el => doble(el, "¿Borrar? Sus eventos pasan a otra categoría. Toca otra vez", () => { const L = catsEv(), x = L.splice(+el.dataset.id, 1)[0]; db.eventos.forEach(e => { if (e.cat === x.n) e.cat = L[0].n; }); db.catOff = catOff().filter(n => n !== x.n); ui.catEd = null; syncCats(); guardar(); pintar(); })
+});
+document.addEventListener("change", e => { const t = e.target;
+  if (t.dataset?.catVis != null) { const o = catOff(), n = t.dataset.catVis; db.catOff = t.checked ? o.filter(x => x !== n) : [...o, n]; guardar(); pintar(); }
+  else if (t.dataset?.catC != null) { catsEv()[+t.dataset.catC].c = t.value; syncCats(); guardar(); pintar(); }
+  else if (t.dataset?.catN != null) { const L = catsEv(), x = L[+t.dataset.catN], nv = t.value.trim(); if (!nv || L.some(y => y !== x && y.n === nv)) { pintar(); return; } db.eventos.forEach(e => { if (e.cat === x.n) e.cat = nv; }); db.catOff = catOff().map(n => n === x.n ? nv : n); x.n = nv; syncCats(); guardar(); pintar(); } });
+document.addEventListener("input", e => { const t = e.target; if (t.dataset?.catC != null) { const x = catsEv()[+t.dataset.catC]; x.c = t.value; syncCats(); const b = t.closest("li")?.previousElementSibling?.querySelector(".mc-col"); if (b) b.style.background = t.value; } });
+{ const p0 = pintar; pintar = (...a) => { syncCats(); return p0(...a); }; }
+// repetir en el editor y al crear
+const repSelect = (v = "", hasta = "") => `<label class="campo">Repetir<select name="rep">${REPS.map(([k, t]) => `<option value="${k}" ${k === v ? "selected" : ""}>${t}</option>`).join("")}</select></label><label class="campo">Hasta (opcional)<input type="date" name="repHasta" value="${hasta}"></label>`;
+{ const me = modalEvento; modalEvento = e => { if (!e) return ""; let h = me(e); h = h.replace('<label class="campo" style="flex-basis:100%">Nota', repSelect(e.rep, e.repHasta) + '<label class="campo" style="flex-basis:100%">Nota');
+    return e.rep ? h.replace("Borrar evento</button>", "Borrar toda la serie</button>") : h; }; }
+{ const fe = FORM["ev-editar"]; FORM["ev-editar"] = (d, f) => { fe(d, f); const e = porId(db.eventos, f.dataset.id); if (e) { e.rep = d.rep || ""; e.repHasta = d.rep ? d.repHasta || "" : ""; if (!e.rep) delete e.rep; } }; }
+{ const fv = FORM.evento; FORM.evento = (d, f) => { const n = db.eventos.length; fv(d, f); const e = db.eventos[db.eventos.length - 1]; if (db.eventos.length > n && d.rep) { e.rep = d.rep; if (d.repHasta) e.repHasta = d.repHasta; } ui.quick = null; $modal.hidden = true; }; }
+{ const la = ladoAgenda; ladoAgenda = () => la().replace('<input name="nota" placeholder="Nota (opcional)">', `<select name="rep" aria-label="Repetir">${REPS.map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select><input name="nota" placeholder="Nota (opcional)">`)
+    .replace(/<div class="chips" style="margin-top:12px">[^]*?<\/div>\s*<\/section>$/, () => misCalHTML() + `</section>`); }
+// creación rápida tipo Google al tocar un hueco del calendario
+function quickHTML(q) { const cs = catsEv(), cat = q.cat || cs[0].n;
+  return `<h2><span>Nuevo evento</span><button class="x" data-act="cerrar" aria-label="Cerrar">✕</button></h2><form class="f quick-ev" data-form="evento">
+    <input name="t" placeholder="Añade un título" required autocomplete="off" class="qe-t" autofocus>
+    <p class="qe-cuando">🕒 ${fLarga(q.d)}${q.todo ? " · Todo el día" : ` · ${q.h} – ${q.hf}`}</p>
+    <input type="hidden" name="d" value="${q.d}"><input type="hidden" name="h" value="${q.h || ""}"><input type="hidden" name="hf" value="${q.hf || ""}">${q.todo ? `<input type="hidden" name="todo" value="on">` : ""}
+    <div class="qe-cats">${cs.map(x => `<label style="--c:${x.c}"><input type="radio" name="cat" value="${esc(x.n)}" ${x.n === cat ? "checked" : ""}><span>${esc(x.n)}</span></label>`).join("")}</div>
+    <select name="rep" aria-label="Repetir">${REPS.map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select><input name="nota" placeholder="Agrega una nota o lugar">
+    <div class="fila-btn" style="flex-basis:100%;justify-content:flex-end"><button type="button" class="btn cl mini" data-act="cerrar">Cancelar</button><button class="btn am">Guardar</button></div></form>`; }
+{ const ma = MONTAR.agenda; MONTAR.agenda = (...a) => { const r = ma(...a); try { if (ec) {
+      ec.setOption("select", info => { const d = iso(info.start); ui.dia = d; const q = info.allDay ? {d, todo: true} : {d, h: hora(info.start), hf: hora(info.end)}; try { ec.unselect(); } catch {} $mc.innerHTML = quickHTML(q); $modal.hidden = false; setTimeout(() => $mc.querySelector(".qe-t")?.focus(), 50); });
+      const clic = ec.getOption("eventClick"); ec.setOption("eventClick", info => { const id = String(info.event.id); if (id.includes("@")) { evAbierto = id.split("@")[0]; $mc.innerHTML = modalEvento(porId(db.eventos, evAbierto)); $modal.hidden = false; return; } clic(info); });
+      const drop = ec.getOption("eventDrop"); ec.setOption("eventDrop", info => { const id = String(info.event.id), e = porId(db.eventos, id.split("@")[0]); if (e?.rep) { if (!info.event.allDay) { e.h = hora(info.event.start); e.hf = info.event.end ? hora(info.event.end) : masHora(e.h); } if (!id.includes("@")) e.d = iso(info.event.start); guardar(); pintar(); aviso(id.includes("@") ? "Cambié la hora de toda la serie" : "Serie movida"); return; } drop(info); });
+      const rz = ec.getOption("eventResize"); ec.setOption("eventResize", info => { const id = String(info.event.id); if (id.includes("@")) { const e = porId(db.eventos, id.split("@")[0]); e.h = hora(info.event.start); e.hf = hora(info.event.end); guardar(); pintar(); aviso("Horario de la serie cambiado"); return; } rz(info); });
+      if (!ui.ecVista) ec.setOption("view", innerWidth < 600 ? "timeGridDay" : "timeGridWeek");
+    } } catch (err) { console.warn(err); } return r; }; }
 
 window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
