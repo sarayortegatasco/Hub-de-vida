@@ -7207,6 +7207,93 @@ SECC.push(["voz", "Notas de voz", "🎙️"]); SEC_N.voz = "🎙️ Notas de voz
 { const g = GRUPOS.find(([n]) => n === "Mi día"); if (g) { const i = g[1].indexOf("diario"); g[1].splice(i < 0 ? 2 : i + 1, 0, "voz"); } }
 { const ib = indiceBusqueda; indiceBusqueda = () => { const R = ib(); try { vozL().forEach(n => R.push({t: n.tit || n.t.slice(0, 60) || "Nota de voz", q: `${n.tit || ""} ${n.t} nota de voz`, de: `nota de voz · ${fCorta(n.d)}`, sec: "voz"})); } catch {} return R; }; }
 
+/* ===================== v42: «Otra cosa» calcula al instante calorías y macros de lo que escribes, y pregunta detalles ===================== */
+// [claves, nombre, porción típica, kcal, p, c, g, pregunta?, opciones [[texto, factor]]]
+const ALIM = [
+  ["papa rellena", "Papa rellena", "1 unidad", 330, 10, 35, 17, "¿Cómo estaba?", [["Frita", 1], ["Al horno", .75]]],
+  ["empanada", "Empanada", "1 unidad", 250, 7, 25, 13, "¿Frita o al horno?", [["Frita", 1], ["Al horno", .75]]],
+  ["arepa de huevo", "Arepa de huevo", "1 unidad", 380, 12, 35, 21],
+  ["arepa", "Arepa", "1 mediana", 180, 4, 35, 3, "¿Con qué?", [["Sola", 1], ["Con mantequilla", 1.35], ["Con queso", 1.6], ["Con huevo", 1.7]]],
+  ["pandebono", "Pandebono", "1 unidad", 150, 5, 18, 7], ["bunuelo", "Buñuelo", "1 unidad", 170, 5, 16, 10], ["almojabana", "Almojábana", "1 unidad", 160, 6, 20, 6],
+  ["pan", "Pan", "1 porción (60 g)", 160, 5, 30, 2, "¿Qué pan?", [["Blanco", 1], ["Integral", .9], ["Pan dulce / croissant", 1.6]]],
+  ["perico", "Huevos pericos", "2 huevos", 220, 13, 4, 17], ["huevo", "Huevo", "1 unidad", 75, 6, .5, 5, "¿Cómo lo preparaste?", [["Cocido", 1], ["Frito", 1.4], ["Revuelto", 1.3]]],
+  ["calentado", "Calentado", "1 plato", 450, 15, 60, 15], ["changua", "Changua", "1 plato", 220, 12, 12, 13], ["tamal", "Tamal", "1 unidad", 450, 18, 40, 24],
+  ["bandeja paisa", "Bandeja paisa", "1 plato", 1300, 55, 110, 70], ["ajiaco", "Ajiaco", "1 plato", 450, 30, 45, 15], ["sancocho", "Sancocho", "1 plato", 400, 25, 45, 12],
+  ["arroz con pollo", "Arroz con pollo", "1 plato", 550, 28, 70, 16], ["arroz", "Arroz", "1 taza", 205, 4, 45, .5, "¿Qué arroz?", [["Blanco", 1], ["Integral", .95], ["Con coco", 1.5]]],
+  ["frijol", "Frijoles", "1 taza", 230, 15, 40, 1, "¿Cómo estaban?", [["Solos", 1], ["Con garra o tocino", 1.5]]], ["lenteja", "Lentejas", "1 taza", 230, 18, 40, 1],
+  ["chicharron", "Chicharrón", "1 porción (60 g)", 330, 18, 0, 28], ["salchicha", "Salchicha", "1 unidad", 150, 6, 2, 13], ["chorizo", "Chorizo", "1 unidad", 250, 12, 2, 22],
+  ["pollo", "Pollo", "1 presa (120 g)", 240, 30, 0, 13, "¿Cómo estaba?", [["Asado", 1], ["A la plancha", .85], ["Frito o apanado", 1.5], ["Sudado", 1]]],
+  ["carne", "Carne de res", "1 porción (120 g)", 270, 30, 0, 16, "¿Cómo estaba?", [["Asada", 1], ["Frita", 1.3], ["Molida", 1.1]]], ["cerdo", "Cerdo", "1 porción (120 g)", 290, 28, 0, 19],
+  ["atun", "Atún", "1 lata", 180, 35, 0, 4], ["pescado", "Pescado", "1 porción", 200, 30, 0, 8, "¿Cómo estaba?", [["A la plancha", 1], ["Frito", 1.6]]],
+  ["patacon", "Patacón", "1 unidad", 120, .5, 20, 5], ["papa frita", "Papas fritas", "1 porción", 320, 4, 40, 16], ["salchipapa", "Salchipapa", "1 porción", 700, 20, 60, 42],
+  ["papa", "Papa", "1 mediana", 130, 3, 30, .2, "¿Cómo estaba?", [["Cocida", 1], ["Frita", 2.4], ["Salada / criolla", 1]]], ["yuca", "Yuca", "1 porción", 190, 1.5, 45, .4, "¿Cómo estaba?", [["Cocida", 1], ["Frita", 1.8]]],
+  ["maduro", "Plátano maduro", "1 unidad", 200, 2, 50, 1, "¿Cómo estaba?", [["Asado", 1], ["Frito", 1.4], ["Con queso", 1.6]]], ["platano", "Plátano", "1 unidad", 200, 2, 50, 1, "¿Cómo estaba?", [["Cocido o asado", 1], ["Frito", 1.4]]],
+  ["mazorca", "Mazorca", "1 unidad", 150, 5, 30, 2], ["ensalada", "Ensalada", "1 porción", 60, 2, 8, 2, "¿Tenía aderezo?", [["Sin aderezo", 1], ["Con aderezo o mayonesa", 2.3]]], ["aguacate", "Aguacate", "media unidad", 120, 1.5, 6, 11],
+  ["sopa", "Sopa", "1 plato", 150, 6, 18, 5], ["crema", "Crema (sopa)", "1 plato", 200, 5, 18, 12],
+  ["salpicon", "Salpicón", "1 vaso", 180, 1.5, 44, .5, "¿Cómo era?", [["Sin azúcar extra", .7], ["Normal", 1], ["Con helado o crema", 1.9]]],
+  ["jugo", "Jugo natural", "1 vaso", 140, 1, 34, .3, "¿Cómo lo tomaste?", [["En agua sin azúcar", .6], ["En agua con azúcar", 1], ["En leche", 1.4]]],
+  ["limonada de coco", "Limonada de coco", "1 vaso", 300, 2, 40, 15], ["limonada", "Limonada", "1 vaso", 110, 0, 28, 0], ["gaseosa", "Gaseosa", "1 vaso o lata", 140, 0, 37, 0, "¿Normal o cero?", [["Normal", 1], ["Cero / light", .02]]],
+  ["tinto", "Tinto", "1 pocillo", 20, 0, 5, 0, "¿Con azúcar?", [["Sin azúcar", .2], ["Con azúcar", 1]]], ["cafe", "Café con leche", "1 taza", 90, 4, 9, 4, "¿Con azúcar?", [["Sin azúcar", .75], ["Con azúcar", 1]]],
+  ["chocolate", "Chocolate caliente", "1 taza", 190, 7, 25, 7], ["agua de panela", "Agua de panela", "1 vaso", 120, 0, 30, 0], ["avena", "Avena", "1 vaso", 200, 6, 35, 5],
+  ["leche", "Leche", "1 vaso", 150, 8, 12, 8, "¿Qué leche?", [["Entera", 1], ["Deslactosada descremada", .6], ["De almendras", .3]]], ["yogur", "Yogur", "1 unidad", 150, 6, 22, 4, "¿Cuál?", [["Con dulce", 1], ["Griego natural", .7]]],
+  ["kumis", "Kumis", "1 vaso", 180, 7, 25, 6], ["queso", "Queso", "1 tajada (30 g)", 90, 6, 1, 7], ["mantequilla", "Mantequilla", "1 cucharadita", 35, 0, 0, 4],
+  ["pizza", "Pizza", "1 porción", 285, 12, 36, 10], ["hamburguesa", "Hamburguesa", "1 unidad", 550, 28, 42, 30], ["perro", "Perro caliente", "1 unidad", 450, 15, 40, 26],
+  ["taco", "Taco", "1 unidad", 180, 9, 15, 9], ["quesadilla", "Quesadilla", "1 unidad", 300, 13, 25, 16], ["burrito", "Burrito", "1 unidad", 600, 25, 70, 22], ["enchilada", "Enchiladas", "3 unidades", 550, 22, 50, 28],
+  ["chilaquil", "Chilaquiles", "1 plato", 550, 18, 50, 30], ["tortilla", "Tortilla de maíz", "1 unidad", 60, 1.5, 12, 1], ["pasta", "Pasta", "1 plato", 450, 15, 70, 12], ["sushi", "Sushi", "1 rollo (8)", 350, 12, 55, 9],
+  ["manzana", "Manzana", "1 unidad", 95, .5, 25, .3], ["banano", "Banano", "1 unidad", 105, 1, 27, .4], ["mango", "Mango", "1 unidad", 150, 2, 38, 1], ["fresa", "Fresas", "1 taza", 50, 1, 12, .5], ["fruta", "Fruta", "1 porción", 80, 1, 20, .3],
+  ["granola", "Granola", "media taza", 230, 6, 32, 9], ["mani", "Maní", "1 puñado", 170, 7, 5, 14], ["galleta", "Galletas", "1 paquete", 150, 2, 20, 7], ["chocolatina", "Chocolatina", "1 unidad", 230, 3, 25, 13],
+  ["helado", "Helado", "1 porción", 210, 4, 25, 11], ["torta", "Torta / ponqué", "1 porción", 350, 4, 50, 15], ["postre", "Postre", "1 porción", 300, 4, 40, 14],
+  ["cerveza", "Cerveza", "1 botella", 150, 1, 13, 0], ["vino", "Vino", "1 copa", 125, 0, 4, 0], ["coctel", "Cóctel", "1 vaso", 220, 0, 25, 0]
+];
+const NUM_E = {un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, media: .5, medio: .5};
+const STOP_E = new Set("con de del la el los las y un una uno en me comi hoy para al a por mi tome vaso taza plato porcion pocillo copa poco poquito tambien sin dos tres media medio cuatro que su sus lo le mas".split(" "));
+const singE = w => w.length > 4 && /es$/.test(w) && !/(ces|ses)$/.test(w) ? w.slice(0, -2) : w.length > 3 && /s$/.test(w) ? w.slice(0, -1) : w;
+const normE = s => sinTilde(String(s || "")).toLowerCase().replace(/[^a-zñ0-9.,\s]/g, " ").split(/\s+/).filter(Boolean).map(singE);
+function analizarTexto(txt) { const W = normE(txt), usado = new Array(W.length).fill(false), out = [];
+  const claves = ALIM.map((a, i) => [a[0].split(" ").map(singE), i]).sort((a, b) => b[0].length - a[0].length);
+  for (const [k, ai] of claves) for (let i = 0; i + k.length <= W.length; i++) { if (k.some((w, j) => usado[i + j] || W[i + j] !== w)) continue;
+    k.forEach((_, j) => usado[i + j] = true); let q = 1; for (let b = i - 1; b >= Math.max(0, i - 3); b--) { const w = W[b], n = NUM_E[w] ?? (/^\d+([.,]\d+)?$/.test(w) ? +w.replace(",", ".") : null); if (n != null) { q = n; usado[b] = true; break; } if (!["vaso", "taza", "plato", "porcion", "pocillo", "copa", "de", "lata", "presa", "tajada", "unidad"].includes(w)) break; }
+    out.push({a: ai, q, r: Math.max(0, (ALIM[ai][8] || []).findIndex(o => o[1] === 1)), pos: i}); }
+  out.sort((x, y) => x.pos - y.pos);
+  const resto = W.filter((w, i) => !usado[i] && !STOP_E.has(w) && !/^\d/.test(w) && w.length > 2);
+  return {items: out, resto}; }
+function totalesE(E, tam = "Normal") { const k = TAM_E[tam] || 1, T = {kcal: 0, p: 0, c: 0, g: 0};
+  (E.ia ? E.ia.items : E.items).forEach(it => { if (E.ia) { ["kcal", "p", "c", "g"].forEach(m => T[m] += (+it[m] || 0) * k); return; } const A = ALIM[it.a], f = A[8] ? A[8][it.r ?? 0][1] : 1; T.kcal += A[3] * it.q * f * k; T.p += A[4] * it.q * Math.min(f, 1.2) * k; T.c += A[5] * it.q * f * k; T.g += A[6] * it.q * (f > 1 ? f * 1.4 : f) * k; });
+  return T; }
+function estVivoHTML() { const E = ui.estV; if (!E || !E.txt?.trim()) return `<p class="sub">Escribe lo que comiste, por ejemplo «una papa rellena y un vaso de salpicón», y te calculo las calorías al instante.</p>`;
+  const tam = document.querySelector("[data-form=reg-manual] [name=tam]")?.value || "Normal", T = totalesE(E, tam);
+  const filas = E.ia ? E.ia.items.map(it => `<li><span class="txt"><b>${esc(it.n)}</b><br><small>${esc(it.cant || "")}</small></span><span class="est-k">${Math.round(it.kcal)} kcal</span></li>`).join("")
+    : E.items.map((it, i) => { const A = ALIM[it.a]; return `<li><span class="txt"><b>${A[1]}</b><br><small>${A[2]} ≈ ${Math.round(A[3] * (A[8] ? A[8][it.r ?? 0][1] : 1))} kcal</small>${A[7] ? `<div class="est-q"><small>${A[7]}</small> ${A[8].map(([o], j) => `<button type="button" class="chip ${(it.r ?? 0) === j ? "on" : ""}" data-act="est-r" data-i="${i}" data-j="${j}">${o}</button>`).join("")}</div>` : ""}</span>
+      <span class="est-cant"><button type="button" data-act="est-q" data-i="${i}" data-d="-0.5">−</button><b>${String(it.q).replace(".", ",")}</b><button type="button" data-act="est-q" data-i="${i}" data-d="0.5">+</button></span></li>`; }).join("");
+  const preg = E.ia?.preguntas?.length ? `<div class="est-preg">${E.ia.preguntas.map((p, i) => `<p><b>${esc(p.q)}</b></p><div class="chips">${(p.ops || []).map(o => `<button type="button" class="chip ${E.resp?.[i] === o ? "on" : ""}" data-act="est-resp" data-i="${i}" data-o="${esc(o)}">${esc(o)}</button>`).join("")}</div>`).join("")}${Object.keys(E.resp || {}).length ? `<button type="button" class="btn ro mini" data-act="est-ia">Recalcular con mis respuestas</button>` : ""}</div>` : "";
+  return `<div class="est-box">${E.cargando ? `<p class="sub">✨ Calculando con IA…</p>` : ""}${filas ? `<ul class="lista est-l">${filas}</ul>` : `<p class="sub">No reconocí esa comida en mi lista.</p>`}
+    ${!E.ia && E.resto?.length ? `<p class="sub">🤔 No sé cuánto tiene «${esc(E.resto.join(" "))}». ${gemKey() ? "Pídele a la IA que lo calcule 👇" : "Escribe las calorías si las sabes, o pon tu clave de Gemini en Nutrición → foto del plato."}</p>` : ""}${preg}
+    ${filas ? `<div class="est-tot"><div><b>${Math.round(T.kcal)}</b><small>kcal</small></div><div><b>${Math.round(T.p)} g</b><small>proteína</small></div><div><b>${Math.round(T.c)} g</b><small>carbos</small></div><div><b>${Math.round(T.g)} g</b><small>grasa</small></div></div><p class="sub">Aproximado${E.ia ? " por la IA" : ""}${tam !== "Normal" ? ` · porción ${tam.toLowerCase()}` : ""}. Si sabes los valores exactos, escríbelos abajo.</p>` : ""}
+    <div class="fila-btn">${gemKey() ? `<button type="button" class="btn cl mini" data-act="est-ia">✨ ${E.ia ? "Volver a calcular" : "Calcular con IA (más preciso)"}</button>` : ""}${E.ia ? `<button type="button" class="enlace-b" data-act="est-local">Usar mi lista</button>` : ""}</div></div>`; }
+const pintarEst = () => { const b = document.getElementById("est-vivo"); if (b) b.innerHTML = estVivoHTML(); };
+async function estIA() { const E = ui.estV; if (!E?.txt?.trim() || !gemKey()) return; E.cargando = 1; pintarEst();
+  const resp = Object.entries(E.resp || {}).map(([i, o]) => `${E.ia?.preguntas?.[i]?.q} ${o}`).join("; ");
+  try { const t = await gemTexto([{text: `Eres nutricionista (comida colombiana y mexicana es común). La persona comió: "${E.txt}". Porción: ${document.querySelector("[data-form=reg-manual] [name=tam]")?.value || "Normal"}.${resp ? ` Respuestas a tus preguntas: ${resp}.` : ""} Estima cada alimento con una porción típica. Si algo cambia mucho las calorías y no está claro (frito o no, azúcar, tamaño, con qué), haz hasta 3 preguntas cortas con 2 a 4 opciones, salvo las que ya se respondieron. Responde SOLO JSON: {"items":[{"n":"alimento","cant":"porción","kcal":0,"p":0,"c":0,"g":0}],"preguntas":[{"q":"","ops":[""]}]}`}]);
+    const o = JSON.parse(t.replace(/^```json|```$/g, "").trim()); E.ia = {items: (o.items || []).map(x => ({n: String(x.n), cant: String(x.cant || ""), kcal: +x.kcal || 0, p: +x.p || 0, c: +x.c || 0, g: +x.g || 0})), preguntas: resp ? [] : (o.preguntas || []).slice(0, 3)}; if (!resp) E.resp = {}; }
+  catch (e) { aviso(e.message || "No se pudo calcular con IA"); } finally { delete E.cargando; pintarEst(); } }
+{ const fa = formAgregar; formAgregar = () => { let h = fa(); if ((ui.addTipo || "fuera") !== "manual") return h;
+    h = h.replace(/<label class="campo full">¿Qué comiste\?<input name="n" required placeholder="[^"]*">/, `<label class="campo full">¿Qué comiste?<input name="n" required autocomplete="off" placeholder="Ej: una papa rellena y un vaso de salpicón" value="${esc(ui.estV?.txt || "")}"></label><div class="full" id="est-vivo">${estVivoHTML()}</div><label hidden>`);
+    return h; }; }
+document.addEventListener("input", e => { const t = e.target; if (t.matches?.("[data-form=reg-manual] [name=n]")) { const old = ui.estV || {}, A = analizarTexto(t.value);
+    A.items.forEach(it => { const o = old.items?.find(x => x.a === it.a); if (o) it.r = o.r; }); ui.estV = {txt: t.value, ...A}; clearTimeout(window.__est); window.__est = setTimeout(pintarEst, 250); } });
+document.addEventListener("change", e => { if (e.target.matches?.("[data-form=reg-manual] [name=tam]")) pintarEst(); });
+Object.assign(ACT, {
+  "est-q": el => { const it = ui.estV?.items[+el.dataset.i]; if (it) it.q = Math.max(.5, it.q + +el.dataset.d); pintarEst(); return false; },
+  "est-r": el => { const it = ui.estV?.items[+el.dataset.i]; if (it) it.r = +el.dataset.j; pintarEst(); return false; },
+  "est-ia": () => { estIA(); return false; },
+  "est-local": () => { if (ui.estV) { delete ui.estV.ia; ui.estV.resp = {}; } pintarEst(); return false; },
+  "est-resp": el => { const E = ui.estV; (E.resp ||= {})[el.dataset.i] = el.dataset.o; pintarEst(); return false; }
+});
+{ const fm = FORM["reg-manual"]; FORM["reg-manual"] = (d, f) => { const E = ui.estV;
+    if (!+d.kcal && !+d.p && !+d.c && !+d.g && E && (E.ia?.items.length || E.items?.length)) { const T = totalesE(E, d.tam), det = E.ia ? E.ia.items.map(x => x.n).join(", ") : E.items.map(it => `${it.q !== 1 ? String(it.q).replace(".", ",") + " " : ""}${ALIM[it.a][1]}${ALIM[it.a][8] ? " (" + ALIM[it.a][8][it.r ?? 0][0].toLowerCase() + ")" : ""}`).join(", ");
+      agregarReg({m: d.m, tipo: "manual", n: d.n.trim() + (d.tam && d.tam !== "Normal" ? ` (${d.tam.toLowerCase()})` : ""), det, kcal: T.kcal, p: T.p, c: T.c, g: T.g, est: true}); ui.estV = null; aviso(`Registrado ✓ ≈ ${Math.round(T.kcal)} kcal`); fiesta(15); return; }
+    ui.estV = null; fm(d, f); }; }
+
 window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
    v22: REVISIÓN SEMANAL MÁS COMPLETA + RECORDATORIOS
