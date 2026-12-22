@@ -6858,6 +6858,39 @@ function quickHTML(q) { const cs = catsEv(), cat = q.cat || cs[0].n;
       if (!ui.ecVista) ec.setOption("view", innerWidth < 600 ? "timeGridDay" : "timeGridWeek");
     } } catch (err) { console.warn(err); } return r; }; }
 
+/* ===================== v37: fotos reales de los platos (Wikimedia Commons) y tamaño de porción cuando no hay calorías ===================== */
+const fotosW = () => comC().fotosW ||= {};
+const colaW = [], fallosW = {}; let wikiActivos = 0, tRepW = null;
+const qPlato = p => p.n.replace(/\(.*?\)/g, "").replace(/\b(casero|casera|express|rápido|rápida|fácil|de la noche)\b/gi, "").replace(/\s+/g, " ").trim();
+function pedirFotoW(p) { const W = fotosW(); if (W[p.id] || colaW.includes(p.id) || (fallosW[p.id] || 0) >= 3 || !navigator.onLine) return; colaW.push(p.id); setTimeout(sigW, 50); }
+async function buscarW(q) { const u = `https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=10&gsrsearch=${encodeURIComponent(q + " filetype:bitmap")}&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=480&iiextmetadatafilter=Artist|LicenseShortName`;
+  const r = await fetch(u); if (!r.ok) throw new Error(r.status); const j = await r.json();
+  return Object.values(j.query?.pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0)).map(x => { const ii = x.imageinfo?.[0] || {}, md = ii.extmetadata || {}; return {u: ii.thumburl || ii.url, pg: ii.descriptionurl, a: String(md.Artist?.value || "").replace(/<[^>]+>/g, "").trim().slice(0, 60), lic: md.LicenseShortName?.value || ""}; })
+    .filter(x => x.u && /\.(jpe?g|png|webp)/i.test(x.u)); }
+async function sigW() { if (wikiActivos >= 2 || !colaW.length) return; const id = colaW.shift(), p = platoId(id); if (!p) return sigW(); wikiActivos++;
+  try { let l = await buscarW(qPlato(p)); if (l.length < 2) { const q2 = qPlato(p).split(/ con | y | de /i)[0]; if (q2 && q2 !== qPlato(p)) l = [...l, ...await buscarW(q2 + " food")]; }
+    fotosW()[id] = {l: l.slice(0, 10), i: 0}; guardarLuego(); if (!tRepW) tRepW = setTimeout(() => { tRepW = null; if (["nutricion", "inicio"].includes(actual)) pintar(); try { if (pantalla?.modo === "receta") pintarPantalla(); } catch {} }, 900); }
+  catch { const k = (fallosW[id] || 0) + 1; fallosW[id] = k; if (k < 3) { colaW.push(id); await new Promise(r => setTimeout(r, 4000 * k)); } }
+  finally { wikiActivos--; setTimeout(sigW, 350); } }
+const fotoW = id => { const W = fotosW()[id]; return W?.l?.length ? W.l[W.i % W.l.length] : null; };
+PLATOS.forEach(p => Object.defineProperty(p, "foto", {get() { const mia = fotosPl()[p.id]; if (mia) return mia; const w = fotoW(p.id); if (w) return w.u; pedirFotoW(p); return dibujoPlato(p); }, set(v) { fotosPl()[p.id] = v; }, configurable: true, enumerable: false}));
+{ const fp = fichaPlato; fichaPlato = p => { let h = fp(p); const w = !fotosPl()[p.id] && fotoW(p.id), W = fotosW()[p.id];
+    if (w) h = h.replace('<div class="pl-fotob">', `<p class="pl-cred">Foto: ${esc(w.a || "autor en Wikimedia")} · ${esc(w.lic)} · <a href="${esc(w.pg)}" target="_blank" rel="noopener">Wikimedia Commons</a></p><div class="pl-fotob">${W.l.length > 1 ? `<button class="btn cl mini" data-act="pl-otraw" data-id="${p.id}">🔄 Otra foto</button>` : ""}`);
+    return h; }; }
+ACT["pl-otraw"] = el => { const W = fotosW()[el.dataset.id]; if (W) W.i = (W.i + 1) % W.l.length; try { pintarPantalla(); } catch {} };
+
+// ---------- porción estimada cuando no sabes las calorías ----------
+const TAM_E = {"Pequeña": .7, "Normal": 1, "Grande": 1.4};
+const BASE_MOM = {d: [380, 16, 48, 13], a: [620, 30, 70, 22], c: [520, 28, 55, 20], s: [180, 6, 24, 7]};
+function estimarComida(txt, m = "a", tam = "Normal") { const t = sinTilde(String(txt || "").toLowerCase()), k = TAM_E[tam] || 1, tot = [0, 0, 0, 0]; let hay = 0;
+  const usadas = new Set(); COMPON.forEach(([nom, key, g]) => { const pal = sinTilde(nom.toLowerCase()).split(/[ /()]+/).filter(w => w.length > 3), nuevas = pal.filter(w => t.includes(w) && !usadas.has(w)); if (nuevas.length) { const N = NUT[key]; if (!N) return; pal.forEach(w => usadas.add(w)); hay++; N.forEach((v, j) => tot[j] += v * g * k / 100); } });
+  if (!hay) { const b = BASE_MOM[m] || BASE_MOM.a; return {kcal: b[0] * k, p: b[1] * k, c: b[2] * k, g: b[3] * k, est: true, gramos: Math.round((m === "s" ? 150 : 380) * k)}; }
+  return {kcal: tot[0], p: tot[1], c: tot[2], g: tot[3], est: true}; }
+{ const fa = formAgregar; formAgregar = () => fa().replace('<label class="campo">Calorías<input type="number" name="kcal" placeholder="si las sabes"></label>', `<label class="campo">Tamaño de la porción<select name="tam">${Object.keys(TAM_E).map(t => `<option ${t === "Normal" ? "selected" : ""}>${t}</option>`).join("")}</select></label><label class="campo">Calorías<input type="number" name="kcal" placeholder="si no las sabes, las calculo"></label>`); }
+{ const fm = FORM["reg-manual"]; FORM["reg-manual"] = (d, f) => { if (!+d.kcal && !+d.p && !+d.c && !+d.g) { const e = estimarComida(d.n, d.m, d.tam); agregarReg({m: d.m, tipo: "manual", n: d.n.trim() + (d.tam && d.tam !== "Normal" ? ` (${d.tam.toLowerCase()})` : ""), kcal: e.kcal, p: e.p, c: e.c, g: e.g, est: true}); aviso(`Registrado ✓ Calculé ≈ ${Math.round(e.kcal)} kcal por el tamaño`); return; } fm(d, f); }; }
+DEF.recetas.campos.splice(3, 0, F("porcion", "Tamaño de la porción", "sel", {o: ["Normal", "Pequeña", "Grande"]}));
+{ const mc = macros; macros = (p, por = 1) => { const m = mc(p, por); if (m || !p?.uid) return m; const r = porId(col("recetas"), p.uid); if (!r) return null; const mo = (p.cuando || [])[0] || "a", e = estimarComida(r.n + " " + (r.ing || ""), mo, r.porcion || "Normal"); return {kcal: e.kcal * por, p: e.p * por, c: e.c * por, g: e.g * por, est: true}; }; }
+
 window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
    v22: REVISIÓN SEMANAL MÁS COMPLETA + RECORDATORIOS

@@ -1506,3 +1506,4 @@ body[data-fondo=flores] main{background-image:url("data:image/svg+xml,%3Csvg xml
 .quick-ev .qe-t{font-size:1.3rem;border:0;border-bottom:2px solid var(--vi);border-radius:0;padding:8px 2px;flex-basis:100%;background:transparent}.qe-cuando{flex-basis:100%;margin:4px 0;opacity:.8;text-transform:none}
 .qe-cats{display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%}.qe-cats label{cursor:pointer}.qe-cats input{position:absolute;opacity:0}.qe-cats span{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:99px;border:2px solid var(--c);font-size:.85rem}.qe-cats span::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--c)}.qe-cats input:checked+span{background:var(--c);color:#fff;text-shadow:0 0 3px rgba(0,0,0,.35)}
 .ec-event{border-radius:6px!important}
+.pl-cred{font-size:.72rem;opacity:.7;margin:4px 0}.pl-cred a{color:inherit}
