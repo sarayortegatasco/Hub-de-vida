@@ -7347,6 +7347,60 @@ for (const k of Object.keys(VISTAS)) { const v = VISTAS[k]; VISTAS[k] = (...a) =
 { const M = MONTAR; for (const k of Object.keys(SEC_N)) { const m = M[k]; if (m) M[k] = (...a) => bloqueada(k) ? undefined : m(...a); } }
 { const ib = indiceBusqueda; indiceBusqueda = () => ib().filter(r => !bloqueada(r.sec)); }
 
+/* ===================== v44: Google Calendar ↔ Hub (enlaces privados vía función de Supabase «hub-calendario») ===================== */
+const GC_K = "hub:gcal", GC_COL = "#4285F4";
+const gcFn = () => `${(confSync().url || "").replace(/\/$/, "")}/functions/v1/hub-calendario`;
+const gcLink = () => db.ajustes.calToken ? `${gcFn()}?t=${db.ajustes.calToken}` : "";
+const gcCache = () => { try { return JSON.parse(localStorage.getItem(GC_K) || "null"); } catch { return null; } };
+function icsParse(txt) { const L = txt.replace(/\r?\n[ \t]/g, "").split(/\r?\n/), out = []; let e = null;
+  const val = l => l.slice(l.indexOf(":") + 1), un = s => s.replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1");
+  const fecha_ = l => { const v = val(l), soloD = /VALUE=DATE[;:]/.test(l) || /^\d{8}$/.test(v); if (soloD) return {d: `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6, 8)}`, h: ""};
+    let dt = new Date(+v.slice(0, 4), +v.slice(4, 6) - 1, +v.slice(6, 8), +v.slice(9, 11), +v.slice(11, 13)); if (v.endsWith("Z")) dt = new Date(Date.UTC(+v.slice(0, 4), +v.slice(4, 6) - 1, +v.slice(6, 8), +v.slice(9, 11), +v.slice(11, 13)));
+    return {d: iso(dt), h: dt.toTimeString().slice(0, 5)}; };
+  for (const l of L) { if (l === "BEGIN:VEVENT") e = {ex: []}; else if (l === "END:VEVENT") { if (e?.ini && !e.cancel) out.push(e); e = null; } else if (e) {
+    if (l.startsWith("DTSTART")) e.ini = fecha_(l); else if (l.startsWith("DTEND")) e.fin = fecha_(l); else if (l.startsWith("SUMMARY")) e.t = un(val(l)); else if (l.startsWith("RRULE")) e.rr = Object.fromEntries(val(l).split(";").map(x => x.split("=")));
+    else if (l.startsWith("EXDATE")) val(l).split(",").forEach(x => e.ex.push(fecha_("X:" + x).d)); else if (l.startsWith("UID")) e.uid = val(l); else if (l.startsWith("RECURRENCE-ID")) e.rid = fecha_(l).d; else if (l.startsWith("STATUS:CANCELLED")) e.cancel = 1; else if (l.startsWith("LOCATION")) e.lug = un(val(l)); } }
+  return out; }
+function icsExpandir(evs, desde, hasta) { const out = [], DIAS = {MO: 0, TU: 1, WE: 2, TH: 3, FR: 4, SA: 5, SU: 6}, over = new Set(evs.filter(e => e.rid).map(e => e.uid + "|" + e.rid));
+  for (const e of evs) { const b = e.ini, hf = e.fin?.h && e.fin.d === b.d ? e.fin.h : "", base = {t: e.t || "(sin título)", h: b.h, hf, lug: e.lug};
+    const push = d => { if (d >= desde && d <= hasta && !e.ex.includes(d) && (e.rid || !over.has(e.uid + "|" + d))) out.push({...base, id: "g:" + (e.uid || "") + "@" + d, d, cat: "Google", g: 1}); };
+    if (!e.rr || e.rid) { const n = e.fin && !e.fin.h && !b.h ? Math.max(1, difDias(b.d, e.fin.d)) : 1; for (let k = 0; k < Math.min(n, 60); k++) push(masDias(b.d, k)); continue; }
+    const R = e.rr, F = R.FREQ, I = +R.INTERVAL || 1, U = R.UNTIL ? `${R.UNTIL.slice(0, 4)}-${R.UNTIL.slice(4, 6)}-${R.UNTIL.slice(6, 8)}` : "9999", C = +R.COUNT || 1e9, BD = (R.BYDAY || "").split(",").filter(Boolean).map(x => DIAS[x.slice(-2)]);
+    let n = 0; for (let d = b.d, k = 0; d <= hasta && d <= U && n < C && k < 3000; d = masDias(d, 1), k++) { const dd = difDias(b.d, d), w = (fecha(d).getDay() + 6) % 7, wb = (fecha(b.d).getDay() + 6) % 7; let ok = false;
+      if (F === "DAILY") ok = dd % I === 0; else if (F === "WEEKLY") ok = Math.floor((dd + wb) / 7) % I === 0 && (BD.length ? BD.includes(w) : w === wb);
+      else if (F === "MONTHLY") ok = d.slice(8) === b.d.slice(8) && ((+d.slice(0, 4) - +b.d.slice(0, 4)) * 12 + +d.slice(5, 7) - +b.d.slice(5, 7)) % I === 0; else if (F === "YEARLY") ok = d.slice(5) === b.d.slice(5);
+      if (ok) { n++; push(d); } } }
+  return out; }
+let gcCargando = false;
+async function gcTraer(forzar) { if (!db.ajustes.calToken || !db.ajustes.gcalIcs || gcCargando || !navigator.onLine) return; const C = gcCache(); if (!forzar && C && Date.now() - C.at < 15 * 6e4) return; gcCargando = true;
+  try { const r = await fetch(gcFn() + "?g=1&t=" + db.ajustes.calToken, {cache: "no-store"}); if (!r.ok) throw new Error(r.status); const evs = icsParse(await r.text()); localStorage.setItem(GC_K, JSON.stringify({at: Date.now(), evs})); db.ajustes.gcalOk = hoy(); if (["agenda", "inicio", "ajustes"].includes(actual)) pintar(); if (forzar) aviso(`✓ ${evs.length} eventos de Google`); }
+  catch (e) { localStorage.setItem(GC_K, JSON.stringify({...(C || {evs: []}), at: Date.now(), err: String(e.message || e)})); if (forzar) aviso("No pude traer Google Calendar. Revisa la función en Supabase"); }
+  finally { gcCargando = false; } }
+{ const ev = evVis; evVis = (desde, hasta) => { const o = ev(desde, hasta); try { const C = gcCache(); if (C?.evs?.length && !catOff().includes("Google")) { CATS_EV.Google = GC_COL; o.push(...icsExpandir(C.evs, desde, hasta)); } } catch (e) { console.warn(e); } return o; }; }
+{ const ae = ACT["ev-abrir"]; if (ae) ACT["ev-abrir"] = el => { if (String(el.dataset.id).startsWith("g:")) { aviso("Este evento es de Google Calendar: edítalo allá"); return false; } return ae(el); }; }
+function tarjetaGcal() { const tk = db.ajustes.calToken, C = gcCache(), fn = gcFn();
+  return `<section class="t s12 gcal"><h2>📅 Google Calendar</h2><p class="sub">Tus eventos de Google aparecen en tu Agenda, y los del Hub en Google Calendar, sin copiarlos y sin iniciar sesión cada vez.</p>
+    <ol class="gc-pasos">
+      <li><b>Crea la función en Supabase</b> (una sola vez): Supabase → Edge Functions → «Deploy a new function» → «Via Editor». Nómbrala <code>hub-calendario</code>, borra lo que trae, pega el código y despliégala. Luego, en los ajustes de la función, apaga «Verify JWT» (o «Enforce JWT verification») y guarda.<div class="fila-btn"><button class="btn cl mini" data-act="gc-codigo">📋 Copiar el código</button><a class="btn cl mini" href="https://supabase.com/dashboard/project/_/functions" target="_blank" rel="noopener">Abrir Supabase</a></div></li>
+      <li><b>Crea tu enlace privado:</b> ${tk ? `<span class="chip am">✓ listo</span>` : `<button class="btn ro mini" data-act="gc-token">Crear mi enlace</button>`}</li>
+      ${tk ? `<li><b>Hub → Google:</b> en el computador abre Google Calendar → «Otros calendarios» ＋ → «Desde URL», pega este enlace y toca «Añadir calendario». Google lo actualiza solo cada pocas horas.<div class="gc-link"><input readonly value="${esc(gcLink())}"><button class="btn cl mini" data-act="gc-copiar">📋 Copiar</button></div></li>
+      <li><b>Google → Hub:</b> en Google Calendar → Configuración → tu calendario → «Integrar el calendario» → copia la «Dirección secreta en formato iCal» y pégala aquí:
+        <form class="f gc-f" data-form="gc-ics"><input name="u" type="password" autocomplete="off" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" value="${esc(db.ajustes.gcalIcs || "")}"><button class="btn ma mini">Guardar</button></form>
+        ${db.ajustes.gcalIcs ? `<p class="sub">${C?.err ? `⚠️ No pude leerlo (${esc(C.err)}). ¿Ya creaste la función y apagaste «Verify JWT»? ¿Tu dispositivo está sincronizado?` : C?.evs ? `✓ ${C.evs.length} eventos de Google · actualizado ${new Date(C.at).toLocaleTimeString("es", {hour: "2-digit", minute: "2-digit"})}` : "Aún no se ha leído."} <button class="enlace-b" data-act="gc-ahora">Actualizar ahora</button></p>` : ""}</li>` : ""}
+    </ol>${!sync.user ? `<p class="sub">⚠️ Para que funcione, este dispositivo debe estar sincronizado con tu cuenta (arriba en Ajustes).</p>` : ""}<p class="sub">Tu enlace es secreto: quien lo tenga puede ver tus eventos del Hub. No lo compartas. ${tk ? `<button class="enlace-b" data-act="gc-nuevo">Crear un enlace nuevo</button>` : ""}</p></section>`; }
+FORM["gc-ics"] = d => { const u = (d.u || "").trim(); if (u && !/^https:\/\/calendar\.google\.com\/calendar\/ical\//.test(u)) { aviso("Ese no parece el enlace iCal de Google"); return; } db.ajustes.gcalIcs = u; localStorage.removeItem(GC_K); guardar(); try { sincronizar(true); } catch {} aviso("Guardado ✓ Traigo tus eventos en unos segundos"); setTimeout(() => gcTraer(true), 4000); };
+Object.assign(ACT, {
+  "gc-token": () => { db.ajustes.calToken = b64u(crypto.getRandomValues(new Uint8Array(24))); guardar(); try { sincronizar(true); } catch {} aviso("Enlace creado ✓"); },
+  "gc-nuevo": el => doble(el, "El enlace anterior dejará de funcionar. ¿Seguro?", () => { db.ajustes.calToken = b64u(crypto.getRandomValues(new Uint8Array(24))); guardar(); try { sincronizar(true); } catch {} pintar(); aviso("Enlace nuevo: vuelve a añadirlo en Google"); }),
+  "gc-copiar": () => { navigator.clipboard?.writeText(gcLink()).then(() => aviso("Enlace copiado 📋")).catch(() => aviso("No se pudo copiar")); return false; },
+  "gc-codigo": () => { fetch("supabase/hub-calendario.ts").then(r => r.text()).then(t => navigator.clipboard.writeText(t)).then(() => aviso("Código copiado 📋 Pégalo en Supabase")).catch(() => window.open("supabase/hub-calendario.ts", "_blank")); return false; },
+  "gc-ahora": () => { gcTraer(true); return false; }
+});
+{ const va = VISTAS.ajustes; VISTAS.ajustes = (...a) => { const h = va(...a); return h.includes('class="t s12 lock') ? h.replace(/(<section class="t s12 lock[^]*?<\/section>)/, `$1${tarjetaGcal()}`) : tarjetaGcal() + h; }; }
+{ const ma = MONTAR.agenda; MONTAR.agenda = (...a) => { gcTraer(); return ma?.(...a); }; }
+setTimeout(() => gcTraer(), 5000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) gcTraer(); });
+
 window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
    v22: REVISIÓN SEMANAL MÁS COMPLETA + RECORDATORIOS
