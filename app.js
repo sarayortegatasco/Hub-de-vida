@@ -7132,6 +7132,81 @@ Object.assign(ACT, {
       <div class="ip-mini"><span>🎙️ ${m} min hablando hoy</span><span>🪜 ${n}/${ESCALERA_HAB.length} escalones</span></div></div><button class="btn am grande" data-act="hab-abrir">Practicar a hablar →</button></section>`;
     const i = h.indexOf('<section class="t s4 ro">'); return i >= 0 ? h.slice(0, i) + card + h.slice(i) : card + h; }; VISTAS.idiomas = vIdiomas; }
 
+/* ===================== v41: Notas de voz → texto (dictado en vivo del dispositivo + transcripción con Gemini) ===================== */
+const vozL = () => db.voz ||= [];
+const LANG_VOZ = {"es-CO": "🇨🇴 Español", "en-US": "🇬🇧 Inglés", "it-IT": "🇮🇹 Italiano"};
+let vozDB = null; const vozIDB = () => vozDB ||= new Promise((ok, mal) => { const r = indexedDB.open("hub-voz", 1); r.onupgradeneeded = () => r.result.createObjectStore("a"); r.onsuccess = () => ok(r.result); r.onerror = () => mal(r.error); });
+const vozPut = async (id, blob) => { try { const d = await vozIDB(); d.transaction("a", "readwrite").objectStore("a").put(blob, id); } catch {} };
+const vozGet = async id => { try { const d = await vozIDB(); return await new Promise(ok => { const q = d.transaction("a").objectStore("a").get(id); q.onsuccess = () => ok(q.result || null); q.onerror = () => ok(null); }); } catch { return null; } };
+const vozDel = async id => { try { const d = await vozIDB(); d.transaction("a", "readwrite").objectStore("a").delete(id); } catch {} };
+let vozGrab = null; // {mr, st, rec, ini, txt, interim, chunks}
+const blob64 = b => new Promise(ok => { const f = new FileReader(); f.onload = () => ok(String(f.result).split(",")[1]); f.readAsDataURL(b); });
+async function gemTexto(parts) { let ult;
+  for (const m of [db.ajustes.geminiModelo || "gemini-flash-latest", "gemini-2.5-flash"]) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {method: "POST", headers: {"Content-Type": "application/json", "x-goog-api-key": gemKey()}, body: JSON.stringify({contents: [{parts}], generationConfig: {temperature: .2}})});
+    if (r.status === 404) { ult = "modelo"; continue; }
+    if (!r.ok) throw new Error(r.status === 429 ? "Llegaste al límite gratis de Gemini por ahora." : r.status === 400 ? "Gemini no aceptó el audio o la clave." : "Gemini no respondió (" + r.status + ").");
+    const j = await r.json(); return (j.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("").trim(); }
+  throw new Error(ult === "modelo" ? "No encontré el modelo de Gemini." : "Error con Gemini."); }
+async function vozTranscribirIA(n) { const b = await vozGet(n.id); if (!b) { aviso("El audio de esta nota no está en este dispositivo"); return; } if (!gemKey()) { aviso("Pon tu clave de Gemini abajo para transcribir con IA"); return; }
+  n.cargando = 1; pintar();
+  try { const t = await gemTexto([{text: `Transcribe este audio palabra por palabra, en el idioma en que se habla (probablemente ${LANG_VOZ[n.lang]?.split(" ")[1] || "español"}). Agrega puntuación y párrafos. Responde SOLO con la transcripción, sin comentarios.`}, {inline_data: {mime_type: (b.type || "audio/mp4").split(";")[0], data: await blob64(b)}}]);
+    if (t) { n.t = t; n.ia = 1; aviso("✨ Transcrito con IA"); } }
+  catch (e) { aviso(e.message); } finally { delete n.cargando; guardar(); pintar(); } }
+async function vozOrdenarIA(n) { if (!gemKey()) { aviso("Pon tu clave de Gemini abajo"); return; } n.cargando = 1; pintar();
+  try { const t = await gemTexto([{text: `Esta es una nota de voz transcrita. Escribe: 1) un título corto, 2) un resumen en viñetas, 3) tareas concretas si las hay. Mismo idioma de la nota. Formato:\nTÍTULO: …\nRESUMEN:\n- …\nTAREAS:\n- …\n\nNota:\n${n.t}`}]); if (t) { n.res = t; const m = t.match(/T[ÍI]TULO:\s*(.+)/i); if (m) n.tit = m[1].trim().slice(0, 80); } }
+  catch (e) { aviso(e.message); } finally { delete n.cargando; guardar(); pintar(); } }
+async function vozEmpezar() { const lang = db.ajustes.vozLang || "es-CO", G = vozGrab = {ini: Date.now(), txt: "", interim: "", chunks: [], lang};
+  try { if (navigator.mediaDevices?.getUserMedia && window.MediaRecorder) { G.st = await navigator.mediaDevices.getUserMedia({audio: true}); G.mr = new MediaRecorder(G.st); G.mr.ondataavailable = e => e.data.size && G.chunks.push(e.data); G.mr.start(1000); } } catch { aviso("Sin permiso de micrófono: solo usaré el dictado"); }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SR) { const arrancar = () => { if (vozGrab !== G) return; const r = G.rec = new SR(); r.lang = lang; r.continuous = true; r.interimResults = true;
+      r.onresult = e => { let fin = "", tmp = ""; for (let i = e.resultIndex; i < e.results.length; i++) { const x = e.results[i]; if (x.isFinal) fin += x[0].transcript + " "; else tmp += x[0].transcript; } if (fin) G.txt = (G.txt + " " + fin).replace(/\s+/g, " ").trim(); G.interim = tmp; vozVivo(); };
+      r.onend = () => { if (vozGrab === G) setTimeout(arrancar, 250); }; r.onerror = e => { if (e.error === "not-allowed") G.sinDict = 1; }; try { r.start(); } catch {} }; arrancar(); }
+  if (!G.mr && !SR) { vozGrab = null; aviso("Tu navegador no deja grabar ni dictar 😕"); return; }
+  pintar(); clearInterval(G.tk); G.tk = setInterval(vozVivo, 500); }
+function vozVivo() { const G = vozGrab; if (!G) return; const r = document.getElementById("voz-reloj"), t = document.getElementById("voz-vivo"), s = Math.round((Date.now() - G.ini) / 1000);
+  if (r) r.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; if (t) t.innerHTML = esc(G.txt) + (G.interim ? ` <i>${esc(G.interim)}</i>` : "") || "<i>Te escucho…</i>"; }
+async function vozParar(cancelar) { const G = vozGrab; if (!G) return; vozGrab = null; clearInterval(G.tk); try { G.rec?.stop(); } catch {}
+  const blob = await new Promise(ok => { if (!G.mr || G.mr.state === "inactive") return ok(null); G.mr.onstop = () => ok(new Blob(G.chunks, {type: G.mr.mimeType || "audio/mp4"})); G.mr.stop(); }); G.st?.getTracks().forEach(t => t.stop());
+  if (cancelar) { pintar(); return; }
+  const txt = (G.txt + " " + (G.interim || "")).trim(), n = {id: uid(), d: hoy(), h: new Date().toTimeString().slice(0, 5), t: txt, dur: Math.round((Date.now() - G.ini) / 1000), lang: G.lang, audio: !!blob};
+  vozL().unshift(n); if (blob) await vozPut(n.id, blob); guardar(); fiesta(20);
+  if (!txt && blob && gemKey()) vozTranscribirIA(n); else { aviso(txt ? "🎙️ Nota guardada como texto" : blob ? "Audio guardado. Toca «Transcribir con IA» para pasarlo a texto" : "No se escuchó nada"); pintar(); } }
+async function vozPlay(id, el) { const b = await vozGet(id); if (!b) { aviso("El audio está en el dispositivo donde grabaste"); return; } const a = new Audio(URL.createObjectURL(b)); a.play().catch(() => {}); if (el) { el.textContent = "🔊…"; a.onended = () => el.textContent = "▶ Escuchar"; } }
+function vVoz() { const L = vozL(), G = vozGrab, q = (ui.vozQ || "").toLowerCase(), lista = q ? L.filter(n => (n.t + " " + (n.tit || "")).toLowerCase().includes(q)) : L, SR = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  const card = n => { const ed = ui.vozEd === n.id; return `<article class="t s6 voz-n ${n.cargando ? "carg" : ""}"><div class="voz-cab"><small>🎙️ ${fCorta(n.d)} · ${n.h} · ${Math.floor(n.dur / 60)}:${String(n.dur % 60).padStart(2, "0")} ${n.ia ? "· ✨ IA" : ""}</small>${n.audio ? `<button class="chip" data-act="voz-play" data-id="${n.id}">▶ Escuchar</button>` : ""}</div>
+    ${n.tit ? `<h2>${esc(n.tit)}</h2>` : ""}${n.cargando ? `<p class="sub">✨ Gemini está trabajando…</p>` : ed ? `<form class="f" data-form="voz-ed" data-id="${n.id}"><textarea name="t" rows="6">${esc(n.t)}</textarea><div class="fila-btn"><button class="btn ma mini">Guardar</button></div></form>` : `<p class="voz-t">${esc(n.t) || `<i class="sub">Sin texto todavía.</i>`}</p>`}
+    ${n.res ? `<pre class="voz-res">${esc(n.res)}</pre>` : ""}
+    <div class="chips voz-acc"><button class="chip" data-act="voz-copiar" data-id="${n.id}">📋 Copiar</button><button class="chip" data-act="voz-edit" data-id="${n.id}">${ed ? "Cerrar" : "✏️ Editar"}</button>${n.audio ? `<button class="chip" data-act="voz-ia" data-id="${n.id}">✨ ${n.t ? "Transcribir de nuevo con IA" : "Transcribir con IA"}</button>` : ""}${n.t ? `<button class="chip" data-act="voz-ordenar" data-id="${n.id}">🪄 Resumen y tareas</button><button class="chip" data-act="voz-cerebro" data-id="${n.id}">🧠 A Mi cerebro</button><button class="chip" data-act="voz-tarea" data-id="${n.id}">✅ A tareas de hoy</button>` : ""}<button class="x" data-act="voz-borrar" data-id="${n.id}" aria-label="Borrar">✕</button></div></article>`; };
+  return `<section class="t s12 voz-hero ${G ? "on" : ""}"><small>Habla y se escribe solo</small><h2>🎙️ Notas de voz</h2>
+      ${G ? `<div class="voz-reloj" id="voz-reloj">0:00</div><p class="voz-vivo" id="voz-vivo"><i>Te escucho…</i></p><div class="fila-btn" style="justify-content:center"><button class="btn ro grande" data-act="voz-parar">⏹ Terminar y guardar</button><button class="btn cl" data-act="voz-cancelar">Cancelar</button></div>`
+        : `<button class="voz-mic" data-act="voz-grabar" aria-label="Grabar nota de voz">🎙️</button><p>Toca para grabar. ${SR ? "Vas viendo el texto mientras hablas." : gemKey() ? "Al terminar, Gemini lo pasa a texto." : "Se guarda el audio; para pasarlo a texto pon tu clave de Gemini abajo."}</p>
+        <div class="chips" style="justify-content:center">${Object.entries(LANG_VOZ).map(([k, v]) => `<button class="chip ${(db.ajustes.vozLang || "es-CO") === k ? "on" : ""}" data-act="voz-lang" data-id="${k}">${v}</button>`).join("")}</div>`}</section>
+    ${L.length > 3 ? `<section class="t s12"><input id="voz-q" placeholder="🔎 Buscar en mis notas de voz" value="${esc(ui.vozQ || "")}" autocomplete="off"></section>` : ""}
+    ${lista.map(card).join("") || `<section class="t s12"><p class="vacio">Tus notas de voz aparecerán aquí, ya convertidas en texto.</p></section>`}
+    <section class="t s12"><h2>✨ Transcripción con IA (opcional)</h2><p class="sub">El dictado del celular es gratis e instantáneo. Con tu clave gratis de Gemini, además puedes pasar a texto el audio completo con mejor puntuación, y sacar un resumen con tareas. Es la misma clave de Nutrición.</p>
+      <form class="f" data-form="gem-clave"><input name="k" type="password" autocomplete="off" placeholder="Pega tu clave de Gemini" value="${esc(gemKey())}"><button class="btn ro mini">Guardar</button></form><p class="sub">El audio se queda en este dispositivo; el texto se sincroniza con tus otros dispositivos.</p></section>`; }
+FORM["voz-ed"] = (d, f) => { const n = porId(vozL(), f.dataset.id); if (n) n.t = d.t.trim(); ui.vozEd = null; };
+Object.assign(ACT, {
+  "voz-grabar": () => { vozEmpezar(); return false; },
+  "voz-parar": () => { vozParar(); return false; },
+  "voz-cancelar": () => { vozParar(true); return false; },
+  "voz-lang": el => { db.ajustes.vozLang = el.dataset.id; },
+  "voz-play": el => { vozPlay(el.dataset.id, el); return false; },
+  "voz-edit": el => { ui.vozEd = ui.vozEd === el.dataset.id ? null : el.dataset.id; },
+  "voz-copiar": el => { const n = porId(vozL(), el.dataset.id); navigator.clipboard?.writeText(n.t).then(() => aviso("Copiado 📋")).catch(() => aviso("No se pudo copiar")); return false; },
+  "voz-ia": el => { vozTranscribirIA(porId(vozL(), el.dataset.id)); return false; },
+  "voz-ordenar": el => { vozOrdenarIA(porId(vozL(), el.dataset.id)); return false; },
+  "voz-cerebro": el => { const n = porId(vozL(), el.dataset.id); col("notas").push({id: uid(), tipo: "Pensamiento", titulo: (n.tit || n.t.split(/[.!?\n]/)[0]).slice(0, 140), texto: n.t, temas: "nota de voz", ref: "", fecha: n.d, creado: hoy()}); aviso("🧠 Guardada en Mi cerebro"); },
+  "voz-tarea": el => { const n = porId(vozL(), el.dataset.id), tareas = (n.res || "").split(/TAREAS:/i)[1]?.split("\n").map(x => x.replace(/^[-•*\d.)\s]+/, "").trim()).filter(Boolean) || [];
+    (tareas.length ? tareas : [(n.tit || n.t).slice(0, 140)]).forEach(t => porHacer().push({id: uid(), t, d: hoy(), hecha: false})); aviso(`✅ ${tareas.length || 1} ${tareas.length > 1 ? "tareas" : "tarea"} para hoy`); },
+  "voz-borrar": el => doble(el, "¿Borrar? Toca otra vez", () => { db.voz = vozL().filter(n => n.id !== el.dataset.id); vozDel(el.dataset.id); guardar(); pintar(); })
+});
+document.addEventListener("input", e => { if (e.target.id === "voz-q") { ui.vozQ = e.target.value; clearTimeout(window.__vq); window.__vq = setTimeout(pintar, 300); } });
+SECC.push(["voz", "Notas de voz", "🎙️"]); SEC_N.voz = "🎙️ Notas de voz"; VISTAS.voz = vVoz;
+{ const g = GRUPOS.find(([n]) => n === "Mi día"); if (g) { const i = g[1].indexOf("diario"); g[1].splice(i < 0 ? 2 : i + 1, 0, "voz"); } }
+{ const ib = indiceBusqueda; indiceBusqueda = () => { const R = ib(); try { vozL().forEach(n => R.push({t: n.tit || n.t.slice(0, 60) || "Nota de voz", q: `${n.tit || ""} ${n.t} nota de voz`, de: `nota de voz · ${fCorta(n.d)}`, sec: "voz"})); } catch {} return R; }; }
+
 window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
    v22: REVISIÓN SEMANAL MÁS COMPLETA + RECORDATORIOS
