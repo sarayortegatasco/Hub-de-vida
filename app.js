@@ -7294,6 +7294,59 @@ Object.assign(ACT, {
       agregarReg({m: d.m, tipo: "manual", n: d.n.trim() + (d.tam && d.tam !== "Normal" ? ` (${d.tam.toLowerCase()})` : ""), det, kcal: T.kcal, p: T.p, c: T.c, g: T.g, est: true}); ui.estV = null; aviso(`Registrado ✓ ≈ ${Math.round(T.kcal)} kcal`); fiesta(15); return; }
     ui.estV = null; fm(d, f); }; }
 
+/* ===================== v43: Bloqueo con PIN y Face ID / huella para secciones privadas ===================== */
+const lockC = () => db.ajustes.lock || null; // {h, s, secs[], t (min)}
+const LOCK_DEF = ["ciclo", "diario", "finanzas"];
+let lockAbierto = +sessionStorage.getItem("hub:lockOk") || 0, lockOculto = 0;
+const lockSecs = () => lockC()?.secs || LOCK_DEF;
+const bloqueada = sec => !!lockC()?.h && lockSecs().includes(sec) && !lockAbierto;
+const lockMarcar = () => { lockAbierto = Date.now(); sessionStorage.setItem("hub:lockOk", lockAbierto); };
+document.addEventListener("visibilitychange", () => { if (!lockC()?.h) return; if (document.hidden) lockOculto = Date.now(); else if (lockAbierto && lockOculto) { const t = lockC().t ?? 5; if (t === 0 || (t > 0 && Date.now() - lockOculto > t * 6e4)) { lockAbierto = 0; sessionStorage.removeItem("hub:lockOk"); } else lockMarcar(); if (lockSecs().includes(actual)) pintar(); } });
+async function hashPin(pin, s) { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s + ":" + pin)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join(""); }
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const ub64 = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+const bioId = () => localStorage.getItem("hub:bioId");
+const bioPuede = () => !!(window.PublicKeyCredential && navigator.credentials?.create);
+async function bioActivar() { try { const ok = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable?.(); if (ok === false) { aviso("Este dispositivo no tiene Face ID ni huella disponibles"); return; }
+    const c = await navigator.credentials.create({publicKey: {rp: {name: "Hub de Vida", id: location.hostname}, user: {id: crypto.getRandomValues(new Uint8Array(16)), name: "Hub de Vida", displayName: "Desbloquear Hub de Vida"}, challenge: crypto.getRandomValues(new Uint8Array(32)), pubKeyCredParams: [{type: "public-key", alg: -7}, {type: "public-key", alg: -257}], authenticatorSelection: {authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged"}, timeout: 60000}});
+    localStorage.setItem("hub:bioId", b64u(c.rawId)); aviso("✓ Face ID / huella activado en este dispositivo"); pintar(); } catch (e) { aviso(e?.name === "NotAllowedError" ? "Cancelado" : "No se pudo activar Face ID aquí"); } }
+async function bioDesbloquear() { const id = bioId(); if (!id) return false; try { const r = await navigator.credentials.get({publicKey: {challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{type: "public-key", id: ub64(id)}], userVerification: "required", timeout: 60000, rpId: location.hostname}});
+    if (r) { lockMarcar(); ui.pinIn = ""; pintar(); return true; } } catch {} aviso("No se pudo con Face ID. Usa tu PIN"); return false; }
+function pantallaBloqueo(sec) { const n = (ui.pinIn || "").length, nom = SEC_N[sec] || sec;
+  return `<section class="t s12 lock"><div class="lock-c"><div class="lock-ic">🔒</div><h2>${esc(nom)} está protegida</h2><p class="sub">Escribe tu PIN${bioId() ? " o usa Face ID" : ""} para entrar.</p>
+    <div class="lock-dots">${Array.from({length: Math.max(4, lockC().n || 4)}, (_, i) => `<i class="${i < n ? "on" : ""} ${ui.pinMal ? "mal" : ""}"></i>`).join("")}</div>
+    <div class="lock-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => `<button data-act="pin-d" data-id="${d}">${d}</button>`).join("")}${bioId() ? `<button data-act="bio-ok" aria-label="Face ID">🙂</button>` : "<span></span>"}<button data-act="pin-d" data-id="0">0</button><button data-act="pin-borra" aria-label="Borrar">⌫</button></div>
+    ${bioId() ? `<button class="btn ma" data-act="bio-ok">🙂 Desbloquear con Face ID</button>` : ""}<p class="sub lock-olv">¿Olvidaste el PIN? ${bioId() ? "Entra con Face ID y cámbialo en Ajustes." : "Escríbeme y te ayudo a quitarlo."}</p></div></section>`; }
+async function pinProbar() { const L = lockC(), p = ui.pinIn || ""; if (p.length < (L.n || 4)) return; if (await hashPin(p, L.s) === L.h) { ui.pinIn = ""; ui.pinMal = 0; lockMarcar(); pintar(); } else { ui.pinMal = 1; pintar(); setTimeout(() => { ui.pinIn = ""; ui.pinMal = 0; pintar(); }, 600); } }
+Object.assign(ACT, {
+  "pin-d": el => { if ((ui.pinIn || "").length >= (lockC()?.n || 4)) return false; ui.pinIn = (ui.pinIn || "") + el.dataset.id; pintar(); pinProbar(); return false; },
+  "pin-borra": () => { ui.pinIn = (ui.pinIn || "").slice(0, -1); pintar(); return false; },
+  "bio-ok": () => { bioDesbloquear(); return false; },
+  "bio-act": () => { bioActivar(); return false; },
+  "bio-quitar": () => { localStorage.removeItem("hub:bioId"); aviso("Face ID quitado de este dispositivo"); },
+  "lock-sec": el => { const L = lockC(); if (!L) return false; const s = new Set(lockSecs()); s.has(el.dataset.id) ? s.delete(el.dataset.id) : s.add(el.dataset.id); L.secs = [...s]; },
+  "lock-t": el => { lockC().t = +el.dataset.id; },
+  "lock-ya": () => { lockAbierto = 0; sessionStorage.removeItem("hub:lockOk"); aviso("🔒 Bloqueado"); }
+});
+FORM["lock-pin"] = async (d) => { const L = lockC();
+  if (L?.h && !(lockAbierto) ) { aviso("Desbloquea primero con tu PIN actual"); return; }
+  if (!/^\d{4,6}$/.test(d.p1 || "")) { aviso("El PIN debe tener de 4 a 6 números"); return; } if (d.p1 !== d.p2) { aviso("Los dos PIN no coinciden"); return; }
+  const s = b64u(crypto.getRandomValues(new Uint8Array(12))), h = await hashPin(d.p1, s); db.ajustes.lock = {h, s, n: d.p1.length, secs: L?.secs || LOCK_DEF, t: L?.t ?? 5}; lockMarcar(); guardar(); aviso("🔒 PIN guardado"); pintar(); };
+ACT["lock-quitar"] = el => doble(el, "¿Quitar el bloqueo? Toca otra vez", () => { if (!lockAbierto) { aviso("Desbloquea primero"); return; } delete db.ajustes.lock; guardar(); pintar(); aviso("Bloqueo quitado"); });
+function tarjetaLock() { const L = lockC(), on = !!L?.h, abierto = on && lockAbierto;
+  if (on && !abierto) return `<section class="t s12 lock-aj"><h2>🔒 Privacidad</h2><p class="sub">El bloqueo está activo. Para cambiarlo, entra a una sección protegida con tu PIN o Face ID.</p><div class="fila-btn"><button class="btn ma mini" data-act="ir" data-id="${lockSecs()[0] || "ciclo"}">Desbloquear</button></div></section>`;
+  const cand = SECC.filter(s => !["inicio", "ajustes"].includes(s[0]));
+  return `<section class="t s12 lock-aj"><h2>🔒 Privacidad: PIN y Face ID</h2><p class="sub">Protege las secciones más personales. El resto de la app se abre normal.</p>
+    <form class="f fg" data-form="lock-pin"><label class="campo">${on ? "Nuevo PIN" : "PIN (4 a 6 números)"}<input name="p1" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password"></label><label class="campo">Repítelo<input name="p2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password"></label><div class="fila-btn full"><button class="btn ro">${on ? "Cambiar PIN" : "Activar bloqueo"}</button>${on ? `<button type="button" class="btn cl" data-act="lock-ya">Bloquear ahora</button><button type="button" class="x" data-act="lock-quitar">Quitar bloqueo</button>` : ""}</div></form>
+    ${on ? `<h3>Secciones protegidas</h3><div class="chips">${cand.map(([k, n, ic]) => `<button class="chip ${lockSecs().includes(k) ? "on" : ""}" data-act="lock-sec" data-id="${k}">${ic} ${n}</button>`).join("")}</div>
+      <h3>Pedir el PIN otra vez</h3><div class="chips">${[[0, "Cada vez que salgo de la app"], [5, "Después de 5 min"], [15, "Después de 15 min"], [60, "Después de 1 hora"]].map(([v, t]) => `<button class="chip ${(L.t ?? 5) === v ? "on" : ""}" data-act="lock-t" data-id="${v}">${t}</button>`).join("")}</div>
+      <h3>Face ID o huella</h3>${bioPuede() ? (bioId() ? `<p>✓ Activado en este dispositivo. <button class="enlace-b" data-act="bio-quitar">Quitar</button></p>` : `<p class="sub">Actívalo en cada dispositivo (iPhone, iPad, PC). iPhone lo guarda como una «llave» de Hub de Vida en tu llavero.</p><button class="btn ma mini" data-act="bio-act">🙂 Activar Face ID en este dispositivo</button>`) : `<p class="sub">Este navegador no permite Face ID.</p>`}` : ""}
+    <p class="sub" style="margin-top:10px">El PIN se guarda cifrado y es el mismo en todos tus dispositivos. Es un candado para que nadie mire tu celular. No cifra los datos.</p></section>`; }
+{ const va = VISTAS.ajustes; VISTAS.ajustes = (...a) => tarjetaLock() + va(...a); }
+for (const k of Object.keys(VISTAS)) { const v = VISTAS[k]; VISTAS[k] = (...a) => bloqueada(k) ? pantallaBloqueo(k) : v(...a); }
+{ const M = MONTAR; for (const k of Object.keys(SEC_N)) { const m = M[k]; if (m) M[k] = (...a) => bloqueada(k) ? undefined : m(...a); } }
+{ const ib = indiceBusqueda; indiceBusqueda = () => ib().filter(r => !bloqueada(r.sec)); }
+
 window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
    v22: REVISIÓN SEMANAL MÁS COMPLETA + RECORDATORIOS
