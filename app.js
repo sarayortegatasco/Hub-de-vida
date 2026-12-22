@@ -7128,7 +7128,7 @@ Object.assign(ACT, {
       if (ui.idiConv && puedeOir()) h = h.replace(/(<div class="idi-ops">[\s\S]*?<\/div>)/, `$1<div class="fila-btn" style="justify-content:center;margin-top:8px"><button class="btn ro" data-act="idi-conv-voz">🎤 Decirlo en voz alta</button></div><p class="hab-res" id="hr-cv" style="text-align:center"></p>`);
       return h; }
     const H = habC(), l = idC().activo, n = ESCALERA_HAB.filter((_, i) => H.esc[l + i]).length, m = Math.round(segHab() / 60);
-    const card = `<section class="t s12 hab-card"><div><small>Lo que más cuesta</small><h2>🗣️ Hablar sin miedo</h2><p>Frases para empezar y mantener una conversación, hablar 1 minuto de un tema, tu guion personal y retos para ganar confianza.</p>
+    const card = `<section class="t s12 hab-idi"><div><small>Lo que más cuesta</small><h2>🗣️ Hablar sin miedo</h2><p>Frases para empezar y mantener una conversación, hablar 1 minuto de un tema, tu guion personal y retos para ganar confianza.</p>
       <div class="ip-mini"><span>🎙️ ${m} min hablando hoy</span><span>🪜 ${n}/${ESCALERA_HAB.length} escalones</span></div></div><button class="btn am grande" data-act="hab-abrir">Practicar a hablar →</button></section>`;
     const i = h.indexOf('<section class="t s4 ro">'); return i >= 0 ? h.slice(0, i) + card + h.slice(i) : card + h; }; VISTAS.idiomas = vIdiomas; }
 
@@ -7400,6 +7400,11 @@ Object.assign(ACT, {
 { const ma = MONTAR.agenda; MONTAR.agenda = (...a) => { gcTraer(); return ma?.(...a); }; }
 setTimeout(() => gcTraer(), 5000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) gcTraer(); });
+
+/* ===================== v45: hábitos hechos hoy en verde + resumen «te faltan / hechos» ===================== */
+{ const vh = VISTAS.habitos; VISTAS.habitos = (...a) => { const h = vh(...a); if (!h.includes('<section class="t s12 hab-impl">')) return h;
+    const tot = (h.match(/class="hab-card(?:"| (?!dejar)[^"]*")/g) || []).length, ok = (h.match(/class="hab-card[^"]*\bhecho\b[^"]*"/g) || []).length; if (!tot) return h;
+    return h.replace('<section class="t s12 hab-impl"><h2>🌱 Quiero implementar</h2>', `<section class="t s12 hab-impl"><h2>🌱 Quiero implementar</h2><div class="hab-resumen">${tot - ok ? `<span class="pend">⏳ Te ${tot - ok === 1 ? "falta" : "faltan"} ${tot - ok}</span>` : `<span class="ok">🎉 ¡Todos hechos!</span>`}${ok ? `<span class="ok">✓ ${ok} ${ok === 1 ? "hecho" : "hechos"}</span>` : ""}</div>`); }; }
 
 window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
