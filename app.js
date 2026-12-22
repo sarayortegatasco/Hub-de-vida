@@ -6607,6 +6607,196 @@ Object.assign(VISTAS, {rutinas: vRutinas, retos: vRetos, glow: vGlow, bucket: vB
     try { (db.bucket || []).forEach(x => r.push({t: x.t, q: `${x.t} ${x.cat} bucket`, de: `bucket list${x.hecha ? " · cumplida" : ""}`, sec: "bucket"})); } catch {}
     return r; }; }
 
+/* ===================== v35: Nutrición — plan para bajar grasa, estado del día, imágenes de platos y foto del plato ===================== */
+// ---------- Imágenes de los platos (ilustración automática o tu foto) ----------
+const ING_DIBUJO = [[/arroz/, "arroz"], [/fr[ií]jol|lenteja|garbanzo/, "granos"], [/pollo|pechuga|pavo/, "pollo"], [/carne|res|cerdo|costilla|desmechada/, "carne"], [/salm[oó]n|pescado|at[uú]n/, "pescado"], [/huevo/, "huevo"],
+  [/aguacate/, "aguacate"], [/lechuga|espinaca|br[oó]coli|pepino|calabac|repollo|ensalada|cilantro|guascas/, "verde"], [/tomate|pico de gallo|salsa roja|piment[oó]n|r[aá]bano/, "tomate"], [/pl[aá]tano maduro|mango|pi[ñn]a/, "maduro"],
+  [/pl[aá]tano verde|papa|yuca|mazorca|ma[ií]z|ahuyama/, "papa"], [/arepa|tortilla|tostada|totopo|pan|bolillo|tamal/, "arepa"], [/pasta|lasa/, "pasta"], [/queso/, "queso"], [/avena|granola|quinoa/, "avena"],
+  [/banano|fresa/, "fruta"], [/yogur|leche|crema/, "crema"], [/zanahoria/, "zanahoria"], [/champi/, "champi"], [/salsa verde|pesto/, "salsav"], [/mole|chocolate/, "mole"]];
+function dibujoIng(k, x, y, r) { const R = (n) => (n * r).toFixed(1);
+  const blob = (c, s = 1) => `<path d="M${x - r * s},${y} C${x - r * s},${y - r * s * 1.1} ${x + r * s},${y - r * s * 1.1} ${x + r * s},${y} S${x - r * s * .2},${y + r * s * 1.2} ${x - r * s},${y}Z" fill="${c}"/>`;
+  const dots = (c, n, col2) => Array.from({length: n}, (_, i) => { const a = i * 2.4, d = r * .75 * Math.sqrt((i + .5) / n); return `<ellipse cx="${(x + Math.cos(a) * d).toFixed(1)}" cy="${(y + Math.sin(a) * d).toFixed(1)}" rx="${R(.16)}" ry="${R(.09)}" fill="${i % 3 ? c : col2 || c}" transform="rotate(${i * 37} ${(x + Math.cos(a) * d).toFixed(1)} ${(y + Math.sin(a) * d).toFixed(1)})"/>`; }).join("");
+  switch (k) {
+    case "arroz": return `<circle cx="${x}" cy="${y}" r="${R(.95)}" fill="#F7F3E8"/>${dots("#fff", 26, "#EDE6D3")}`;
+    case "granos": return `<circle cx="${x}" cy="${y}" r="${R(.9)}" fill="#6B3B22"/>${dots("#8A4B2A", 18, "#4E2714")}`;
+    case "pollo": return blob("#E8B979", 1) + `<path d="M${x - r * .6},${y - r * .1} q${r * .6},${-r * .3} ${r * 1.1},0" stroke="#C98F4A" stroke-width="${R(.08)}" fill="none"/>`;
+    case "carne": return blob("#8B4A2E", 1) + `<path d="M${x - r * .5},${y} q${r * .5},${-r * .25} ${r},0" stroke="#5E2E1B" stroke-width="${R(.09)}" fill="none"/>`;
+    case "pescado": return blob("#F3A98A", 1) + `<path d="M${x - r * .5},${y - r * .2} l${r},0 M${x - r * .5},${y + r * .15} l${r},0" stroke="#fff" stroke-width="${R(.07)}" opacity=".7"/>`;
+    case "huevo": return `<path d="M${x - r},${y} C${x - r},${y - r * 1.2} ${x + r * .3},${y - r} ${x + r},${y - r * .2} S${x},${y + r * 1.1} ${x - r},${y}Z" fill="#fff"/><circle cx="${x}" cy="${y}" r="${R(.38)}" fill="#F6B82E"/>`;
+    case "aguacate": return `<ellipse cx="${x}" cy="${y}" rx="${R(.95)}" ry="${R(.6)}" fill="#4F7A28" transform="rotate(-25 ${x} ${y})"/><ellipse cx="${x}" cy="${y}" rx="${R(.8)}" ry="${R(.47)}" fill="#C8DB6E" transform="rotate(-25 ${x} ${y})"/>`;
+    case "verde": return Array.from({length: 6}, (_, i) => { const a = i * 1.05; return `<ellipse cx="${(x + Math.cos(a) * r * .45).toFixed(1)}" cy="${(y + Math.sin(a) * r * .45).toFixed(1)}" rx="${R(.5)}" ry="${R(.28)}" fill="${i % 2 ? "#6DB33F" : "#9ACD5A"}" transform="rotate(${a * 57} ${(x + Math.cos(a) * r * .45).toFixed(1)} ${(y + Math.sin(a) * r * .45).toFixed(1)})"/>`; }).join("");
+    case "tomate": return [[-.35, -.2], [.35, -.1], [0, .35]].map(([a, b]) => `<circle cx="${x + a * r}" cy="${y + b * r}" r="${R(.42)}" fill="#E8463A"/><circle cx="${x + a * r - r * .1}" cy="${y + b * r - r * .12}" r="${R(.1)}" fill="#fff" opacity=".5"/>`).join("");
+    case "maduro": return [-.35, .05, .45].map((a, i) => `<ellipse cx="${x + a * r}" cy="${y + (i - 1) * r * .2}" rx="${R(.55)}" ry="${R(.28)}" fill="#E9A23B" stroke="#B5651D" stroke-width="${R(.05)}" transform="rotate(-20 ${x + a * r} ${y})"/>`).join("");
+    case "papa": return [[-.35, -.15], [.3, -.25], [0, .35]].map(([a, b]) => `<ellipse cx="${x + a * r}" cy="${y + b * r}" rx="${R(.42)}" ry="${R(.34)}" fill="#EBC774" stroke="#C99A3E" stroke-width="${R(.04)}"/>`).join("");
+    case "arepa": return `<circle cx="${x}" cy="${y}" r="${R(.92)}" fill="#F1D9A0"/><circle cx="${x}" cy="${y}" r="${R(.92)}" fill="none" stroke="#D9B36A" stroke-width="${R(.06)}"/>${[[-.3, -.3], [.35, .1], [-.1, .4]].map(([a, b]) => `<circle cx="${x + a * r}" cy="${y + b * r}" r="${R(.1)}" fill="#C9904A" opacity=".6"/>`).join("")}`;
+    case "pasta": return Array.from({length: 7}, (_, i) => `<path d="M${x - r * .8},${y - r * .6 + i * r * .2} q${r * .4},${-r * .3} ${r * .8},0 t${r * .8},0" stroke="#F2CF63" stroke-width="${R(.12)}" fill="none" stroke-linecap="round"/>`).join("");
+    case "queso": return `<rect x="${x - r * .55}" y="${y - r * .45}" width="${R(1.1)}" height="${R(.9)}" rx="${R(.1)}" fill="#FFE07A"/><circle cx="${x - r * .2}" cy="${y - r * .1}" r="${R(.1)}" fill="#F0C94A"/><circle cx="${x + r * .25}" cy="${y + r * .2}" r="${R(.08)}" fill="#F0C94A"/>`;
+    case "avena": return `<circle cx="${x}" cy="${y}" r="${R(.92)}" fill="#E9DCC0"/>${dots("#D2BE93", 16)}`;
+    case "fruta": return `<circle cx="${x - r * .3}" cy="${y}" r="${R(.35)}" fill="#E63B4E"/><circle cx="${x + r * .35}" cy="${y - r * .2}" r="${R(.33)}" fill="#F7E08A"/><circle cx="${x + r * .1}" cy="${y + r * .4}" r="${R(.3)}" fill="#E63B4E"/>`;
+    case "crema": return `<circle cx="${x}" cy="${y}" r="${R(.7)}" fill="#FFFDF5" stroke="#EDE7D6" stroke-width="${R(.06)}"/>`;
+    case "zanahoria": return [-.3, 0, .3].map(a => `<rect x="${x + a * r - r * .1}" y="${y - r * .55}" width="${R(.2)}" height="${R(1.1)}" rx="${R(.1)}" fill="#F08A24" transform="rotate(${a * 60} ${x} ${y})"/>`).join("");
+    case "champi": return [[-.3, 0], [.3, -.1]].map(([a, b]) => `<path d="M${x + a * r - r * .35},${y + b * r} a${R(.35)},${R(.3)} 0 0 1 ${R(.7)},0z" fill="#C9A98A"/>`).join("");
+    case "salsav": return `<circle cx="${x}" cy="${y}" r="${R(.55)}" fill="#7DAE3C" opacity=".9"/>`;
+    case "mole": return `<circle cx="${x}" cy="${y}" r="${R(.85)}" fill="#5A2A1A"/>`;
+  } return ""; }
+const cacheDibujo = {};
+function dibujoPlato(p) { if (cacheDibujo[p.id]) return cacheDibujo[p.id];
+  const ks = []; (p.ing || []).forEach(i => { const m = ING_DIBUJO.find(([re]) => re.test(String(i).toLowerCase())); if (m && !ks.includes(m[1])) ks.push(m[1]); });
+  const lista = ks.slice(0, 5), bol = p.cuando?.includes("d") && (ks.includes("avena") || ks.includes("crema"));
+  const pos = lista.length <= 1 ? [[100, 100, 46]] : lista.length === 2 ? [[78, 100, 36], [124, 100, 36]] : lista.length === 3 ? [[78, 82, 32], [124, 84, 32], [100, 126, 32]] : lista.length === 4 ? [[78, 80, 28], [122, 80, 28], [78, 122, 28], [122, 122, 28]] : [[76, 78, 26], [124, 78, 26], [70, 124, 24], [130, 124, 24], [100, 104, 22]];
+  const fondo = ["#FFE98A", "#FF8FB8", "#C9E4F5", "#D8F0C8", "#FFD9C2"][p.id.length % 5];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect width="200" height="200" fill="${fondo}"/><ellipse cx="104" cy="110" rx="86" ry="84" fill="rgba(20,33,61,.12)"/><circle cx="100" cy="104" r="84" fill="#fff"/><circle cx="100" cy="104" r="68" fill="${bol ? "#F4EDE0" : "#FFFDF8"}" stroke="#EFE8DA" stroke-width="2"/>${lista.map((k, i) => dibujoIng(k, pos[i][0], pos[i][1], pos[i][2])).join("") || `<text x="100" y="118" font-size="44" text-anchor="middle">🍽️</text>`}</svg>`;
+  return cacheDibujo[p.id] = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); }
+const fotosPl = () => comC().fotos ||= {};
+PLATOS.forEach(p => { if (!Object.getOwnPropertyDescriptor(p, "foto")) Object.defineProperty(p, "foto", {get() { return fotosPl()[p.id] || dibujoPlato(p); }, set(v) { fotosPl()[p.id] = v; }, configurable: true, enumerable: false}); });
+{ const fp = fichaPlato; fichaPlato = p => { let h = fp(p); const tiene = !!fotosPl()[p.id];
+    const extra = `<div class="pl-fotob"><label class="btn cl mini">📷 ${tiene ? "Cambiar mi foto" : "Poner mi foto"}<input type="file" accept="image/*" capture="environment" data-pl-foto="${p.id}" hidden></label>${tiene ? `<button class="btn cl mini" data-act="pl-foto-x" data-id="${p.id}">Volver al dibujo</button>` : ""}<a class="btn cl mini" href="https://www.google.com/search?tbm=isch&q=${encodeURIComponent(p.n + " receta")}" target="_blank" rel="noopener">🔎 Ver fotos reales</a></div>`;
+    if (!/<img /.test(h.slice(0, 600)) && p.foto) h = h.replace(/(<article[^>]*>)/, `$1<img class="pl-portada" src="${p.foto}" alt="">`);
+    return h.replace(/(<\/h1>|<\/h2>)/, `$1${extra}`); }; }
+document.addEventListener("change", e => { const id = e.target.dataset?.plFoto; if (!id || !e.target.files?.[0]) return; reducirImg(e.target.files[0], 900).then(src => { if (src) { fotosPl()[id] = src; guardar(); pintarPantalla?.(); pintar(); aviso("Foto del plato guardada 📷"); } }); });
+ACT["pl-foto-x"] = el => { delete fotosPl()[el.dataset.id]; try { pintarPantalla(); } catch {} };
+
+// ---------- Plan para bajar grasa (calculadora completa) ----------
+const ACTS_N = [["1.2", "Casi no me muevo (oficina, poco caminar)"], ["1.375", "Camino o entreno 1 a 3 días"], ["1.55", "Entreno 3 a 5 días"], ["1.725", "Entreno fuerte 6 a 7 días"]];
+const RITMOS = [["0.25", "Suave · 0,25 kg por semana"], ["0.5", "Recomendado · 0,5 kg por semana"], ["0.75", "Más rápido · 0,75 kg por semana"]];
+function calcPlan(P) { const w = +P.peso, h = +P.est, a = +P.edad, meta = +P.meta; if (!(w > 0 && h > 0 && a > 0)) return null;
+  const bmr = 10 * w + 6.25 * h - 5 * a + (P.sexo === "Hombre" ? 5 : -161), tdee = bmr * (+P.act || 1.375), baja = meta && meta < w;
+  const piso = P.sexo === "Hombre" ? 1500 : 1200; let def = baja ? (+P.ritmo || .5) * 7700 / 7 : 0; def = Math.min(def, tdee * .25);
+  let kcal = Math.max(piso, Math.round((tdee - def) / 10) * 10); if (P.obj === "Ganar músculo") kcal = Math.round(tdee * 1.08 / 10) * 10; if (!baja && P.obj !== "Ganar músculo") kcal = Math.round(tdee / 10) * 10;
+  const ritmoReal = baja ? Math.max(0, (tdee - kcal) * 7 / 7700) : 0, sem = baja && ritmoReal ? Math.ceil((w - meta) / ritmoReal) : 0;
+  const pr = Math.round(Math.min(2, baja ? 2 : 1.6) * (baja ? Math.max(meta, w * .9) : w)), g = Math.round(kcal * .27 / 9), c = Math.max(0, Math.round((kcal - pr * 4 - g * 9) / 4));
+  const imc = w / (h / 100) ** 2, imcMeta = meta ? meta / (h / 100) ** 2 : null;
+  return {bmr: Math.round(bmr), tdee: Math.round(tdee), kcal, def: Math.round(tdee - kcal), ritmoReal, sem, fecha: sem ? masDias(hoy(), sem * 7) : null, p: pr, g, c, imc, imcMeta, baja, piso, alPiso: kcal === piso && baja}; }
+function planHTML() { const P = comC().plan2 || {sexo: "Mujer", act: "1.375", ritmo: "0.5", obj: "Bajar grasa"}, R = calcPlan(P), pesos = comC().pesos || {}, ult = Object.keys(pesos).sort().pop();
+  return `<section class="t s12 nplan"><h2>🎯 Mi plan para llegar a mi peso</h2><form class="f fg" data-form="plan2">
+      <label class="campo">Objetivo<select name="obj">${["Bajar grasa", "Mantener", "Ganar músculo"].map(o => `<option ${o === P.obj ? "selected" : ""}>${o}</option>`).join("")}</select></label>
+      <label class="campo">Sexo<select name="sexo">${["Mujer", "Hombre"].map(o => `<option ${o === P.sexo ? "selected" : ""}>${o}</option>`).join("")}</select></label>
+      <label class="campo">Edad<input type="number" name="edad" min="14" max="90" value="${P.edad || ""}" required></label><label class="campo">Estatura (cm)<input type="number" name="est" min="120" max="220" value="${P.est || ""}" required></label>
+      <label class="campo">Peso actual (kg)<input type="number" name="peso" step="0.1" value="${(ult && pesos[ult]) || P.peso || ""}" required></label><label class="campo">Peso meta (kg)<input type="number" name="meta" step="0.1" value="${P.meta || ""}"></label>
+      <label class="campo">Actividad<select name="act">${ACTS_N.map(([v, t]) => `<option value="${v}" ${v === P.act ? "selected" : ""}>${t}</option>`).join("")}</select></label><label class="campo">Ritmo<select name="ritmo">${RITMOS.map(([v, t]) => `<option value="${v}" ${v === P.ritmo ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+      <div class="fila-btn full"><button class="btn am">Calcular mi plan</button></div></form>
+    ${R ? `<div class="np-res"><div class="np-big"><small>Come al día</small><b>${R.kcal.toLocaleString("es")}</b><span>kcal</span></div>
+      <div class="np-dat"><div><small>Tu cuerpo gasta</small><b>${R.tdee.toLocaleString("es")} kcal</b><span>en reposo ${R.bmr.toLocaleString("es")}</span></div>${R.baja ? `<div><small>Déficit diario</small><b>−${R.def} kcal</b><span>≈ ${(R.ritmoReal).toFixed(2).replace(".", ",")} kg por semana</span></div><div><small>Llegarías a ${P.meta} kg</small><b>${R.sem} semanas</b><span>hacia el ${fLarga(R.fecha)}</span></div>` : ""}
+      <div><small>Proteína</small><b>${R.p} g</b><span>la clave para bajar grasa y no músculo</span></div><div><small>Carbohidratos</small><b>${R.c} g</b><span>energía para entrenar</span></div><div><small>Grasa</small><b>${R.g} g</b><span>hormonas sanas</span></div></div></div>
+      ${R.imcMeta && R.imcMeta < 18.5 ? `<p class="aviso-ciclo">⚠️ Ese peso meta queda por debajo de un rango saludable para tu estatura (IMC ${R.imcMeta.toFixed(1)}). Te sugiero hablarlo con un profesional antes de buscarlo.</p>` : ""}${R.alPiso ? `<p class="sub">Dejé tus calorías en ${R.piso} kcal, que es lo mínimo recomendable sin supervisión. Para avanzar un poco más rápido, suma movimiento en vez de comer menos.</p>` : ""}
+      <p class="sub">Estimación con la fórmula Mifflin-St Jeor. Tu cuerpo no es una calculadora: revisa tu peso promedio cada 2 semanas y ajusta. No reemplaza a un nutricionista.</p>` : `<p class="sub">Llena tus datos y te digo cuántas calorías comer, cuánta proteína y en cuánto tiempo llegarías a tu meta.</p>`}</section>
+    <section class="t s6"><h2>⚖️ Mi peso</h2><form class="f" data-form="peso-hoy"><input type="number" name="kg" step="0.1" placeholder="Peso de hoy (kg)" required><button class="btn ro">Guardar</button></form>${pesoGraf()}</section>`; }
+function pesoGraf() { const P = comC().pesos || {}, ds = Object.keys(P).sort().slice(-20); if (!ds.length) return `<p class="sub">Pésate 1 o 2 veces por semana, en ayunas, para ver tu tendencia real.</p>`;
+  const vs = ds.map(d => +P[d]), meta = +(comC().plan2?.meta) || null, mn = Math.min(...vs, meta || 1e9) - 1, mx = Math.max(...vs) + 1, X = i => 10 + i * (280 / Math.max(1, ds.length - 1)), Y = v => 110 - (v - mn) / (mx - mn) * 100;
+  const dif = vs.length > 1 ? vs[vs.length - 1] - vs[0] : 0;
+  return `<svg class="peso-g" viewBox="0 0 300 120">${meta ? `<line x1="0" x2="300" y1="${Y(meta)}" y2="${Y(meta)}" stroke="var(--ro)" stroke-dasharray="4 4"/><text x="296" y="${Y(meta) - 4}" text-anchor="end" font-size="9" fill="var(--vi)">meta ${meta}</text>` : ""}<polyline points="${vs.map((v, i) => `${X(i)},${Y(v)}`).join(" ")}" fill="none" stroke="var(--ma)" stroke-width="2.5" stroke-linejoin="round"/>${vs.map((v, i) => `<circle cx="${X(i)}" cy="${Y(v)}" r="3" fill="var(--vi)"/>`).join("")}</svg>
+    <p class="sub">Último: <b>${vs[vs.length - 1]} kg</b> (${fCorta(ds[ds.length - 1])}).${vs.length > 1 ? ` Desde el ${fCorta(ds[0])}: ${dif <= 0 ? "bajaste" : "subiste"} ${Math.abs(dif).toFixed(1).replace(".", ",")} kg.` : ""}${meta ? ` Te faltan ${Math.max(0, vs[vs.length - 1] - meta).toFixed(1).replace(".", ",")} kg.` : ""}</p>`; }
+FORM.plan2 = d => { const P = comC().plan2 = {...d}; const R = calcPlan(P); if (!R) return; comC().metas = {kcal: R.kcal, p: R.p, c: R.c, g: R.g}; comC().perfil = {peso: +d.peso, obj: d.obj, act: d.act}; (comC().pesos ||= {})[hoy()] ||= +d.peso; aviso("Plan listo ✓ Tus metas diarias quedaron actualizadas"); };
+FORM["peso-hoy"] = d => { const kg = parseFloat(String(d.kg).replace(",", ".")); if (kg > 0) { (comC().pesos ||= {})[hoy()] = kg; if (comC().plan2) comC().plan2.peso = kg; aviso("Peso guardado ⚖️"); } };
+{ const vm = vMetasMacros; vMetasMacros = () => planHTML() + vm(); }
+
+// ---------- Estado del día: cuánto te falta o si te pasaste + recomendaciones ----------
+function estadoDiaHTML(d = hoy()) { const M = metasM(); if (!M?.kcal) return `<section class="t s12 nd-estado"><p>🎯 Calcula tu plan en <button class="enlace-b" data-act="com-sub" data-id="Mis metas">Mis metas</button> y aquí te digo cuántas calorías te faltan o si te pasaste.</p></section>`;
+  const t = totalesDia(d), falta = Math.round(M.kcal - t.kcal), pc = Math.min(130, t.kcal / M.kcal * 100), h = new Date().getHours(), faltaP = Math.round((M.p || 0) - t.p);
+  const est = falta < -M.kcal * .05 ? "pasada" : falta <= M.kcal * .08 ? "justo" : "falta";
+  const tips = [];
+  if (est === "pasada") { const min = Math.round(-falta / ((+comC().plan2?.peso || 60) * 0.065)); // caminar rápido ≈ 0,065 kcal por kg por minuto
+    tips.push(`Te pasaste ${-falta} kcal. Tranquila: un día no cambia tu proceso. No te castigues ni dejes de comer mañana.`, `Una caminata de unos ${Math.min(90, Math.max(15, min))} minutos compensa buena parte.`, "Mañana vuelve a tu plan normal; lo que cuenta es el promedio de la semana."); }
+  else if (est === "justo") tips.push("¡Vas perfecta! Estás en tu meta de hoy ✨", faltaP > 10 ? `Solo te falta un poco de proteína (${faltaP} g): un yogur griego o un huevo lo resuelven.` : "Bebe agua y si te da hambre elige verduras o una infusión.");
+  else { tips.push(`Te quedan ${falta} kcal${faltaP > 0 ? ` y ${faltaP} g de proteína` : ""}.`);
+    if (h >= 19 && falta > 700) tips.push("No te saltes la cena: comer muy poco hace que mañana tengas más hambre. Elige algo con proteína.");
+    if (faltaP > 30) tips.push("Prioriza proteína: pollo, huevo, atún, lentejas o yogur griego en tu próxima comida.");
+    tips.push("Llena medio plato de verduras: te sacian con pocas calorías."); }
+  const sug = est === "falta" ? todosPlatos().map(p => ({p, m: macros(p)})).filter(x => x.m && x.m.kcal <= falta + 50 && x.m.kcal > Math.min(250, falta * .4) && (h < 11 ? x.p.cuando.includes("d") : h < 16 ? x.p.cuando.includes("a") : x.p.cuando.includes("c"))).sort((a, b) => b.m.p / b.m.kcal - a.m.p / a.m.kcal).slice(0, 3) : [];
+  return `<section class="t s12 nd-estado ${est}"><div class="nd-top"><div><small>${est === "pasada" ? "Te pasaste hoy" : est === "justo" ? "En tu meta" : "Te faltan hoy"}</small><b>${est === "pasada" ? "+" + -falta : Math.max(0, falta)} <span>kcal</span></b><span class="sub">${Math.round(t.kcal)} de ${M.kcal} kcal · proteína ${Math.round(t.p)}/${M.p || "?"} g</span></div>
+      <label class="btn am nd-cam">📷 Foto de mi plato<input type="file" accept="image/*" capture="environment" data-foto-plato hidden></label></div>
+    <div class="nd-barra"><i style="width:${Math.min(100, pc)}%"></i>${pc > 100 ? `<em style="width:${Math.min(30, pc - 100)}%"></em>` : ""}</div>
+    <ul class="nd-tips">${tips.map(x => `<li>${x}</li>`).join("")}</ul>${sug.length ? `<div class="nd-sug"><small>Te caben y tienen buena proteína:</small>${sug.map(x => `<button class="nd-pl" data-act="rec-abrir" data-id="${x.p.id}"><img src="${x.p.foto}" alt=""><b>${esc(x.p.n)}</b><span>${Math.round(x.m.kcal)} kcal · P ${Math.round(x.m.p)} g</span></button>`).join("")}</div>` : ""}</section>`; }
+{ const vc = vComidasN; vComidas = (...a) => { let h = vc(...a); const s = ["Hoy", "Mi registro"].includes(ui.comSub || "Hoy") || !ui.comSub;
+    if (s) { const k = h.indexOf('<section class="t s12 hoy-macros">'); if (k >= 0) h = h.slice(0, k) + estadoDiaHTML() + h.slice(k); else { const j = h.indexOf("</nav>"); if (j >= 0) h = h.slice(0, j + 6) + estadoDiaHTML() + h.slice(j + 6); } }
+    return h; }; VISTAS.nutricion = () => vComidas(); }
+
+// ---------- Foto del plato → gramos, calorías y registro ----------
+const COMPON = [["Arroz", "arroz", 150, "1 taza"], ["Fríjoles", "fríjoles", 150, "1 taza"], ["Lentejas", "lentejas", 150, "1 taza"], ["Pechuga de pollo", "pechuga de pollo", 120, "palma de la mano"], ["Carne de res", "carne de res", 120, "palma de la mano"],
+  ["Cerdo / pollo", "cerdo o pollo", 120, "palma"], ["Pescado / salmón", "salmón", 120, "palma"], ["Atún", "atún", 80, "media lata"], ["Huevo (2)", "huevos", 100, "2 unidades"], ["Arepa", "arepas", 80, "1 mediana"], ["Tortillas (2)", "tortillas de maíz", 60, "2 pequeñas"],
+  ["Pan (2 tajadas)", "pan integral", 60, "2 tajadas"], ["Pasta", "pasta", 180, "1 taza cocida"], ["Papa", "papa", 150, "1 mediana"], ["Plátano maduro", "plátano maduro", 100, "medio"], ["Patacón / plátano verde", "plátano verde", 100, "2 patacones"],
+  ["Yuca", "yuca", 120, "1 trozo"], ["Aguacate", "aguacate", 50, "1/4"], ["Ensalada / verduras", "lechuga", 100, "1 taza"], ["Tomate", "tomate", 60, "medio"], ["Queso", "queso", 30, "1 tajada"], ["Avena", "avena", 40, "4 cucharadas"],
+  ["Fruta (banano)", "banano", 120, "1 unidad"], ["Yogur griego", "yogur griego", 150, "1 vaso"], ["Aceite (1 cda)", "aceite de oliva", 10, "1 cucharada"]];
+const TAM_F = [["Pequeña", .7, "Cabe en tu palma"], ["Normal", 1, "Un plato normal"], ["Grande", 1.35, "Plato bien servido"]];
+function fotoPlatoHTML() { const F = ui.fp; if (!F) return ""; const q = (F.q || "").toLowerCase(), h = new Date().getHours();
+  const cand = todosPlatos().filter(p => !q || (p.n + " " + p.ing.join(" ")).toLowerCase().includes(q)).sort((a, b) => (comC().fav.includes(b.id) - comC().fav.includes(a.id))).slice(0, q ? 12 : 8);
+  const sel = F.id ? platoId(F.id) : null, tam = TAM_F.find(t => t[0] === F.tam) || TAM_F[1];
+  let m = null, gr = 0; if (F.modo === "plato" && sel) { m = macros(sel, tam[1]); gr = Math.round((GRAMOS[sel.id] || []).reduce((a, b) => a + b, 0) * tam[1]) || Math.round(380 * tam[1]); }
+  if (F.modo === "armar") { const t = [0, 0, 0, 0]; Object.entries(F.comp || {}).forEach(([i, n]) => { const c = COMPON[+i], N = NUT[c[1]]; if (!N || !n) return; const g = c[2] * n; gr += g; N.forEach((v, j) => t[j] += v * g / 100); }); m = gr ? {kcal: t[0], p: t[1], c: t[2], g: t[3]} : null; }
+  return `<div class="cap-fondo fp-fondo"><div class="cap fp"><div class="cap-cab"><h2>📷 ¿Qué hay en tu plato?</h2><button type="button" class="x" data-act="fp-cerrar" aria-label="Cerrar">✕</button></div>
+    <div class="fp-top"><img src="${F.foto}" alt="Tu plato"><div><label class="campo">Momento<select data-fp-k="m">${MOMENTOS.map(([k, t, ic]) => `<option value="${k}" ${k === (F.m || (h < 11 ? "d" : h < 16 ? "a" : h < 19 ? "s" : "c")) ? "selected" : ""}>${ic} ${t}</option>`).join("")}</select></label>
+      <div class="opc"><button class="${F.modo === "plato" ? "on" : ""}" data-act="fp-modo" data-id="plato">Es un plato del recetario</button><button class="${F.modo === "armar" ? "on" : ""}" data-act="fp-modo" data-id="armar">Armar con lo que tiene</button></div></div></div><!--fpx-->
+    ${F.modo === "armar" ? `<p class="sub">Toca lo que ves en el plato (cada toque suma una porción):</p><div class="fp-comp">${COMPON.map((c, i) => `<button class="${F.comp?.[i] ? "on" : ""}" data-act="fp-comp" data-id="${i}"><b>${c[0]}</b><small>${c[2]} g · ${c[3]}</small>${F.comp?.[i] ? `<i>×${F.comp[i]}</i>` : ""}</button>`).join("")}</div>${Object.keys(F.comp || {}).length ? `<button class="enlace-b" data-act="fp-comp0">Quitar todo</button>` : ""}`
+    : F.modo === "ia" ? "" : `<input class="buscar" data-fp-q placeholder="Busca el plato: arroz con pollo, bandeja, ensalada…" value="${esc(F.q || "")}"><div class="fp-pl">${cand.map(p => `<button class="${F.id === p.id ? "on" : ""}" data-act="fp-pl" data-id="${p.id}"><img src="${p.foto}" alt=""><b>${esc(p.n)}</b></button>`).join("")}</div>
+      ${sel ? `<p class="sub">¿Qué tan grande era la porción?</p><div class="fp-tam">${TAM_F.map(([n, k, t]) => `<button class="${tam[0] === n ? "on" : ""}" data-act="fp-tam" data-id="${n}"><span style="font-size:${1 + k * .9}rem">🍽️</span><b>${n}</b><small>${t}</small></button>`).join("")}</div>` : ""}`}
+    ${m ? `<div class="fp-res"><div><small>Tu plato pesa aprox.</small><b>${gr} g</b></div><div><small>Calorías</small><b>${Math.round(m.kcal)}</b></div><div><small>Proteína</small><b>${Math.round(m.p)} g</b></div><div><small>Carbos</small><b>${Math.round(m.c)} g</b></div><div><small>Grasa</small><b>${Math.round(m.g)} g</b></div></div>
+      <div class="fila-btn"><button class="btn am" data-act="fp-guardar">Guardar en mi registro ✓</button><span class="sub">Es una estimación por porciones típicas.</span></div>` : ""}</div></div>`; }
+function pintarFP() { let c = document.getElementById("foto-plato"); if (!ui.fp) { c?.remove(); return; } if (!c) { c = document.createElement("div"); c.id = "foto-plato"; document.body.appendChild(c); c.addEventListener("click", e => { if (e.target.classList.contains("fp-fondo")) { ui.fp = null; pintarFP(); } }); } const y = c.querySelector(".fp")?.scrollTop || 0; c.innerHTML = fotoPlatoHTML(); const f = c.querySelector(".fp"); if (f) f.scrollTop = y; }
+document.addEventListener("change", e => { const t = e.target;
+  if (t.matches?.("[data-foto-plato]") && t.files?.[0]) reducirImg(t.files[0], 700, .7).then(src => { if (!src) return; ui.fp = {foto: src, modo: "plato", tam: "Normal"}; pintarFP(); if (gemKey()) lanzarIA(); });
+  else if (t.dataset?.fpK && ui.fp) ui.fp[t.dataset.fpK] = t.value; });
+document.addEventListener("input", e => { if (e.target.matches?.("[data-fp-q]") && ui.fp) { ui.fp.q = e.target.value; clearTimeout(e.target._t); e.target._t = setTimeout(() => { pintarFP(); const i = document.querySelector("[data-fp-q]"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 250); } });
+Object.assign(ACT, {
+  "fp-cerrar": () => { ui.fp = null; pintarFP(); return false; },
+  "fp-modo": el => { ui.fp.modo = el.dataset.id; pintarFP(); return false; },
+  "fp-pl": el => { ui.fp.id = el.dataset.id; pintarFP(); return false; },
+  "fp-tam": el => { ui.fp.tam = el.dataset.id; pintarFP(); return false; },
+  "fp-comp": el => { const C = ui.fp.comp ||= {}; C[el.dataset.id] = ((C[el.dataset.id] || 0) + 1) % 4; if (!C[el.dataset.id]) delete C[el.dataset.id]; pintarFP(); return false; },
+  "fp-comp0": () => { ui.fp.comp = {}; pintarFP(); return false; },
+  "fp-guardar": () => { const F = ui.fp, h = new Date().getHours(), mo = F.m || (h < 11 ? "d" : h < 16 ? "a" : h < 19 ? "s" : "c"), tam = TAM_F.find(t => t[0] === F.tam) || TAM_F[1];
+    if (F.modo === "plato" && F.id) { const p = platoId(F.id), m = macros(p, tam[1]) || {}; const gr = Math.round((GRAMOS[p.id] || []).reduce((a, b) => a + b, 0) * tam[1]) || null;
+      agregarReg({m: mo, tipo: "receta", ref: p.id, n: p.n, por: tam[1], ...m, gramos: gr, foto: F.foto}); if (!fotosPl()[p.id] && !p.uid) fotosPl()[p.id] = F.foto; }
+    else { const t = [0, 0, 0, 0]; let gr = 0; const ns = []; Object.entries(F.comp || {}).forEach(([i, n]) => { const c = COMPON[+i], N = NUT[c[1]]; if (!N) return; const g = c[2] * n; gr += g; ns.push(c[0].replace(/ \(.*\)/, "")); N.forEach((v, j) => t[j] += v * g / 100); });
+      if (!gr) return false; agregarReg({m: mo, tipo: "manual", n: ns.join(", "), kcal: t[0], p: t[1], c: t[2], g: t[3], gramos: gr, foto: F.foto}); }
+    ui.fp = null; pintarFP(); guardar(); pintar(); fiesta(25); aviso("Plato guardado en tu registro 🍽"); return false; }
+});
+{ const lr = listaReg; listaReg = (d, ed = true) => { let h = lr(d, ed); regC().filter(x => x.d === d && (x.foto || x.gramos)).forEach(x => { h = h.replace(new RegExp(`(<li>(?:(?!</li>)[^])*?)(<span class="txt"><b>)((?:(?!</li>)[^])*?data-id="${x.id}")`), (m, a, b, c) => a + (x.foto ? `<img class="reg-foto" src="${x.foto}" alt="">` : "") + b + c.replace("</b>", `</b>${x.gramos ? ` <span class="chip mini-c">≈ ${x.gramos} g</span>` : ""}`)); }); return h; }; }
+
+// ---------- IA: Gemini analiza la foto (con tu clave gratis) ----------
+const gemKey = () => (db.ajustes.gemini || "").trim();
+async function analizarFoto(F) {
+  const b64 = F.foto.split(",")[1], mime = F.foto.slice(5, F.foto.indexOf(";")) || "image/jpeg";
+  const prompt = `Eres nutricionista. Mira la foto del plato (cocina colombiana o mexicana es común). Identifica cada alimento visible y estima sus gramos con la porción que se ve (usa el tamaño del plato y los cubiertos como referencia). Calcula calorías y macros de cada uno. Responde SOLO JSON: {"plato": "nombre corto en español", "items": [{"n": "alimento", "gramos": 0, "kcal": 0, "p": 0, "c": 0, "g": 0}], "consejo": "una frase corta y amable para alguien que quiere bajar grasa"}. Si no es comida, devuelve {"plato": "", "items": []}.`;
+  const body = {contents: [{parts: [{text: prompt}, {inline_data: {mime_type: mime, data: b64}}]}], generationConfig: {responseMimeType: "application/json", temperature: .2}};
+  let ult;
+  for (const m of [db.ajustes.geminiModelo || "gemini-flash-latest", "gemini-2.5-flash"]) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {method: "POST", headers: {"Content-Type": "application/json", "x-goog-api-key": gemKey()}, body: JSON.stringify(body)});
+    if (r.status === 404) { ult = "modelo"; continue; }
+    if (!r.ok) { const t = await r.text(); throw new Error(r.status === 400 && /API key/i.test(t) ? "La clave no es válida. Revísala." : r.status === 429 ? "Llegaste al límite gratis por ahora. Intenta en un rato o elige el plato a mano." : "Gemini no respondió (" + r.status + ")."); }
+    const j = await r.json(), txt = j.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "{}";
+    const o = JSON.parse(txt.replace(/^```json|```$/g, "").trim()); o.items = (o.items || []).map(x => ({n: String(x.n || "alimento"), gramos: Math.round(+x.gramos || 0), kcal: +x.kcal || 0, p: +x.p || 0, c: +x.c || 0, g: +x.g || 0, base: +x.gramos || 1})); return o; }
+  throw new Error(ult === "modelo" ? "No encontré el modelo de Gemini." : "Error con Gemini.");
+}
+function lanzarIA() { const F = ui.fp; if (!F || !gemKey() || !navigator.onLine) return; F.modo = "ia"; F.cargando = true; F.err = ""; pintarFP();
+  analizarFoto(F).then(o => { if (ui.fp !== F) return; F.cargando = false; if (!o.items.length) { F.err = "No vi comida en la foto. Elige el plato a mano 👇"; F.modo = "plato"; } else F.ia = o; pintarFP(); })
+    .catch(e => { if (ui.fp !== F) return; F.cargando = false; F.err = e.message; F.modo = "plato"; pintarFP(); }); }
+const iaTot = o => o.items.reduce((t, x) => { const k = x.gramos / (x.base || 1); return {gr: t.gr + x.gramos, kcal: t.kcal + x.kcal * k, p: t.p + x.p * k, c: t.c + x.c * k, g: t.g + x.g * k}; }, {gr: 0, kcal: 0, p: 0, c: 0, g: 0});
+function iaHTML(F) {
+  if (F.cargando) return `<div class="fp-ia cargando"><span class="fp-spin"></span><b>Analizando tu plato…</b><small>Gemini está estimando gramos y calorías</small></div>`;
+  if (!F.ia) return ""; const T = iaTot(F.ia);
+  return `<div class="fp-ia"><h3>🤖 ${esc(F.ia.plato || "Tu plato")}</h3><p class="sub">Revisa y corrige los gramos si algo no cuadra:</p>
+    <ul class="fp-items">${F.ia.items.map((x, i) => { const k = x.gramos / (x.base || 1); return `<li><b>${esc(x.n)}</b><label><input type="number" min="0" step="5" value="${x.gramos}" data-ia-g="${i}"> g</label><span>${Math.round(x.kcal * k)} kcal</span><button class="x" data-act="ia-x" data-id="${i}" aria-label="Quitar">✕</button></li>`; }).join("")}</ul>
+    <div class="fp-res"><div><small>Tu plato pesa aprox.</small><b>${Math.round(T.gr)} g</b></div><div><small>Calorías</small><b>${Math.round(T.kcal)}</b></div><div><small>Proteína</small><b>${Math.round(T.p)} g</b></div><div><small>Carbos</small><b>${Math.round(T.c)} g</b></div><div><small>Grasa</small><b>${Math.round(T.g)} g</b></div></div>
+    ${F.ia.consejo ? `<p class="fp-consejo">💡 ${esc(F.ia.consejo)}</p>` : ""}<div class="fila-btn"><button class="btn am" data-act="ia-guardar">Guardar en mi registro ✓</button><button class="btn cl mini" data-act="fp-modo" data-id="plato">Mejor lo elijo yo</button></div></div>`; }
+function claveHTML() { return `<details class="fp-clave" ${gemKey() ? "" : "open"}><summary>🤖 ${gemKey() ? "Análisis automático activado" : "Activa el análisis automático con IA (gratis)"}</summary>
+  <ol><li>Abre <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> con tu cuenta de Google.</li><li>Toca <b>Create API key</b> y copia la clave.</li><li>Pégala aquí y guarda. Se guarda solo en tu cuenta del Hub.</li></ol>
+  <form class="f" data-form="gem-clave"><input name="k" type="password" autocomplete="off" placeholder="Pega tu clave de Gemini" value="${esc(gemKey())}"><button class="btn ro mini">Guardar</button>${gemKey() ? `<button type="button" class="btn cl mini" data-act="gem-quitar">Quitar</button>` : ""}</form>
+  <p class="sub">La foto se envía a Google solo para analizarla. Sin clave, igual puedes elegir el plato a mano.</p></details>`; }
+FORM["gem-clave"] = d => { db.ajustes.gemini = (d.k || "").trim(); aviso(db.ajustes.gemini ? "Clave guardada ✓ Ya puedes tomar la foto" : "Clave quitada"); if (ui.fp && db.ajustes.gemini) setTimeout(lanzarIA, 50); };
+Object.assign(ACT, {
+  "gem-quitar": () => { db.ajustes.gemini = ""; },
+  "ia-x": el => { ui.fp.ia.items.splice(+el.dataset.id, 1); pintarFP(); return false; },
+  "ia-guardar": () => { const F = ui.fp, T = iaTot(F.ia), h = new Date().getHours();
+    agregarReg({m: F.m || (h < 11 ? "d" : h < 16 ? "a" : h < 19 ? "s" : "c"), tipo: "ia", n: F.ia.plato || F.ia.items.map(x => x.n).join(", "), kcal: T.kcal, p: T.p, c: T.c, g: T.g, gramos: Math.round(T.gr), foto: F.foto, items: F.ia.items.map(x => ({n: x.n, gramos: x.gramos}))});
+    ui.fp = null; pintarFP(); guardar(); pintar(); fiesta(25); aviso("Plato guardado en tu registro 🍽"); return false; },
+  "fp-ia": () => { lanzarIA(); return false; }
+});
+document.addEventListener("change", e => { const i = e.target.dataset?.iaG; if (i == null || !ui.fp?.ia) return; ui.fp.ia.items[+i].gramos = Math.max(0, +e.target.value || 0); pintarFP(); });
+{ const fh = fotoPlatoHTML; fotoPlatoHTML = () => { const F = ui.fp; if (!F) return ""; let h = fh();
+    const extra = (F.err ? `<p class="aviso-ciclo">${esc(F.err)}</p>` : "") + (F.modo === "ia" ? iaHTML(F) : (gemKey() ? `<button class="btn ro mini fp-reia" data-act="fp-ia">🤖 Analizar con IA</button>` : "")) + claveHTML();
+    h = h.replace("<!--fpx-->", extra);
+    return h; }; }
+
 window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
    v22: REVISIÓN SEMANAL MÁS COMPLETA + RECORDATORIOS
