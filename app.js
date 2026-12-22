@@ -951,7 +951,7 @@ function redesVentas() {
     <div class="cifra"><small><b>Ventas este mes</b></small>${cuenta(totMes, "dinero")}</div>
     <div class="cifra"><small><b>Ventas totales</b></small>${cuenta(tot, "dinero")}</div>
     <div class="cifra"><small><b>Unidades vendidas</b></small>${cuenta(uds)}</div></div>
-  <section class="t s12"><h2>Mis infoproductos ${btnNuevo("productos", "+ Producto")}</h2>${tablero("productos")}</section>
+  <section class="t s12"><h2>Mis infoproductos ${btnNuevo("productos", "+ Producto")} <button class="btn ro mini" data-act="ir" data-id="infop">🎓 Planear y crear</button></h2>${tablero("productos")}</section>
   <section class="t s6"><h2>Ventas por mes</h2><div class="fig"><canvas id="ch-ventas"></canvas></div></section>
   <section class="t s6 am"><h2>¿De dónde vienen las ventas?</h2><div class="fig"><canvas id="ch-canal"></canvas></div></section>
   <section class="t s12"><h2>Ventas ${btnNuevo("ventas", "+ Registrar venta")}</h2>
@@ -6890,6 +6890,247 @@ function estimarComida(txt, m = "a", tam = "Normal") { const t = sinTilde(String
 { const fm = FORM["reg-manual"]; FORM["reg-manual"] = (d, f) => { if (!+d.kcal && !+d.p && !+d.c && !+d.g) { const e = estimarComida(d.n, d.m, d.tam); agregarReg({m: d.m, tipo: "manual", n: d.n.trim() + (d.tam && d.tam !== "Normal" ? ` (${d.tam.toLowerCase()})` : ""), kcal: e.kcal, p: e.p, c: e.c, g: e.g, est: true}); aviso(`Registrado ✓ Calculé ≈ ${Math.round(e.kcal)} kcal por el tamaño`); return; } fm(d, f); }; }
 DEF.recetas.campos.splice(3, 0, F("porcion", "Tamaño de la porción", "sel", {o: ["Normal", "Pequeña", "Grande"]}));
 { const mc = macros; macros = (p, por = 1) => { const m = mc(p, por); if (m || !p?.uid) return m; const r = porId(col("recetas"), p.uid); if (!r) return null; const mo = (p.cuando || [])[0] || "a", e = estimarComida(r.n + " " + (r.ing || ""), mo, r.porcion || "Normal"); return {kcal: e.kcal * por, p: e.p * por, c: e.c * por, g: e.g * por, est: true}; }; }
+
+/* ===================== v38: Mis infoproductos — planificador para crear y lanzar (videos, PDFs, plantillas, talleres) ===================== */
+const TIPOS_IP = {
+  "Curso en video": {ic: "🎥", mods: [["Bienvenida", ["video:Bienvenida y cómo usar el curso", "pdf:Workbook del curso"]], ["Módulo 1", ["video:Lección 1", "video:Lección 2", "pdf:Ejercicio del módulo"]], ["Módulo 2", ["video:Lección 1", "video:Lección 2", "plantilla:Plantilla del módulo"]], ["Cierre", ["video:Próximos pasos"]]]},
+  "Ebook / guía PDF": {ic: "📘", mods: [["Ebook", ["pdf:Portada e índice", "pdf:Introducción: el problema", "pdf:Capítulo 1", "pdf:Capítulo 2", "pdf:Capítulo 3", "pdf:Ejercicios y checklist", "pdf:Cierre y llamado a la acción"]]]},
+  "Plantillas": {ic: "🧩", mods: [["Pack", ["plantilla:Plantilla 1", "plantilla:Plantilla 2", "plantilla:Plantilla 3", "pdf:Guía de uso", "video:Video tutorial corto"]]]},
+  "Taller en vivo": {ic: "🎤", mods: [["Taller", ["pdf:Presentación (diapositivas)", "pdf:Guion del taller", "pdf:Material para descargar", "video:Grabación para la repetición"]]]},
+  "Mentoría / programa": {ic: "🤝", mods: [["Programa", ["pdf:Formulario de diagnóstico", "audio:Sesión 1", "audio:Sesión 2", "audio:Sesión 3", "plantilla:Plan de acción"]]]}
+};
+const TIPO_PIEZA = {video: ["🎥", "Video", ["Por hacer", "Guion listo", "Grabado", "Editado", "Listo"]], pdf: ["📄", "PDF", ["Por hacer", "Borrador", "Diseñado", "Revisado", "Listo"]], plantilla: ["🧩", "Plantilla", ["Por hacer", "Diseñada", "Probada", "Lista"]], audio: ["🎧", "Audio / sesión", ["Por hacer", "Guion listo", "Grabado", "Listo"]], ejercicio: ["✅", "Ejercicio", ["Por hacer", "Escrito", "Listo"]]};
+const FASES_IP = [
+  ["idea", "Idea y validación", "💡", ["Escribir la promesa: de dónde a dónde llevas a tu clienta", "Definir para quién es (y para quién no)", "Encuesta en historias sobre el problema", "Hablar con 5 personas de tu público", "Revisar 3 productos parecidos: precio y qué incluyen", "Abrir lista de espera o preventa para validar"]],
+  ["estructura", "Estructura del contenido", "🧩", ["Armar los módulos o capítulos en la pestaña Contenido", "Un resultado concreto por módulo", "Decidir el formato de cada pieza: video, PDF o plantilla", "Pensar 1 o 2 bonos (checklist, plantilla, comunidad)"]],
+  ["produccion", "Producción", "🎬", {video: ["Escribir el guion o los puntos clave de cada video", "Preparar el espacio: luz de frente, fondo limpio, buen audio", "Grabar por bloques (varios videos el mismo día)", "Editar: cortes, subtítulos y portadas", "Subir los videos y revisarlos"], pdf: ["Escribir el borrador de cada capítulo", "Diseñar en Canva con los colores de tu marca", "Revisar ortografía y que se lea bien en el celular", "Exportar el PDF final"], otro: ["Crear cada pieza", "Probar todo como si fueras la clienta"]}],
+  ["plataforma", "Plataforma y precio", "💳", ["Elegir plataforma (Hotmart, Gumroad, Stan, Payhip, Teachable…)", "Definir precio normal y precio de lanzamiento", "Página de venta: promesa, para quién es, qué incluye, testimonios, preguntas y garantía", "Configurar el pago y el correo de bienvenida", "Hacer una compra de prueba"]],
+  ["lanzamiento", "Lanzamiento", "🚀", null],
+  ["ventas", "Ventas y mejora", "📈", ["Registrar cada venta", "Pedir testimonios a las primeras compradoras", "Encuesta de satisfacción", "Anotar mejoras para la versión 2", "Dejarlo en venta automática (evergreen)"]]
+];
+const LANZ_IP = [[-21, "Calentamiento: hablar del problema que resuelves", "Reel con el error más común de tu público"], [-14, "Contar tu historia y por qué lo creaste", "Carrusel «cómo pasé de… a…»"], [-10, "Abrir lista de espera con bono por anticiparse", "Historias con caja de preguntas + enlace"], [-7, "Mostrar detrás de cámaras de la creación", "Historias grabando o diseñando"], [-3, "Resultados o testimonios de la versión beta", "Post con capturas de mensajes"], [0, "¡Abrir ventas! Post, historias y correo", "Reel de lanzamiento + enlace en la bio"], [2, "Responder dudas en vivo", "Directo de preguntas y respuestas"], [5, "Último llamado: se acaban los bonos", "Historias con cuenta regresiva"], [7, "Cerrar el lanzamiento y agradecer", "Post de gracias + lo que aprendiste"]];
+const EQUIPO_IP = ["Celular cargado y con espacio", "Luz natural o aro de luz frente a ti", "Micrófono de solapa (o lugar sin eco)", "Trípode a la altura de los ojos", "Fondo ordenado con un detalle de tu marca", "Modo no molestar activado", "Agua cerca 💧", "Guion o puntos en el teleprompter"];
+const PDF_IP = ["Portada con la promesa y tu marca", "Índice", "Tamaño A4 o carta (o 1080×1350 para leer en el celular)", "Tipografías y colores de tu marca", "Espacios para escribir o ejercicios", "Una idea por página, con aire", "Llamado a la acción al final (tu IG, tu siguiente producto)", "Exportar en PDF comprimido y probar en el celular"];
+const TIPS_GRAB = ["Graba de 3 a 8 minutos por video: una idea por lección.", "Empieza cada video diciendo qué va a lograr la persona al terminarlo.", "Si te equivocas, haz una pausa de 2 segundos y repite la frase: luego cortas fácil.", "Graba todos los videos del día con la misma ropa y luz para que se vean parejos.", "Mira al lente, no a tu cara en la pantalla.", "Agrega subtítulos: mucha gente ve sin sonido."];
+const ipL = () => col("productos");
+const ipDe = id => porId(ipL(), id);
+function ipNuevoPlan(tipo) { const T = TIPOS_IP[tipo] || TIPOS_IP["Curso en video"], piezas = T.mods.flatMap(m => m[1]);
+  const prodK = piezas.some(x => x.startsWith("video")) ? "video" : piezas.some(x => x.startsWith("pdf")) ? "pdf" : "otro", tareas = [];
+  FASES_IP.forEach(([f, , , ts]) => { if (!ts) return; (Array.isArray(ts) ? ts : [...(ts[prodK] || []), ...(prodK === "video" && piezas.some(x => x.startsWith("pdf")) ? ["Diseñar el material PDF en Canva"] : [])]).forEach(t => tareas.push({id: uid(), f, t, hecha: false})); });
+  LANZ_IP.forEach(([rel, t, idea]) => tareas.push({id: uid(), f: "lanzamiento", t, idea, rel, hecha: false}));
+  return {tipoP: tipo, tareas, mods: T.mods.map(([t, ps]) => ({id: uid(), t, items: ps.map(s => { const [k, n] = s.split(":"); return {id: uid(), tipo: k, t: n, est: 0}; })})), eq: {}, pdf: {}}; }
+const ipPiezas = r => (r.ip?.mods || []).flatMap(m => m.items);
+const ipFin = it => it.est >= TIPO_PIEZA[it.tipo][2].length - 1;
+function ipAvance(r) { const T = r.ip?.tareas || [], P = ipPiezas(r), tot = T.length + P.length; return tot ? Math.round((T.filter(x => x.hecha).length + P.filter(ipFin).length) / tot * 100) : 0; }
+function ipFase(r) { for (const [f, n, ic] of FASES_IP) { const ts = (r.ip?.tareas || []).filter(x => x.f === f); if (ts.some(x => !x.hecha)) return [f, n, ic]; } return ["ventas", "Ventas y mejora", "📈"]; }
+const ipSig = r => (r.ip?.tareas || []).filter(x => !x.hecha).sort((a, b) => (a.d || "9999").localeCompare(b.d || "9999"))[0];
+function ipFechasLanz(r) { if (!r.ip) return; (r.ip.tareas || []).forEach(x => { if (x.rel != null) x.d = r.ip.lanz ? masDias(r.ip.lanz, x.rel) : ""; }); }
+function ipVentas(r) { const V = col("ventas").filter(v => v.producto === r.nombre); return {n: V.reduce((s, v) => s + (+v.unidades || 1), 0), total: V.reduce((s, v) => s + (+v.importe || 0), 0), mon: V[0]?.moneda}; }
+ui.ip = ui.ip || null;
+function vInfop() {
+  const L = ipL(), r = ui.ip && ipDe(ui.ip);
+  if (r) return ipDetalle(r);
+  const card = r => { const a = ipAvance(r), [, fn, fi] = ipFase(r), s = ipSig(r), V = ipVentas(r), T = TIPOS_IP[r.ip?.tipoP];
+    return `<article class="t s6 ip-card"><div class="ip-cab">${anilloR(a, 62, "var(--ro)")}<div><small>${T?.ic || "🎓"} ${esc(r.ip?.tipoP || r.tipo || "Infoproducto")} · ${esc(r.estado || "Idea")}</small><h2>${esc(r.nombre)}</h2>${r.ip ? `<p class="sub">${fi} Ahora: <b>${fn}</b></p>` : ""}</div></div>
+      ${r.ip ? `${s ? `<p class="ip-sig">➡️ ${esc(s.t)}${s.d ? ` · <b>${fCorta(s.d)}</b>` : ""}</p>` : `<p class="ip-sig">🎉 Todo el plan está hecho</p>`}
+        <div class="ip-mini"><span>🎥 ${ipPiezas(r).filter(x => x.tipo === "video").length} videos</span><span>📄 ${ipPiezas(r).filter(x => x.tipo === "pdf").length} PDFs</span>${r.ip.lanz ? `<span>🚀 ${difDias(hoy(), r.ip.lanz) > 0 ? `faltan ${difDias(hoy(), r.ip.lanz)} días` : fCorta(r.ip.lanz)}</span>` : ""}${V.n ? `<span>💰 ${V.n} ventas</span>` : ""}</div>
+        <button class="btn ma" data-act="ip-abrir" data-id="${r.id}">Abrir mi plan</button>` : `<p class="sub">Este producto aún no tiene plan de creación.</p><button class="btn ro" data-act="ip-planear" data-id="${r.id}">Crear su plan paso a paso</button>`}</article>`; };
+  return `<section class="t s12 ip-hero"><div><small>Mi marca</small><h2>🎓 Mis infoproductos</h2><p>De la idea a la primera venta: qué grabar, qué diseñar y qué publicar cada día.</p></div>
+      <div class="ip-pasos">${FASES_IP.map(([, n, ic], i) => `<span><b>${ic}</b>${i + 1}. ${n}</span>`).join("")}</div></section>
+    ${L.map(card).join("")}
+    <section class="t s12"><h2>✨ Crear un infoproducto</h2><p class="sub">Elige el formato y te armo el plan completo: validación, estructura, producción, plataforma, lanzamiento y ventas. Todo se puede editar.</p>
+      <form class="f fg" data-form="ip-nuevo"><label class="campo">Nombre<input name="n" required placeholder="Ej. Mini curso: Instagram con IA"></label>
+        <label class="campo">Formato<select name="tipo">${Object.entries(TIPOS_IP).map(([k, v]) => `<option value="${k}">${v.ic} ${k}</option>`).join("")}</select></label>
+        <label class="campo">Fecha de lanzamiento (opcional)<input type="date" name="lanz"></label><button class="btn ro">Crear mi plan</button></form></section>`;
+}
+function ipDetalle(r) {
+  const S = ["Plan", "Contenido", "Grabar y diseñar", "Lanzamiento", "Ventas"], s = subDe("infop", S), a = ipAvance(r), ip = r.ip;
+  const cab = `<section class="t s12 ip-top"><button class="enlace-b" data-act="ip-volver">← Mis infoproductos</button><div class="ip-cab">${anilloR(a, 76, "var(--ro)")}<div><small>${TIPOS_IP[ip.tipoP]?.ic || "🎓"} ${esc(ip.tipoP)}</small><h2>${esc(r.nombre)}</h2>
+      <div class="chips">${["Idea", "Creando", "Lanzado", "Pausado"].map(e => `<button class="chip ${r.estado === e ? "on" : ""}" data-act="ip-estado" data-id="${r.id}" data-e="${e}">${e}</button>`).join("")}</div></div></div></section>${subtabs("infop", S)}`;
+  const tarea = x => `<li class="${x.hecha ? "hecha" : ""}"><button class="tx-check ${x.hecha ? "on" : ""}" data-act="ip-t" data-id="${r.id}" data-t="${x.id}" aria-label="Hecha">${x.hecha ? "✓" : ""}</button><span class="txt">${esc(x.t)}${x.idea ? `<br><small>💡 ${esc(x.idea)}</small>` : ""}</span>
+    <input type="date" class="ip-fecha" value="${x.d || ""}" data-ip="${r.id}" data-t="${x.id}" aria-label="Fecha"><button class="x" data-act="ip-tb" data-id="${r.id}" data-t="${x.id}" aria-label="Borrar">✕</button></li>`;
+  let h = "";
+  if (s === "Plan") {
+    h = `<section class="t s12"><h2>🎯 La base de tu producto</h2><form class="f fg" data-form="ip-base" data-id="${r.id}">
+        <label class="campo full">Promesa: ¿de dónde a dónde lleva a tu clienta?<input name="prom" value="${esc(ip.prom || "")}" placeholder="Ej. De no saber qué publicar a tener un mes de contenido en 2 horas"></label>
+        <label class="campo">¿Para quién es?<input name="pub" value="${esc(ip.pub || "")}" placeholder="Ej. Emprendedoras que empiezan en Instagram"></label>
+        <label class="campo">¿Qué problema resuelve?<input name="prob" value="${esc(ip.prob || "")}"></label>
+        <label class="campo">¿Por qué tú?<input name="yo" value="${esc(ip.yo || "")}" placeholder="Tu experiencia o resultado"></label>
+        <label class="campo">Precio<input type="number" name="precio" value="${esc(r.precio || "")}"></label><button class="btn ma">Guardar</button></form></section>
+      ${FASES_IP.map(([f, n, ic]) => { const ts = ip.tareas.filter(x => x.f === f), ok = ts.filter(x => x.hecha).length;
+        return `<section class="t s6 ip-fase ${ts.length && ok === ts.length ? "ok" : ""}"><h2>${ic} ${n} <span class="chip">${ok}/${ts.length}</span></h2>${f === "lanzamiento" && !ip.lanz ? `<p class="sub">Pon la fecha de lanzamiento en la pestaña Lanzamiento y te pongo fecha a cada paso.</p>` : ""}
+          <ul class="lista ip-l">${ts.sort((a, b) => (a.rel ?? 0) - (b.rel ?? 0)).map(tarea).join("")}</ul>
+          <form class="f ip-add" data-form="ip-tnueva" data-id="${r.id}" data-f="${f}"><input name="t" placeholder="Agregar un paso…" required><button class="btn cl mini">+</button></form></section>`; }).join("")}`;
+  } else if (s === "Contenido") {
+    const P = ipPiezas(r);
+    h = `<section class="t s12"><h2>🧩 Contenido del producto <span class="chip">${P.filter(ipFin).length}/${P.length} listas</span></h2><p class="sub">Toca el estado para avanzar cada pieza. En cada video puedes escribir el guion y leerlo con el teleprompter.</p>
+      <div class="ip-tipos">${Object.entries(TIPO_PIEZA).map(([k, [ic, n]]) => `<span>${ic} ${P.filter(x => x.tipo === k).length} ${n}</span>`).join("")}</div></section>
+      ${ip.mods.map(m => `<section class="t s12 ip-mod"><h2><input class="ip-modt" value="${esc(m.t)}" data-ip="${r.id}" data-m="${m.id}" aria-label="Nombre del módulo"><button class="x" data-act="ip-modb" data-id="${r.id}" data-m="${m.id}" aria-label="Borrar módulo">✕</button></h2>
+        <ul class="lista ip-piezas">${m.items.map(it => { const [ic, , E] = TIPO_PIEZA[it.tipo], ab = ui.ipPieza === it.id;
+          return `<li class="${ipFin(it) ? "hecha" : ""}"><span class="ip-ic">${ic}</span><span class="txt"><b>${esc(it.t)}</b>${it.guion ? `<br><small>📝 guion de ${it.guion.split(/\s+/).length} palabras · ≈ ${Math.max(1, Math.round(it.guion.split(/\s+/).length / 140))} min</small>` : ""}</span>
+            <button class="chip ip-est e${it.est}" data-act="ip-est" data-id="${r.id}" data-p="${it.id}">${E[it.est]}</button><button class="chip" data-act="ip-pab" data-p="${it.id}">${ab ? "Cerrar" : "✏️"}</button>
+            ${ab ? `<form class="f fg ip-pform" data-form="ip-pieza" data-id="${r.id}" data-p="${it.id}"><label class="campo">Nombre<input name="t" value="${esc(it.t)}"></label><label class="campo">Tipo<select name="tipo">${Object.entries(TIPO_PIEZA).map(([k, [i2, n]]) => `<option value="${k}" ${k === it.tipo ? "selected" : ""}>${i2} ${n}</option>`).join("")}</select></label>
+              <label class="campo full">${it.tipo === "pdf" || it.tipo === "plantilla" ? "Contenido / notas" : "Guion o puntos clave"}<textarea name="guion" rows="7" placeholder="${it.tipo === "video" ? "Gancho: …\nQué vas a aprender: …\nPaso 1: …\nCierre y tarea: …" : ""}">${esc(it.guion || "")}</textarea></label>
+              <div class="fila-btn"><button class="btn ma">Guardar</button>${it.tipo === "video" || it.tipo === "audio" ? `<button type="button" class="btn ro" data-act="ip-tp" data-id="${r.id}" data-p="${it.id}">🎤 Teleprompter</button>` : ""}<button type="button" class="x" data-act="ip-pb" data-id="${r.id}" data-p="${it.id}" aria-label="Borrar">✕</button></div></form>` : ""}</li>`; }).join("")}</ul>
+        <form class="f ip-add" data-form="ip-pnueva" data-id="${r.id}" data-m="${m.id}"><select name="tipo">${Object.entries(TIPO_PIEZA).map(([k, [ic, n]]) => `<option value="${k}">${ic} ${n}</option>`).join("")}</select><input name="t" placeholder="Nueva pieza…" required><button class="btn cl mini">+</button></form></section>`).join("")}
+      <section class="t s12"><form class="f ip-add" data-form="ip-modn" data-id="${r.id}"><input name="t" placeholder="Nuevo módulo o capítulo…" required><button class="btn ro mini">+ Módulo</button></form></section>`;
+  } else if (s === "Grabar y diseñar") {
+    const V = ipPiezas(r).filter(x => (x.tipo === "video" || x.tipo === "audio") && !ipFin(x)), D = ipPiezas(r).filter(x => (x.tipo === "pdf" || x.tipo === "plantilla") && !ipFin(x)), eqN = EQUIPO_IP.filter((_, i) => ip.eq?.[i]).length, pdN = PDF_IP.filter((_, i) => ip.pdf?.[i]).length;
+    h = `<section class="t s6"><h2>🎬 Para grabar <span class="chip">${V.length}</span></h2>${V.length ? `<ul class="lista">${V.map(x => `<li><span class="txt">${TIPO_PIEZA[x.tipo][0]} ${esc(x.t)}<br><small>${TIPO_PIEZA[x.tipo][2][x.est]}${x.guion ? "" : " · sin guion"}</small></span>${x.guion ? `<button class="chip" data-act="ip-tp" data-id="${r.id}" data-p="${x.id}">🎤</button>` : ""}</li>`).join("")}</ul>
+        <form class="f ip-add" data-form="ip-sesion" data-id="${r.id}"><label class="campo">Día de grabación<input type="date" name="d" value="${masDias(hoy(), 2)}" required></label><button class="btn ro">Agendar sesión (${V.length} videos)</button></form>` : `<p class="vacio">No hay videos pendientes 🎉</p>`}</section>
+      <section class="t s6"><h2>🎨 Para diseñar <span class="chip">${D.length}</span></h2>${D.length ? `<ul class="lista">${D.map(x => `<li><span class="txt">${TIPO_PIEZA[x.tipo][0]} ${esc(x.t)}<br><small>${TIPO_PIEZA[x.tipo][2][x.est]}</small></span></li>`).join("")}</ul>` : `<p class="vacio">No hay PDFs ni plantillas pendientes 🎉</p>`}<a class="btn cl mini" href="https://www.canva.com/" target="_blank" rel="noopener">Abrir Canva</a></section>
+      <section class="t s6"><h2>📋 Antes de grabar <span class="chip">${eqN}/${EQUIPO_IP.length}</span></h2><ul class="lista">${EQUIPO_IP.map((t, i) => `<li class="${ip.eq?.[i] ? "hecha" : ""}"><button class="tx-check ${ip.eq?.[i] ? "on" : ""}" data-act="ip-chk" data-id="${r.id}" data-k="eq" data-i="${i}">${ip.eq?.[i] ? "✓" : ""}</button><span class="txt">${t}</span></li>`).join("")}</ul><button class="enlace-b" data-act="ip-chk0" data-id="${r.id}" data-k="eq">Empezar otra sesión (desmarcar)</button></section>
+      <section class="t s6"><h2>📄 Checklist de PDF <span class="chip">${pdN}/${PDF_IP.length}</span></h2><ul class="lista">${PDF_IP.map((t, i) => `<li class="${ip.pdf?.[i] ? "hecha" : ""}"><button class="tx-check ${ip.pdf?.[i] ? "on" : ""}" data-act="ip-chk" data-id="${r.id}" data-k="pdf" data-i="${i}">${ip.pdf?.[i] ? "✓" : ""}</button><span class="txt">${t}</span></li>`).join("")}</ul></section>
+      <section class="t s12"><h2>💡 Tips para grabar mejor</h2><ul class="ip-tips">${TIPS_GRAB.map(t => `<li>${t}</li>`).join("")}</ul></section>`;
+  } else if (s === "Lanzamiento") {
+    const ts = ip.tareas.filter(x => x.f === "lanzamiento").sort((a, b) => (a.rel ?? 0) - (b.rel ?? 0)), fl = ip.lanz ? difDias(hoy(), ip.lanz) : null;
+    h = `<section class="t s12 ip-lz"><h2>🚀 Mi lanzamiento</h2><form class="f ip-add" data-form="ip-lanz" data-id="${r.id}"><label class="campo">Día en que abro ventas<input type="date" name="d" value="${ip.lanz || ""}" required></label><button class="btn ro">${ip.lanz ? "Cambiar fecha" : "Poner fecha"}</button></form>
+        ${fl != null ? `<p class="ip-cuenta">${fl > 0 ? `Faltan <b>${fl}</b> ${fl === 1 ? "día" : "días"}` : fl === 0 ? "<b>¡Hoy abres ventas!</b> 🎉" : `Lanzaste hace ${-fl} días`}</p>` : `<p class="sub">Con la fecha, cada paso del lanzamiento se pone en tu calendario y en Mi día.</p>`}</section>
+      <section class="t s12"><h2>🗓️ Plan de publicaciones</h2><ol class="ip-linea">${ts.map(x => `<li class="${x.hecha ? "hecha" : ""} ${x.d === hoy() ? "hoy" : ""}"><span class="ip-d">${x.rel != null ? (x.rel === 0 ? "Día D" : (x.rel > 0 ? "D+" : "D") + x.rel) : ""}${x.d ? `<small>${fCorta(x.d)}</small>` : ""}</span>
+        <div><b>${esc(x.t)}</b>${x.idea ? `<small>💡 ${esc(x.idea)}</small>` : ""}</div><button class="tx-check ${x.hecha ? "on" : ""}" data-act="ip-t" data-id="${r.id}" data-t="${x.id}" aria-label="Hecho">${x.hecha ? "✓" : ""}</button></li>`).join("")}</ol>
+        <button class="btn cl mini" data-act="ir" data-id="contenido">Abrir el planeador de contenido</button></section>`;
+  } else {
+    const V = ipVentas(r), meta = +ip.meta || 0, mon = V.mon || monBase(), pc = meta ? Math.min(100, V.n / meta * 100) : 0;
+    h = `<section class="t s6"><h2>💰 Ventas</h2><div class="ip-num"><div><small>Vendidas</small><b>${V.n}</b></div><div><small>Ingresos</small><b>${dinero(V.total, mon)}</b></div></div>
+        ${meta ? `<div class="ip-barra"><i style="width:${pc}%"></i></div><p class="sub">${V.n} de ${meta} ventas de tu meta</p>` : ""}
+        <form class="f ip-add" data-form="ip-meta" data-id="${r.id}"><label class="campo">Meta de ventas<input type="number" min="1" name="meta" value="${meta || ""}"></label><button class="btn cl mini">Guardar</button></form>
+        <div class="fila-btn">${btnNuevo("ventas", "+ Registrar venta", "ro")}</div><p class="sub">Las ventas van solas a Finanzas como ingreso.</p></section>
+      <section class="t s6"><h2>🧮 Cuánto necesito vender</h2>${+r.precio ? `<p>Con un precio de <b>${dinero(+r.precio, mon)}</b>:</p><ul class="lista">${[10, 25, 50, 100].map(n => `<li><span class="txt">${n} ventas</span><b>${dinero(n * r.precio, mon)}</b></li>`).join("")}</ul>` : `<p class="sub">Pon el precio en la pestaña Plan para ver cuánto ganarías.</p>`}</section>`;
+  }
+  return cab + h;
+}
+function ipTeleprompter(r, it) { document.getElementById("ip-tpv")?.remove(); const d = document.createElement("div"); d.id = "ip-tpv"; let vel = 1.2, corr = true, y = 0;
+  d.innerHTML = `<div class="tp-bar"><button data-k="-">🐢</button><button data-k="p">⏸</button><button data-k="+">🐇</button><button data-k="a">A+</button><button data-k="x">✕ Cerrar</button></div><div class="tp-txt"><h3>${esc(it.t)}</h3>${esc(it.guion || "Escribe el guion primero ✏️").replace(/\n/g, "<br>")}<div style="height:70vh"></div></div>`;
+  document.body.append(d); const T = d.querySelector(".tp-txt"); let fs = 34;
+  d.querySelector(".tp-bar").onclick = e => { const k = e.target.dataset.k; if (k === "x") { corr = false; d.remove(); } else if (k === "p") { corr = !corr; e.target.textContent = corr ? "⏸" : "▶️"; if (corr) paso(); } else if (k === "+") vel = Math.min(5, vel + .4); else if (k === "-") vel = Math.max(.3, vel - .4); else if (k === "a") { fs = fs >= 50 ? 26 : fs + 6; T.style.fontSize = fs + "px"; } };
+  const paso = () => { if (!corr || !d.isConnected) return; y += vel; T.scrollTop = y; if (T.scrollTop + T.clientHeight < T.scrollHeight - 2) requestAnimationFrame(paso); };
+  setTimeout(paso, 1500); }
+const ipT = (r, id) => (r.ip.tareas || []).find(x => x.id === id), ipP = (r, id) => { for (const m of r.ip.mods) { const it = m.items.find(x => x.id === id); if (it) return [it, m]; } return []; };
+FORM["ip-nuevo"] = d => { const r = {id: uid(), nombre: d.n.trim(), estado: "Idea", tipo: ({"Curso en video": "Curso", "Ebook / guía PDF": "Ebook", "Plantillas": "Plantillas", "Taller en vivo": "Taller", "Mentoría / programa": "Mentoría"})[d.tipo] || "Otro", creado: Date.now(), ip: ipNuevoPlan(d.tipo)};
+  if (d.lanz) { r.ip.lanz = d.lanz; ipFechasLanz(r); } ipL().push(r); ui.ip = r.id; ui.sub.infop = "Plan"; fiesta(40); aviso("🎓 ¡Plan creado! Empieza por la promesa"); };
+FORM["ip-base"] = (d, f) => { const r = ipDe(f.dataset.id); Object.assign(r.ip, {prom: d.prom.trim(), pub: d.pub.trim(), prob: d.prob.trim(), yo: d.yo.trim()}); r.precio = d.precio; aviso("Guardado ✓"); };
+FORM["ip-tnueva"] = (d, f) => { ipDe(f.dataset.id).ip.tareas.push({id: uid(), f: f.dataset.f, t: d.t.trim(), hecha: false}); };
+FORM["ip-pnueva"] = (d, f) => { const r = ipDe(f.dataset.id); r.ip.mods.find(m => m.id === f.dataset.m)?.items.push({id: uid(), tipo: d.tipo, t: d.t.trim(), est: 0}); };
+FORM["ip-modn"] = (d, f) => { ipDe(f.dataset.id).ip.mods.push({id: uid(), t: d.t.trim(), items: []}); };
+FORM["ip-pieza"] = (d, f) => { const r = ipDe(f.dataset.id), [it] = ipP(r, f.dataset.p); if (!it) return; it.t = d.t.trim() || it.t; if (d.tipo !== it.tipo) { it.tipo = d.tipo; it.est = Math.min(it.est, TIPO_PIEZA[d.tipo][2].length - 1); } it.guion = d.guion; if (it.guion.trim() && it.est === 0 && it.tipo !== "pdf" && it.tipo !== "plantilla") it.est = 1; aviso("Guardado ✓"); };
+FORM["ip-lanz"] = (d, f) => { const r = ipDe(f.dataset.id); r.ip.lanz = d.d; ipFechasLanz(r); aviso("🚀 Fechas puestas en tu calendario"); };
+FORM["ip-meta"] = (d, f) => { ipDe(f.dataset.id).ip.meta = +d.meta || 0; };
+FORM["ip-sesion"] = (d, f) => { const r = ipDe(f.dataset.id), n = ipPiezas(r).filter(x => (x.tipo === "video" || x.tipo === "audio") && !ipFin(x)).length; r.ip.tareas.push({id: uid(), f: "produccion", t: `Sesión de grabación: ${n} videos de «${r.nombre}»`, d: d.d, hecha: false}); aviso("🎬 Sesión agendada"); };
+Object.assign(ACT, {
+  "ip-abrir": el => { ui.ip = el.dataset.id; scrollTo(0, 0); },
+  "ip-volver": () => { ui.ip = null; },
+  "ip-planear": el => { const r = ipDe(el.dataset.id); const k = {Curso: "Curso en video", Ebook: "Ebook / guía PDF", Guía: "Ebook / guía PDF", Plantillas: "Plantillas", Taller: "Taller en vivo", Mentoría: "Mentoría / programa"}[r.tipo] || "Curso en video"; r.ip = ipNuevoPlan(k); ui.ip = r.id; ui.sub.infop = "Plan"; },
+  "ip-estado": el => { ipDe(el.dataset.id).estado = el.dataset.e; },
+  "ip-t": el => { const r = ipDe(el.dataset.id), x = ipT(r, el.dataset.t); if (!x) return false; x.hecha = !x.hecha; if (x.hecha) { fiesta(18); if (r.estado === "Idea" && x.f !== "idea") r.estado = "Creando"; if (x.f === "lanzamiento" && x.rel === 0) { r.estado = "Lanzado"; fiesta(120); aviso("🚀 ¡Lanzaste tu infoproducto!"); } } },
+  "ip-tb": el => doble(el, "¿Borrar? Toca otra vez", () => { const r = ipDe(el.dataset.id); r.ip.tareas = r.ip.tareas.filter(x => x.id !== el.dataset.t); guardar(); pintar(); }),
+  "ip-est": el => { const r = ipDe(el.dataset.id), [it] = ipP(r, el.dataset.p); if (!it) return false; const n = TIPO_PIEZA[it.tipo][2].length; it.est = (it.est + 1) % n; if (ipFin(it)) fiesta(25); if (r.estado === "Idea") r.estado = "Creando"; },
+  "ip-pab": el => { ui.ipPieza = ui.ipPieza === el.dataset.p ? null : el.dataset.p; },
+  "ip-pb": el => doble(el, "¿Borrar pieza? Toca otra vez", () => { const r = ipDe(el.dataset.id), [, m] = ipP(r, el.dataset.p); if (m) m.items = m.items.filter(x => x.id !== el.dataset.p); guardar(); pintar(); }),
+  "ip-modb": el => doble(el, "¿Borrar módulo?", () => { const r = ipDe(el.dataset.id); r.ip.mods = r.ip.mods.filter(m => m.id !== el.dataset.m); guardar(); pintar(); }),
+  "ip-tp": el => { const r = ipDe(el.dataset.id), f = el.closest("form"), [it] = ipP(r, el.dataset.p); if (!it) return false; if (f) it.guion = f.querySelector("[name=guion]").value; guardar(); ipTeleprompter(r, it); return false; },
+  "ip-chk": el => { const r = ipDe(el.dataset.id), o = r.ip[el.dataset.k] ||= {}; o[el.dataset.i] = !o[el.dataset.i]; },
+  "ip-chk0": el => { ipDe(el.dataset.id).ip[el.dataset.k] = {}; }
+});
+document.addEventListener("change", e => { const t = e.target; if (t.matches?.(".ip-fecha")) { const r = ipDe(t.dataset.ip), x = r && ipT(r, t.dataset.t); if (x) { x.d = t.value; if (x.rel != null && r.ip.lanz) x.rel = difDias(r.ip.lanz, t.value); guardar(); } }
+  if (t.matches?.(".ip-modt")) { const r = ipDe(t.dataset.ip), m = r?.ip.mods.find(m => m.id === t.dataset.m); if (m && t.value.trim()) { m.t = t.value.trim(); guardar(); } } });
+SECC.push(["infop", "Mis infoproductos", "🎓"]); SEC_N.infop = "🎓 Mis infoproductos"; VISTAS.infop = vInfop;
+{ const g = GRUPOS.find(([n]) => n === "Mi marca"); if (g) { const i = g[1].indexOf("redes"); g[1].splice(i + 1, 0, "infop"); } }
+{ const tt = tareasTodas; tareasTodas = () => { const T = tt(); try { ipL().forEach(r => (r.ip?.tareas || []).forEach(x => x.d && T.push({c: "infop", id: r.id + "~" + x.id, t: `${x.t} · ${r.nombre}`, d: x.d, hecha: !!x.hecha, sec: "infop", ic: "🎓", de: "Infoproducto"}))); } catch {} return T; }; }
+{ const th = ACT["tx-hecha"]; ACT["tx-hecha"] = el => { if (el.dataset.c === "infop") { const [rid, tid] = el.dataset.id.split("~"), r = ipDe(rid), x = r && ipT(r, tid); if (!x) return false; x.hecha = !x.hecha; if (x.hecha) fiesta(18); return; } return th(el); }; }
+{ const ic = itemsCal; itemsCal = (desde, hasta) => { const it = ic(desde, hasta); try { ipL().forEach(r => (r.ip?.tareas || []).forEach(x => { if (x.d && x.d >= desde && x.d <= hasta) it.push({d: x.d, t: `🎓 ${x.t}`, tipo: "Tareas", hecha: !!x.hecha, act: `data-act="ip-ir" data-id="${r.id}"`}); })); } catch {} return it; }; }
+ACT["ip-ir"] = el => { ui.ip = el.dataset.id; ir("infop"); return false; };
+{ const ib = indiceBusqueda; indiceBusqueda = () => { const R = ib(); try { ipL().forEach(r => { if (!r.ip) return; R.push({t: r.nombre, q: `${r.nombre} infoproducto ${r.ip.tipoP} ${r.ip.prom || ""}`, de: `infoproducto · ${ipAvance(r)}%`, sec: "infop"}); ipPiezas(r).forEach(it => R.push({t: it.t, q: `${it.t} ${it.guion || ""}`, de: `${TIPO_PIEZA[it.tipo][1]} de ${r.nombre}`, sec: "infop"})); }); } catch {} return R; }; }
+
+/* ===================== v39: paletas inspiradas en las referencias de Saray ===================== */
+Object.assign(PALETAS, {
+  frambuesa: {n: "Frambuesa y limón", ic: "🍓", c: ["#EDE986", "#F2619C", "#2B3A67", "#B23A7A", "#FFFDF5", "#FBF9D8", "#FDE3EE", "#F3E5FC", "#E3E9F6"]},
+  lirios: {n: "Lirios", ic: "🌷", c: ["#D4D994", "#CB7885", "#3B1F24", "#893941", "#FCFBF6", "#F3F5DD", "#F6E4E7", "#EBD9DB", "#E7EADB"]},
+  fresalima: {n: "Fresa y lima", ic: "🍉", c: ["#A0D8CD", "#E07C8E", "#1F4F4B", "#D33243", "#FBFFFD", "#E4F4F0", "#FBE6EA", "#F0F5DF", "#DCEFEC"]},
+  dulces: {n: "Guayaba y matcha", ic: "🍬", c: ["#BCCA7D", "#D197A2", "#5C1F3A", "#C96C80", "#FAF8F5", "#F1F3E2", "#F6E6EA", "#F0DDE2", "#ECEBE6"]},
+  teal: {n: "Teal y verde brillante", ic: "🦚", c: ["#C6DC6C", "#63C5B5", "#0E3B40", "#18737D", "#F7FCFA", "#EEF5D6", "#DDF3EF", "#D7EBEC", "#E0ECEA"]}
+});
+aplicarTema();
+
+/* ===================== v40: Idiomas — Hablar sin miedo (empezar conversaciones, hablar 1 minuto, escalera de confianza) ===================== */
+const KIT_HAB = {
+  en: [["👋 Romper el hielo", [["Hi! How's your day going?", "¡Hola! ¿Cómo va tu día?"], ["Is this seat taken?", "¿Está ocupado este puesto?"], ["I love your jacket! Where did you get it?", "¡Me encanta tu chaqueta! ¿Dónde la compraste?"], ["How do you know Ana?", "¿De dónde conoces a Ana?"], ["Have you been here before?", "¿Habías venido antes?"], ["What do you do for fun?", "¿Qué haces para divertirte?"]]],
+    ["🔄 Mantener la conversación", [["Oh really? Tell me more!", "¿En serio? ¡Cuéntame más!"], ["How did you get into that?", "¿Cómo empezaste con eso?"], ["What was that like?", "¿Y cómo fue?"], ["That sounds amazing. What happened next?", "Suena increíble. ¿Y luego qué pasó?"], ["Same here!", "¡Yo también!"], ["What about you?", "¿Y tú?"]]],
+    ["⏳ Ganar tiempo (sin quedarte en blanco)", [["Let me think…", "Déjame pensar…"], ["That's a good question.", "Buena pregunta."], ["How do you say… in English?", "¿Cómo se dice… en inglés?"], ["What I mean is…", "Lo que quiero decir es…"], ["It's on the tip of my tongue.", "Lo tengo en la punta de la lengua."]]],
+    ["🙋 Cuando no entiendes", [["Sorry, could you say that again?", "Perdón, ¿lo puedes repetir?"], ["Could you speak a little slower, please?", "¿Puedes hablar un poco más despacio, por favor?"], ["What does that word mean?", "¿Qué significa esa palabra?"], ["Do you mean that…?", "¿Quieres decir que…?"]]],
+    ["👋 Cerrar con estilo", [["It was really nice talking to you!", "¡Me encantó hablar contigo!"], ["Let's keep in touch.", "Sigamos en contacto."], ["Can I follow you on Instagram?", "¿Te puedo seguir en Instagram?"], ["I have to go, but see you soon!", "Me tengo que ir, ¡pero nos vemos pronto!"]]]],
+  it: [["👋 Romper el hielo", [["Ciao! Come va la giornata?", "¡Hola! ¿Cómo va tu día?"], ["È libero questo posto?", "¿Está libre este puesto?"], ["Mi piace tanto la tua giacca! Dove l'hai presa?", "¡Me encanta tu chaqueta! ¿Dónde la compraste?"], ["Come conosci Anna?", "¿De dónde conoces a Anna?"], ["Sei già stato qui?", "¿Ya habías venido?"], ["Cosa ti piace fare nel tempo libero?", "¿Qué te gusta hacer en tu tiempo libre?"]]],
+    ["🔄 Mantener la conversación", [["Davvero? Raccontami di più!", "¿En serio? ¡Cuéntame más!"], ["Come hai iniziato?", "¿Cómo empezaste?"], ["E com'è stato?", "¿Y cómo fue?"], ["Che bello! E poi cos'è successo?", "¡Qué lindo! ¿Y luego qué pasó?"], ["Anch'io!", "¡Yo también!"], ["E tu?", "¿Y tú?"]]],
+    ["⏳ Ganar tiempo (sin quedarte en blanco)", [["Fammi pensare…", "Déjame pensar…"], ["Bella domanda.", "Buena pregunta."], ["Come si dice… in italiano?", "¿Cómo se dice… en italiano?"], ["Voglio dire che…", "Quiero decir que…"], ["Ce l'ho sulla punta della lingua.", "Lo tengo en la punta de la lengua."]]],
+    ["🙋 Cuando no entiendes", [["Scusa, puoi ripetere?", "Perdón, ¿puedes repetir?"], ["Puoi parlare un po' più piano, per favore?", "¿Puedes hablar un poco más despacio, por favor?"], ["Cosa vuol dire questa parola?", "¿Qué significa esta palabra?"], ["Intendi dire che…?", "¿Quieres decir que…?"]]],
+    ["👋 Cerrar con estilo", [["È stato un piacere parlare con te!", "¡Fue un placer hablar contigo!"], ["Restiamo in contatto.", "Sigamos en contacto."], ["Ti posso seguire su Instagram?", "¿Te puedo seguir en Instagram?"], ["Devo andare, ma ci vediamo presto!", "Me tengo que ir, ¡pero nos vemos pronto!"]]]]
+};
+const TEMAS_HAB = {
+  en: [["Tell me about yourself.", "Háblame de ti."], ["What did you do last weekend?", "¿Qué hiciste el fin de semana?"], ["Describe your perfect day.", "Describe tu día perfecto."], ["What's your favorite food and why?", "¿Cuál es tu comida favorita y por qué?"], ["Tell me about your city.", "Háblame de tu ciudad."], ["What are you working on right now?", "¿En qué estás trabajando ahora?"], ["What's a big goal you have for 2027?", "¿Qué meta grande tienes para 2027?"], ["Describe a trip you loved.", "Describe un viaje que te encantó."], ["What do you think about AI?", "¿Qué piensas de la IA?"], ["Tell me about your favorite series.", "Háblame de tu serie favorita."], ["What would you do with a million dollars?", "¿Qué harías con un millón de dólares?"], ["Explain your job to a 5-year-old.", "Explica tu trabajo a un niño de 5 años."], ["What's the best advice you've ever received?", "¿Cuál es el mejor consejo que te han dado?"], ["Describe your morning routine.", "Describe tu rutina de la mañana."]],
+  it: [["Parlami di te.", "Háblame de ti."], ["Cosa hai fatto lo scorso fine settimana?", "¿Qué hiciste el fin de semana?"], ["Descrivi la tua giornata perfetta.", "Describe tu día perfecto."], ["Qual è il tuo cibo preferito e perché?", "¿Cuál es tu comida favorita y por qué?"], ["Parlami della tua città.", "Háblame de tu ciudad."], ["Su cosa stai lavorando adesso?", "¿En qué estás trabajando ahora?"], ["Qual è un tuo grande obiettivo per il 2027?", "¿Qué meta grande tienes para 2027?"], ["Descrivi un viaggio che ti è piaciuto tanto.", "Describe un viaje que te encantó."], ["Cosa pensi dell'intelligenza artificiale?", "¿Qué piensas de la IA?"], ["Parlami della tua serie preferita.", "Háblame de tu serie favorita."], ["Cosa faresti con un milione di euro?", "¿Qué harías con un millón de euros?"], ["Spiega il tuo lavoro a un bambino.", "Explica tu trabajo a un niño."], ["Qual è il consiglio più bello che hai ricevuto?", "¿Cuál es el mejor consejo que te han dado?"], ["Descrivi la tua routine del mattino.", "Describe tu rutina de la mañana."]]
+};
+const GUION_HAB = {
+  en: [["Tell me about yourself.", "I'm Saray, I'm from Colombia and…"], ["What do you do?", "I'm a content creator and I…"], ["Why are you learning English?", "I'm learning English because…"], ["What do you like to do?", "In my free time I love…"], ["What are your plans for next year?", "Next year I'm going to…"]],
+  it: [["Parlami di te.", "Sono Saray, sono colombiana e…"], ["Che lavoro fai?", "Sono una content creator e…"], ["Perché studi l'italiano?", "Studio l'italiano perché…"], ["Cosa ti piace fare?", "Nel tempo libero mi piace…"], ["Quali sono i tuoi piani per l'anno prossimo?", "L'anno prossimo voglio…"]]
+};
+const ESCALERA_HAB = [["🗣️", "Hablar sola en voz alta 1 minuto", "Usa «Habla 1 minuto». Nadie te escucha: es solo para soltar la lengua."], ["🎧", "Grabarte y escucharte sin juzgarte", "Escucha qué dices bien. Tu acento no es un error."], ["🤖", "Conversar 5 minutos con una IA en modo voz", "Pídele que hable despacio y que te corrija al final."], ["📱", "Mandar un audio a alguien en el idioma", "Un amigo, tu profe o alguien de una app de intercambio."], ["☕", "Pedir algo en el idioma en la vida real", "Un café, una dirección o una pregunta en clase."], ["🤝", "Conversación de 10 minutos con una persona", "Intercambio de idiomas: tú le ayudas con español."], ["📖", "Contar una historia de 3 minutos", "Lo que hiciste el fin de semana, con detalles."], ["🎥", "Videollamada de 20 minutos sin pasar al español", "Si te quedas en blanco, usa tus frases para ganar tiempo."]];
+const TIPS_HAB = ["Tu cerebro necesita oírse: habla en voz alta aunque estés sola.", "No traduzcas palabra por palabra: usa frases completas que ya sabes.", "Si te quedas en blanco, di «Let me think…» y sigue. Nadie se va a ir.", "Los nativos valoran el esfuerzo, no la perfección.", "Prepara tu «guion personal»: esas preguntas salen en todas las conversaciones.", "Mejor 5 minutos de hablar al día que una hora el domingo."];
+const habC = () => { const I = idC(), H = I.habla ||= {}; H.seg ||= {}; H.esc ||= {}; H.guion ||= {}; H.sent ||= {}; return H; };
+const segHab = (d = hoy()) => habC().seg[d] || 0;
+function vHablar() {
+  const l = idC().activo, L = LENGUAS[l], H = habC(), s = ui.idiHab || "Empezar", S = ["Empezar", "Habla 1 minuto", "Mi guion", "Escalera", "Tips"], esc0 = ESCALERA_HAB.findIndex((_, i) => !H.esc[l + i]);
+  const sem = Array.from({length: 7}, (_, i) => masDias(hoy(), i - 6)), totSem = sem.reduce((t, d) => t + segHab(d), 0);
+  const top = `<section class="t s12 hab-top"><div class="idi-barra"><button class="btn cl mini" data-act="hab-salir">← Idiomas</button><h2 style="margin:0;flex:1">🗣️ Hablar sin miedo · ${L.f} ${L.n}</h2><span class="chip am">${Math.round(totSem / 60)} min hablando esta semana</span></div>
+    <nav class="subtabs">${S.map(x => `<button class="${x === s ? "on" : ""}" data-act="hab-sub" data-id="${x}">${x}</button>`).join("")}</nav></section>`;
+  const fila = ([f, t], k) => `<li><button class="ib" data-act="idi-oir" data-id="${esc(f)}">🔊</button><span class="txt"><b>${esc(f)}</b><br><small>${esc(t)}</small></span>${puedeOir() ? `<button class="chip" data-act="hab-rep" data-id="${esc(f)}" data-k="${k}">🎤 Dilo</button>` : ""}<span class="hab-res" id="hr-${k}"></span></li>`;
+  let h = "";
+  if (s === "Empezar") h = `<section class="t s12 hab-intro"><p>Para hablar con soltura no necesitas más vocabulario: necesitas <b>frases listas</b> para arrancar, seguir y salir de un bloqueo, y <b>practicar en voz alta</b> hasta que salgan solas. Escucha cada frase, repítela y practica la que más te cueste.</p></section>
+    ${KIT_HAB[l].map(([g, fs], gi) => `<section class="t s6"><h2>${g}</h2><ul class="lista idi-l hab-l">${fs.map((x, i) => fila(x, gi + "-" + i)).join("")}</ul></section>`).join("")}`;
+  else if (s === "Habla 1 minuto") { const T = TEMAS_HAB[l], i = (ui.habTema ?? (difDias("2026-01-01", hoy()) % T.length)) % T.length, R = ui.habRec || {};
+    h = `<section class="t s12 hab-min"><small>Tema</small><h2 class="hab-q">${esc(T[i][0])}</h2><p class="sub">${esc(T[i][1])}</p>
+      <div class="fila-btn" style="justify-content:center"><button class="btn cl mini" data-act="idi-oir" data-id="${esc(T[i][0])}">🔊 Escuchar la pregunta</button><button class="btn cl mini" data-act="hab-otro">🔀 Otro tema</button></div>
+      <div class="hab-reloj" id="hab-reloj">${R.on ? "Grabando…" : "1:00"}</div>
+      <div class="fila-btn" style="justify-content:center">${R.on ? `<button class="btn ro grande" data-act="hab-stop">⏹ Terminar</button>` : `<button class="btn ma grande" data-act="hab-rec">🎙️ Hablar 1 minuto</button>`}</div>
+      ${R.url ? `<div class="hab-escucha"><p><b>Escúchate:</b></p><audio controls src="${R.url}"></audio><p class="sub">¿Cómo te sentiste?</p><div class="chips">${["😰 Nerviosa", "😐 Bien", "😊 Cómoda", "🤩 ¡Fluí!"].map((x, k) => `<button class="chip ${H.sent[hoy()] === k ? "on" : ""}" data-act="hab-sent" data-id="${k}">${x}</button>`).join("")}</div></div>` : ""}
+      <p class="sub" style="margin-top:12px">Habla sin parar aunque te equivoques. Si no sabes una palabra, descríbela con otras. El audio queda solo en tu dispositivo y se borra al salir.</p></section>`; }
+  else if (s === "Mi guion") h = `<section class="t s12"><h2>📝 Mi guion personal</h2><p class="sub">Estas preguntas salen en casi todas las conversaciones. Escribe tu respuesta en ${L.n.toLowerCase()}, escúchala y repítela hasta que te salga natural.</p></section>
+    ${GUION_HAB[l].map(([q, ej], i) => { const v = H.guion[l + i] || ""; return `<section class="t s6"><h2>${esc(q)} <button class="ib" data-act="idi-oir" data-id="${esc(q)}">🔊</button></h2><form class="f" data-form="hab-guion" data-id="${l + i}"><textarea name="t" rows="4" placeholder="${esc(ej)}">${esc(v)}</textarea>
+      <div class="fila-btn"><button class="btn ma mini">Guardar</button>${v ? `<button type="button" class="btn cl mini" data-act="idi-oir" data-id="${esc(v)}">🔊 Oír mi respuesta</button>${puedeOir() ? `<button type="button" class="btn ro mini" data-act="hab-rep" data-id="${esc(v)}" data-k="g${i}">🎤 Decirla</button>` : ""}` : ""}</div><span class="hab-res" id="hr-g${i}"></span></form></section>`; }).join("")}`;
+  else if (s === "Escalera") h = `<section class="t s12"><h2>🪜 Escalera de confianza <span class="chip">${ESCALERA_HAB.filter((_, i) => H.esc[l + i]).length}/${ESCALERA_HAB.length}</span></h2><p class="sub">Retos pequeños que suben poco a poco. Cada vez que hagas uno, márcalo: puedes repetirlos las veces que quieras.</p>
+    <ol class="hab-esc">${ESCALERA_HAB.map(([ic, t, d], i) => { const f = H.esc[l + i]; return `<li class="${f ? "ok" : i === esc0 ? "sig" : ""}"><span class="hab-ic">${f ? "✓" : ic}</span><div><b>${t}</b><small>${d}${f ? ` · ✓ ${fCorta(f)}` : ""}</small></div><button class="btn ${f ? "cl" : i === esc0 ? "ro" : "cl"} mini" data-act="hab-esc" data-id="${i}">${f ? "Lo hice otra vez" : "¡Lo hice!"}</button></li>`; }).join("")}</ol></section>
+    <section class="t s12"><h2>🌎 Dónde practicar con personas (gratis)</h2><ul class="ip-tips"><li>Apps de intercambio de idiomas como Tandem o HelloTalk: tú ayudas con español y te ayudan con ${L.n.toLowerCase()}.</li><li>Grupos de intercambio de idiomas de tu universidad (en Puebla suele haber clubes de conversación).</li><li>La IA en modo voz (ChatGPT o Gemini): pídele «háblame despacio y corrígeme al final».</li><li>Los audios de tus amigos que hablen el idioma: un audio de 30 segundos al día.</li></ul></section>`;
+  else h = `<section class="t s12"><h2>💡 Para cuando te da pena o te bloqueas</h2><ul class="ip-tips">${TIPS_HAB.map(t => `<li>${t}</li>`).join("")}</ul></section>`;
+  return top + h;
+}
+let habMR = null, habT = null;
+async function habGrabar() { try { const st = await navigator.mediaDevices.getUserMedia({audio: true}), ch = [], mr = new MediaRecorder(st); habMR = mr; ui.habRec = {on: true, ini: Date.now()};
+    mr.ondataavailable = e => ch.push(e.data); mr.onstop = () => { st.getTracks().forEach(t => t.stop()); const seg = Math.round((Date.now() - ui.habRec.ini) / 1000); if (ui.habRec.url) URL.revokeObjectURL(ui.habRec.url); ui.habRec = {url: URL.createObjectURL(new Blob(ch, {type: mr.mimeType || "audio/mp4"}))}; habSumar(seg); pintar(); };
+    mr.start(); pintar(); clearInterval(habT); habT = setInterval(() => { const r = document.getElementById("hab-reloj"); if (!ui.habRec?.on) return clearInterval(habT); const q = 60 - Math.round((Date.now() - ui.habRec.ini) / 1000); if (r) r.textContent = q > 0 ? `0:${String(q).padStart(2, "0")}` : "¡Sigue si quieres! 🔥"; if (q === 0) { fiesta(30); } }, 500);
+  } catch { aviso("Necesito permiso del micrófono para grabarte 🎙️"); ui.habRec = {}; pintar(); } }
+function habSumar(seg) { if (seg < 3) return; const H = habC(), d = hoy(); H.seg[d] = (H.seg[d] || 0) + seg; const D = idC().dias[d] ||= {seg: 0, n: 0, xp: 0}; D.seg += seg; D.xp = (D.xp || 0) + Math.round(seg / 6); guardar(); if (seg >= 55) aviso(`🗣️ ¡Hablaste ${Math.round(seg)} segundos! Suma a tus minutos de hoy`); }
+function habRepetir(f, k) { const R = window.SpeechRecognition || window.webkitSpeechRecognition; if (!R) return; const out = document.getElementById("hr-" + k), r = new R(); r.lang = LENGUAS[idC().activo].tts; r.interimResults = false; const t0 = Date.now();
+  if (out) out.textContent = "🎤 Te escucho…"; r.onresult = e => { const t = e.results[0][0].transcript, a = normal(t).split(" "), b = normal(f).split(" ").filter(Boolean), ok = b.filter(w => a.includes(w)).length / Math.max(1, b.length);
+    if (out) out.innerHTML = `${ok > .8 ? "🌟 ¡Perfecto!" : ok > .5 ? "👍 ¡Casi! Otra vez" : "🔁 Despacio, otra vez"} <small>«${esc(t)}»</small>`; habSumar(Math.max(3, Math.round((Date.now() - t0) / 1000))); };
+  r.onerror = () => { if (out) out.textContent = "No pude escucharte. Revisa el permiso del micrófono."; }; try { r.start(); } catch {} }
+FORM["hab-guion"] = (d, f) => { habC().guion[f.dataset.id] = d.t.trim(); aviso("Guardado ✓ Ahora escúchala y repítela"); };
+Object.assign(ACT, {
+  "hab-abrir": () => { ui.idiHabOn = true; ui.idiHab = "Empezar"; scrollTo(0, 0); },
+  "hab-salir": () => { if (habMR?.state === "recording") habMR.stop(); ui.idiHabOn = false; if (ui.habRec?.url) URL.revokeObjectURL(ui.habRec.url); ui.habRec = null; },
+  "hab-sub": el => { if (habMR?.state === "recording") habMR.stop(); ui.idiHab = el.dataset.id; },
+  "hab-rep": el => { habRepetir(el.dataset.id, el.dataset.k); return false; },
+  "hab-otro": () => { const n = TEMAS_HAB[idC().activo].length; ui.habTema = ((ui.habTema ?? 0) + 1 + Math.floor(Math.random() * (n - 1))) % n; if (ui.habRec?.url) URL.revokeObjectURL(ui.habRec.url); ui.habRec = null; },
+  "hab-rec": () => { if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { aviso("Tu navegador no deja grabar audio; habla igual en voz alta 💛"); return false; } habGrabar(); return false; },
+  "hab-stop": () => { if (habMR?.state === "recording") habMR.stop(); return false; },
+  "hab-sent": el => { habC().sent[hoy()] = +el.dataset.id; },
+  "hab-esc": el => { const l = idC().activo; habC().esc[l + el.dataset.id] = hoy(); fiesta(50); aviso("🪜 ¡Un escalón más! Cada vez da menos miedo"); },
+  "idi-conv-voz": () => { const C = ui.idiConv, cv = CONVS[idC().activo][C.id], ln = cv.l[C.i]; if (ln) habRepetir(ln[1], "cv"); return false; }
+});
+{ const vi = vIdiomas; vIdiomas = () => { if (ui.idiHabOn && !ui.idiS && !ui.idiConv) return vHablar(); let h = vi(); if (ui.idiS || ui.idiConv) {
+      if (ui.idiConv && puedeOir()) h = h.replace(/(<div class="idi-ops">[\s\S]*?<\/div>)/, `$1<div class="fila-btn" style="justify-content:center;margin-top:8px"><button class="btn ro" data-act="idi-conv-voz">🎤 Decirlo en voz alta</button></div><p class="hab-res" id="hr-cv" style="text-align:center"></p>`);
+      return h; }
+    const H = habC(), l = idC().activo, n = ESCALERA_HAB.filter((_, i) => H.esc[l + i]).length, m = Math.round(segHab() / 60);
+    const card = `<section class="t s12 hab-card"><div><small>Lo que más cuesta</small><h2>🗣️ Hablar sin miedo</h2><p>Frases para empezar y mantener una conversación, hablar 1 minuto de un tema, tu guion personal y retos para ganar confianza.</p>
+      <div class="ip-mini"><span>🎙️ ${m} min hablando hoy</span><span>🪜 ${n}/${ESCALERA_HAB.length} escalones</span></div></div><button class="btn am grande" data-act="hab-abrir">Practicar a hablar →</button></section>`;
+    const i = h.indexOf('<section class="t s4 ro">'); return i >= 0 ? h.slice(0, i) + card + h.slice(i) : card + h; }; VISTAS.idiomas = vIdiomas; }
 
 window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
