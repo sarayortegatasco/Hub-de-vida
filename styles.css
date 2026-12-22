@@ -1468,3 +1468,7 @@ body[data-fondo=flores] main{background-image:url("data:image/svg+xml,%3Csvg xml
 .bk{position:relative;margin:0;background:#fff;padding:10px 10px 12px;border-radius:6px;box-shadow:0 4px 14px rgba(20,33,61,.12);display:flex;flex-direction:column;gap:6px;transform:rotate(-1deg)}
 .bk:nth-child(even){transform:rotate(1.2deg)}.bk img{width:100%;height:150px;object-fit:cover;border-radius:3px}.bk-e{font-size:2.8rem;text-align:center;background:linear-gradient(135deg,#FFE98A,#FF8FB8);border-radius:3px;padding:30px 0}
 .bk figcaption{display:flex;flex-direction:column}.bk small{opacity:.6}.bk.hecha{background:#FFF6D6}.bk.hecha::after{content:"✓ ¡Lo viví!";position:absolute;top:14px;left:-6px;background:var(--vi);color:#fff;font-weight:800;font-size:.72rem;padding:3px 10px;border-radius:4px;transform:rotate(-8deg)}
+.hab-frec{margin:8px 0}.hf-res{background:none;border:0;padding:4px 0;cursor:pointer;font:inherit;font-weight:700;color:var(--ma)}.hf-res small{font-weight:400;color:var(--vi);text-decoration:underline;margin-left:6px}
+.hf-ed{display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:12px;background:rgba(20,33,61,.05)}
+.hf-dias{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.hf-dias button{width:36px;height:36px;border-radius:50%;border:2px solid var(--ma);background:#fff;font-weight:800;cursor:pointer}.hf-dias button.on{background:var(--vi);border-color:var(--vi);color:#fff}.hf-dias small{opacity:.65}
+.hab-card.descansa{opacity:.72}.hab-desc{margin:6px 0;font-size:.85rem;color:var(--vi)}

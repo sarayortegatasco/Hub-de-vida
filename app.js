@@ -82,7 +82,9 @@ const getLista = n => n === "prioridades" ? db.prioridades : db.listas[n];
 const progMeta = m => { const t = m.acciones.length + m.hitos.length; return pct(m.acciones.filter(a => a.hecha).length + m.hitos.filter(a => a.hecha).length, t); };
 const lunes = d => masDias(d, -((fecha(d).getDay() + 6) % 7));
 const hechosSemana = (hb, d = hoy()) => { const l = lunes(d); let n = 0; for (let i = 0; i < 7; i++) if (hb.dias[masDias(l, i)]) n++; return n; };
-const metaH = hb => +hb.meta || 7;
+const frecH = hb => hb.frec || (+hb.meta >= 7 ? "diario" : "veces");
+const tocaH = (hb, d = hoy()) => frecH(hb) !== "dias" || !hb.diasSem?.length || hb.diasSem.includes((fecha(d).getDay() + 6) % 7);
+const metaH = hb => { const f = frecH(hb); return f === "diario" ? 7 : f === "dias" ? (hb.diasSem?.length || 7) : (+hb.meta || 7); };
 const rachaSem = hb => { let n = 0, l = lunes(hoy()); if (hechosSemana(hb, l) < metaH(hb)) l = masDias(l, -7); while (hechosSemana(hb, l) >= metaH(hb)) { n++; l = masDias(l, -7); } return n; };
 const racha = hb => { let n = 0, d = hoy(); if (!hb.dias[d]) d = masDias(d, -1); while (hb.dias[d]) { n++; d = masDias(d, -1); } return n; };
 const movsMes = m => db.movs.filter(x => x.d.startsWith(m));
@@ -1283,7 +1285,7 @@ document.addEventListener("change", e => {
   const t = e.target;
   if (t.dataset.act === "cap-sel") { ui.cap = t.value; pintar(); }
   if (t.dataset.diario && actual === "diario") setTimeout(() => { if (document.activeElement?.dataset?.diario || actual !== "diario") return; const y = scrollY; pintar(); scrollTo(0, y); }, 0);
-  if (t.dataset.hmeta) { const h = porId(db.habitos, t.dataset.hmeta); if (h) { h.meta = +t.value; guardar(); pintar(); } }
+  if (t.dataset.hmeta) { const h = porId(db.habitos, t.dataset.hmeta); if (h) { h.meta = +t.value; h.frec = h.meta >= 7 ? "diario" : "veces"; guardar(); pintar(); } }
   if (t.dataset.act === "mood-subir" && t.files.length) {
     Promise.all([...t.files].map(f => new Promise(ok => {
       const img = new Image(), url = URL.createObjectURL(f);
@@ -3677,7 +3679,7 @@ const TIPS = [
 const dejarL = () => db.dejar ||= [];
 const diasLimpio = h => { const ult = Object.keys(h.caidas || {}).sort().pop(), desde = ult && ult >= (h.inicio || hoy()) ? masDias(ult, 1) : h.inicio || hoy(); return Math.max(0, difDias(desde, hoy())); };
 const mejorRacha = h => { let ini = h.inicio || hoy(), m = 0; Object.keys(h.caidas || {}).sort().forEach(c => { m = Math.max(m, difDias(ini, c)); ini = masDias(c, 1); }); return Math.max(m, difDias(ini, hoy())); };
-const rachaDias = h => { let n = 0, d = hoy(); if (!h.dias[d]) d = masDias(d, -1); while (h.dias[d]) { n++; d = masDias(d, -1); } return n; };
+const rachaDias = h => { let n = 0, d = hoy(), k = 0; if (!h.dias[d]) d = masDias(d, -1); while (k++ < 800) { if (h.dias[d]) n++; else if (tocaH(h, d)) break; d = masDias(d, -1); } return n; };
 function votos() { return db.habitos.reduce((s, h) => s + Object.values(h.dias).filter(Boolean).length, 0) + dejarL().reduce((s, h) => s + diasLimpio(h), 0); }
 const nivelDe = v => { const n = Math.floor(Math.sqrt(v / 4)) + 1, ini = 4 * (n - 1) ** 2, sig = 4 * n ** 2; return {n, pct: pct(v - ini, sig - ini), falta: sig - v}; };
 const NOMBRES_NIV = ["Semilla", "Brote", "Raíz", "Tallo", "Hoja", "Flor", "Jardín", "Bosque", "Selva", "Leyenda"];
@@ -3731,7 +3733,7 @@ Object.assign(ACT, {
   "hab2-borrar": el => doble(el, "¿Seguro?", () => { if (el.dataset.tipo === "dejar") db.dejar = dejarL().filter(h => h.id !== el.dataset.id); else db.habitos = db.habitos.filter(h => h.id !== el.dataset.id); guardar(); pintar(); })
 });
 Object.assign(FORM, {
-  hab2: (d, f) => { const t = d.t.trim(); if (!t) return; const id = uid(); if (f.dataset.tipo === "dejar") dejarL().push({id, t, inicio: hoy(), caidas: {}}); else db.habitos.push({id, t, meta: 5, color: HCOL[db.habitos.length % HCOL.length], dias: {}}); ui.habEd = id; aviso("Ahora define tu estrategia 👇"); },
+  hab2: (d, f) => { const t = d.t.trim(); if (!t) return; const id = uid(); if (f.dataset.tipo === "dejar") dejarL().push({id, t, inicio: hoy(), caidas: {}}); else db.habitos.push({id, t, meta: 7, frec: "diario", color: HCOL[db.habitos.length % HCOL.length], dias: {}}); ui.habEd = id; aviso("Ahora define tu estrategia 👇"); },
   "hab-est": (d, f) => { const h = porId(f.dataset.tipo === "dejar" ? dejarL() : db.habitos, f.dataset.id); if (!h) return; Object.entries(d).forEach(([k, v]) => h[k] = String(v).trim()); ui.habEd = null; aviso("Estrategia guardada ✓"); },
   "hab-caida": (d, f) => { const h = porId(dejarL(), f.dataset.id); if (!h) return; (h.caidas ||= {})[hoy()] = d.nota.trim(); aviso("Gracias por ser honesta. Mañana empiezas de nuevo 💛"); }
 });
@@ -6164,7 +6166,7 @@ function planDelDia() {
   const d = hoy(), it = (() => { try { return itemsCal(d, d); } catch { return []; } })();
   const conH = it.filter(x => x.h && x.tipo !== "Ciclo").sort((a, b) => a.h.localeCompare(b.h)), sinH = it.filter(x => !x.h && !["Ciclo"].includes(x.tipo));
   let atras = []; try { atras = tareasTodas().filter(x => x.d && x.d < d && !x.hecha).slice(0, 6); } catch {}
-  const habP = db.habitos.filter(h => h.med ? valH(h) < h.med.meta : !h.dias[d]);
+  const habP = db.habitos.filter(h => tocaH(h, d) && (h.med ? valH(h) < h.med.meta : !h.dias[d]));
   const pri = (db.prioridades || []).filter(x => !x.hecha).slice(0, 3);
   const crecer = [];
   try { if (minHoy() < (idC().meta || 10)) crecer.push({ic: "🗣️", t: `Idiomas: ${minHoy()}/${idC().meta || 10} min`, act: `data-act="ir" data-id="idiomas"`}); } catch {}
@@ -6369,6 +6371,24 @@ VISTAS.wrapped = vWrapped;
     const k = html.indexOf("<details"); return k < 0 ? html.replace(/<\/div>$/, bloque + "</div>") : html.slice(0, k) + bloque + html.slice(k); }; }
 FORM["hab-minimo"] = (d, f) => { const h = porId(db.habitos, f.dataset.id); if (h && d.m.trim()) { h.minimo = d.m.trim(); aviso("Mínimo guardado 🪶 En días difíciles, con eso basta."); } };
 ACT["hab-min-ed"] = el => { const h = porId(db.habitos, el.dataset.id); if (h) delete h.minimo; };
+
+// ---------- Hábitos: frecuencia (todos los días, días específicos o veces por semana) ----------
+const DSEM_H = ["L", "M", "X", "J", "V", "S", "D"];
+const frecTxt = h => { const f = frecH(h); return f === "diario" ? "Todos los días" : f === "dias" ? (h.diasSem?.length ? h.diasSem.map(i => DSEM_H[i]).join(" · ") : "Elige los días") : `${metaH(h)} ${metaH(h) === 1 ? "vez" : "veces"} por semana`; };
+function frecHTML(h) { const f = frecH(h), ed = ui.habFrec === h.id;
+  return `<div class="hab-frec"><button class="hf-res" data-act="hf-ed" data-id="${h.id}">📅 ${frecTxt(h)} <small>${ed ? "Listo" : "Cambiar"}</small></button>${ed ? `<div class="hf-ed">
+    <div class="opc">${[["diario", "Todos los días"], ["dias", "Días específicos"], ["veces", "Veces por semana"]].map(([k, t]) => `<button class="${f === k ? "on" : ""}" data-act="hf-modo" data-id="${h.id}" data-v="${k}">${t}</button>`).join("")}</div>
+    ${f === "dias" ? `<div class="hf-dias">${DSEM_H.map((x, i) => `<button class="${h.diasSem?.includes(i) ? "on" : ""}" data-act="hf-dia" data-id="${h.id}" data-v="${i}" aria-label="${x}">${x}</button>`).join("")}</div>` : ""}
+    ${f === "veces" ? `<div class="hf-dias">${[1, 2, 3, 4, 5, 6].map(n => `<button class="${+h.meta === n ? "on" : ""}" data-act="hf-veces" data-id="${h.id}" data-v="${n}">${n}</button>`).join("")}<small>veces por semana, el día que quieras</small></div>` : ""}</div>` : ""}</div>`; }
+{ const tc = tarjetaCrear; tarjetaCrear = h => { let html = tc(h); const off = !tocaH(h);
+    if (off) html = html.replace('class="hab-card', 'class="hab-card descansa').replace(/(<div class="fila-btn">)/, '<p class="hab-desc">🌿 Hoy descansas de este hábito. Si igual lo haces, cuenta.</p>$1');
+    const k = html.indexOf("<details"); const b = frecHTML(h); return k < 0 ? html.replace(/<\/div>$/, b + "</div>") : html.slice(0, k) + b + html.slice(k); }; }
+Object.assign(ACT, {
+  "hf-ed": el => { ui.habFrec = ui.habFrec === el.dataset.id ? null : el.dataset.id; },
+  "hf-modo": el => { const h = porId(db.habitos, el.dataset.id); h.frec = el.dataset.v; if (h.frec === "dias" && !h.diasSem?.length) h.diasSem = [0, 2, 4]; if (h.frec === "veces" && (+h.meta >= 7 || !+h.meta)) h.meta = 3; if (h.frec === "diario") h.meta = 7; },
+  "hf-dia": el => { const h = porId(db.habitos, el.dataset.id), i = +el.dataset.v; h.diasSem ||= []; h.diasSem = h.diasSem.includes(i) ? h.diasSem.filter(x => x !== i) : [...h.diasSem, i].sort(); h.meta = h.diasSem.length || 7; },
+  "hf-veces": el => { const h = porId(db.habitos, el.dataset.id); h.meta = +el.dataset.v; }
+});
 // ---------- Hábitos: marcar días pasados (se me olvidó ayer) ----------
 const conDiaHab = fn => { const d = ui.habDia && ui.habDia < hoyReal() ? ui.habDia : null; HOYX = d; try { return fn(); } finally { HOYX = null; } };
 { const vh = VISTAS.habitos; VISTAS.habitos = (...a) => { const s = subDe("habitos", ["Hoy", "Semana", "Gráficas", "Estrategias"]); if (s !== "Hoy") return vh(...a);
