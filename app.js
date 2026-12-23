@@ -1275,7 +1275,7 @@ document.addEventListener("input", e => {
   if (t.dataset.libro) {
     const c = porId(col("capitulos"), t.dataset.libro); if (!c) return;
     const antes = palabras(c.texto), ahora = palabras(t.value); c.texto = t.value;
-    const L = db.libro ||= {sesiones: {}}; L.sesiones ||= {}; if (ahora > antes) L.sesiones[hoy()] = (L.sesiones[hoy()] || 0) + (ahora - antes);
+    const L = libroInfo(c.lib || "principal") || (db.libro ||= {sesiones: {}}); L.sesiones ||= {}; if (ahora > antes) L.sesiones[hoy()] = (L.sesiones[hoy()] || 0) + (ahora - antes);
     document.querySelectorAll(".cont-pal").forEach(a => a.textContent = num(ahora) + " palabras"); document.querySelectorAll(".pal-hoy").forEach(b => b.textContent = num(L.sesiones[hoy()] || 0));
     guardarLuego();
   }
@@ -1295,7 +1295,7 @@ document.addEventListener("change", e => {
         cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k); cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
         URL.revokeObjectURL(url); ok(cv.toDataURL("image/jpeg", .72)); };
       img.onerror = () => ok(null); img.src = url;
-    }))).then(srcs => { (db.moodboard ||= []).push(...srcs.filter(Boolean).map(src => ({id: uid(), src, nota: ""}))); guardar(); pintar(); });
+    }))).then(srcs => { (db.moodboard ||= []).push(...srcs.filter(Boolean).map(src => ({id: uid(), src, nota: "", ...(libroAct() !== "principal" ? {lib: libroAct()} : {})}))); guardar(); pintar(); });
   }
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape") document.body.classList.remove("foco"); });
@@ -1940,7 +1940,7 @@ let pantalla = null;
 const HOJA_K = "hub:hoja";
 const hojaPref = () => { try { return JSON.parse(localStorage.getItem(HOJA_K) || "{}"); } catch { return {}; } };
 const TEMAS_HOJA = [["papel", "☀️", "Claro"], ["rosa", "🌸", "Rosa"], ["noche", "🌙", "Oscuro"]];
-const capsOrden = () => [...col("capitulos")].sort((a, b) => (+a.orden || 99) - (+b.orden || 99));
+const capsOrden = () => [...col("capitulos")].filter(enLibro).sort((a, b) => (+a.orden || 99) - (+b.orden || 99));
 function parrafos(t) { const ps = String(t || "").split(/\n+/).map(x => x.trim()).filter(Boolean); return ps.length ? ps.map(p => `<p>${esc(p)}</p>`).join("") : `<p class="vacio">Este capítulo todavía está en blanco.</p>`; }
 function pantallaHTML() {
   const p = pantalla, pref = hojaPref(), tam = pref.tam || 20, tema = pref.tema || "papel";
@@ -6200,7 +6200,7 @@ function planDelDia() {
   const crecer = [];
   try { if (minHoy() < (idC().meta || 10)) crecer.push({ic: "🗣️", t: `Idiomas: ${minHoy()}/${idC().meta || 10} min`, act: `data-act="ir" data-id="idiomas"`}); } catch {}
   try { if (!(db.ajedrez?.dias || {})[d]) crecer.push({ic: "♟️", t: "Un ejercicio de ajedrez", act: `data-act="ir" data-id="ajedrez"`}); } catch {}
-  try { const L = db.libro; if (L && !(L.sesiones || {})[d]) crecer.push({ic: "✍️", t: "Escribir un ratito de mi libro", act: `data-act="ir" data-id="libro"`}); } catch {}
+  try { const L = db.libro; if (L && ![L, ...(db.libros || [])].some(x => (x.sesiones || {})[d])) crecer.push({ic: "✍️", t: "Escribir un ratito de mi libro", act: `data-act="ir" data-id="libro"`}); } catch {}
   try { if (!col("entrenos").some(e => e.fecha === d)) crecer.push({ic: "💪", t: "Moverme / entrenar", act: `data-act="ir" data-id="gym"`}); } catch {}
   const casa = []; try { const H = db.hogar, mes = d.slice(0, 7), dd = +d.slice(8); (H?.servicios || []).filter(s => +s.dia && !H.pagos[mes + "|" + s.id] && +s.dia <= dd + 2).forEach(s => casa.push({ic: s.ic || "🧾", t: `Pagar ${s.n}${+s.dia < dd ? " (vencida)" : ""}`, act: `data-act="ir" data-id="casa"`})); } catch {}
   try { const hd = DIAS_S[(fecha(d).getDay() + 6) % 7], R = db.limpieza; const ls = (R?.rutina || LIMP_BASE)[hd] || []; ls.filter(t => !R?.hecho?.[`${d}|${t}`]).slice(0, 2).forEach(t => casa.push({ic: "🧽", t, act: `data-act="ir" data-id="limpieza"`})); } catch {}
@@ -7511,6 +7511,36 @@ Object.assign(ACT, {
 /* v49: porciones en «Otra cosa» */
 { const fm0 = FORM["reg-manual"]; FORM["reg-manual"] = (d, f) => { const k = +d.por || 1, n0 = regC().length; fm0(d, f); const nuevo = regC().length > n0 ? regC()[regC().length - 1] : null;
     if (nuevo && k !== 1) { ["kcal", "p", "c", "g"].forEach(m => nuevo[m] = r1m((nuevo[m] || 0) * k)); nuevo.por = k; aviso(`Registrado ✓ × ${String(k).replace(".", ",")} porciones ≈ ${Math.round(nuevo.kcal)} kcal`); } }; }
+/* ===================== v50: Mi libro — varios libros (el que ya tenías queda como el primero) ===================== */
+const LIB_COLS = ["capitulos", "personajes", "linea", "mundo"];
+function libroAct() { const a = localStorage.getItem("hub:libroAct") || "principal"; return a === "principal" || (db.libros || []).some(l => l.id === a) ? a : "principal"; }
+function libroInfo(id) { return id === "principal" ? (db.libro ||= {titulo: "", genero: "", sinopsis: "", meta: 50000, sesiones: {}}) : (db.libros || []).find(l => l.id === id); }
+function enLibro(r) { return (r?.lib || "principal") === libroAct(); }
+const palLibro = id => col("capitulos").filter(c => (c.lib || "principal") === id).reduce((x, c) => x + palabras(c.texto), 0);
+function conLibro(fn) { const a = libroAct(); if (a === "principal" && !(db.libros || []).length) return fn();
+  const orig = {}, libro0 = db.libro, mood0 = db.moodboard, si = Storage.prototype.setItem; let pend = false;
+  LIB_COLS.forEach(k => { orig[k] = col(k); db.c[k] = orig[k].filter(enLibro); }); db.moodboard = (mood0 || []).filter(enLibro); db.libro = libroInfo(a);
+  Storage.prototype.setItem = function (k, v) { if (k === CLAVE) { pend = true; return; } return si.call(this, k, v); };
+  try { return fn(); } finally { Storage.prototype.setItem = si; LIB_COLS.forEach(k => { const vistos = db.c[k]; db.c[k] = orig[k]; vistos.forEach(x => { if (!orig[k].includes(x)) { if (a !== "principal") x.lib = a; orig[k].push(x); } }); });
+    const mv = db.moodboard; db.moodboard = mood0 || []; mv.forEach(x => { if (!db.moodboard.includes(x)) db.moodboard.push(x); }); db.libro = libro0; if (pend) guardar(); } }
+function barraLibros() { const a = libroAct(), L = [{id: "principal", ...libroInfo("principal")}, ...(db.libros || [])];
+  return `<section class="t s12 libros-bar"><div class="lb-cab"><h2>📚 Mis libros</h2><button class="btn ro mini" data-act="lib-nuevo">+ Nuevo libro</button></div>
+    <div class="lb-l">${L.map((b, i) => `<button class="lb-it ${b.id === a ? "on" : ""}" data-act="lib-ir" data-id="${b.id}" style="--lc:${b.color || ["#7B1E3A", "#FF8FB8", "#14213D", "#E0B800", "#2F7D4F"][i % 5]}"><span class="lb-lomo"></span><span><b>${esc(b.titulo || (i ? "Libro sin título" : "Mi primer libro"))}</b><small>${num(palLibro(b.id))} palabras${b.genero ? " · " + esc(b.genero) : ""}</small></span></button>`).join("")}</div>
+    ${ui.libNuevo ? `<form class="f fg" data-form="lib-nuevo" style="margin-top:10px"><label class="campo">Título<input name="titulo" required placeholder="Ej. Mi segundo libro"></label><label class="campo">Género<input name="genero" placeholder="Romance, fantasía, no ficción…"></label><label class="campo">Meta de palabras<input type="number" name="meta" value="50000"></label><div class="fila-btn full"><button class="btn am">Crear libro</button><button type="button" class="btn cl" data-act="lib-nuevo">Cancelar</button></div></form>` : ""}
+    ${a !== "principal" ? `<p class="sub" style="margin-top:8px">Estás en «${esc(libroInfo(a).titulo || "Libro sin título")}»: sus capítulos, personajes, mundo, línea de tiempo y moodboard son solo de este libro. <button class="enlace-b" data-act="lib-borrar" data-id="${a}">Borrar este libro</button></p>` : ""}</section>`; }
+{ const vl = VISTAS.libro; VISTAS.libro = (...x) => barraLibros() + conLibro(() => vl(...x)); }
+{ const ml = MONTAR.libro; if (ml) MONTAR.libro = (...x) => conLibro(() => ml(...x)); }
+{ const ph = pantallaHTML; pantallaHTML = (...x) => conLibro(() => ph(...x)); }
+{ const fi = FORM["libro-info"]; FORM["libro-info"] = (d, f) => { const a = libroAct(); if (a === "principal") return fi(d, f); Object.assign(libroInfo(a), d, {meta: +d.meta || 50000}); aviso("Guardado"); }; }
+{ const r0 = FORM.reg; FORM.reg = (d, f) => { const c = f.dataset.c, antes = LIB_COLS.includes(c) && !f.dataset.id ? new Set(col(c).map(x => x.id)) : null, out = r0(d, f);
+    if (antes && libroAct() !== "principal") col(c).forEach(x => { if (!antes.has(x.id)) x.lib = libroAct(); }); return out; }; }
+FORM["lib-nuevo"] = d => { const id = uid(); (db.libros ||= []).push({id, titulo: d.titulo.trim(), genero: d.genero.trim(), sinopsis: "", meta: +d.meta || 50000, sesiones: {}, creado: hoy()}); localStorage.setItem("hub:libroAct", id); ui.libNuevo = false; ui.sub.libro = "Resumen"; fiesta(50); aviso("📖 ¡Libro nuevo creado!"); };
+Object.assign(ACT, {
+  "lib-nuevo": () => { ui.libNuevo = !ui.libNuevo; },
+  "lib-ir": el => { localStorage.setItem("hub:libroAct", el.dataset.id); ui.cap = null; ui.libNuevo = false; },
+  "lib-borrar": el => doble(el, "¿Borrar el libro y todo su contenido? Toca otra vez", () => { const id = el.dataset.id; if (id === "principal") return; db.libros = (db.libros || []).filter(l => l.id !== id); LIB_COLS.forEach(k => { db.c[k] = col(k).filter(x => x.lib !== id); }); db.moodboard = (db.moodboard || []).filter(x => x.lib !== id); localStorage.setItem("hub:libroAct", "principal"); guardar(); pintar(); aviso("Libro borrado"); })
+});
+
 window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
    v22: REVISIÓN SEMANAL MÁS COMPLETA + RECORDATORIOS
