@@ -7461,6 +7461,18 @@ Object.assign(ACT, {
 // copia extra cada vez que se sale de la app con cambios (además de la diaria)
 document.addEventListener("visibilitychange", () => { if (document.hidden && metaSync().sucio) seguroAntes(JSON.stringify(db), "al salir de la app"); });
 
+/* ===================== v47: cuadrícula 9×9 — pilar en verde con sus 8 acciones cumplidas, meta en verde con los 8 pilares ===================== */
+const pilarListo = (X, i) => (X.a[i] || []).every((t, j) => t && X.ok[`${i}-${j}`]) && (X.a[i] || []).length === 8;
+{ const bm = bloqueMan; bloqueMan = (m, X, b, grande) => { let h = bm(m, X, b, grande); const listos = [...Array(8).keys()].filter(i => pilarListo(X, i)), todo = listos.length === 8;
+    const verde = id => { h = h.replace(new RegExp(`class="man-c ([^"]*)" data-act="man-cel" data-id="${id}"`), (s, c) => `class="man-c ${c} verde" data-act="man-cel" data-id="${id}"`); };
+    if (b === 4) { listos.forEach(i => verde(`4-${ORD[i]}`)); if (todo) verde("4-4"); }
+    else { const pi = ORD.indexOf(b); if (listos.includes(pi)) { verde(`${b}-4`); h = h.replace('class="man-b ', 'class="man-b listo '); } }
+    if (b === 4 && todo) h = h.replace('class="man-b ', 'class="man-b listo '); return h; }; }
+{ const mm = metasMandala; metasMandala = () => { let h = mm(); try { const m = porId(db.metas, ui.manMeta) || db.metas[0], X = manDe(m), n = [...Array(8).keys()].filter(i => pilarListo(X, i)).length;
+    h = h.replace(/(<span class="chip">\d+ en marcha<\/span>)/, `$1<span class="chip ${n ? "verde" : ""}">${n === 8 ? "🏆 ¡Meta completada!" : `✅ ${n}/8 pilares completos`}</span>`); } catch {} return h; }; }
+{ const mo = ACT["man-ok"]; ACT["man-ok"] = el => { const r = mo(el); try { const m = porId(db.metas, ui.manMeta) || db.metas[0], X = manDe(m), [b, k] = ui.manSel.split("-").map(Number), c = celdaMan(m, X, b, k);
+    if (pilarListo(X, c.i)) { fiesta(80); aviso(`✅ ¡Pilar «${X.p[c.i] || c.i + 1}» completo!`); if ([...Array(8).keys()].every(i => pilarListo(X, i))) { fiesta(200); aviso("🏆 ¡Completaste toda tu meta!"); } } } catch {} return r; }; }
+
 window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
    v22: REVISIÓN SEMANAL MÁS COMPLETA + RECORDATORIOS

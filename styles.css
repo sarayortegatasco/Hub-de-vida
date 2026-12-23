@@ -1537,3 +1537,4 @@ body[data-fondo=flores] main{background-image:url("data:image/svg+xml,%3Csvg xml
 .hab-card.hecho .hab-top .chip{margin-right:78px}.hab-card.hecho b{color:#1E5A36}
 .hab-card:not(.hecho):not(.dejar):not(.descansa){box-shadow:0 0 0 2px var(--hc,var(--ro)) inset}
 .hab-resumen{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px}.hab-resumen span{padding:4px 12px;border-radius:999px;font-weight:700;font-size:.85rem}.hab-resumen .pend{background:var(--ro2);color:var(--vi)}.hab-resumen .ok{background:#DFF5E3;color:#1E5A36}
+.man-c.verde{background:#2E9E5B!important;color:#fff!important;border-color:#1E6B3D!important;font-weight:700}.man-c.verde b{color:#fff}.man-b.listo{outline:3px solid #2E9E5B;outline-offset:2px;border-radius:14px}.chip.verde{background:#DFF5E3;color:#1E5A36;border-color:#2E9E5B}
