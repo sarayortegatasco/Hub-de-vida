@@ -79,7 +79,9 @@ function lista(nombre, items, ph) {
     <form class="f" data-form="lista" data-l="${nombre}"><input name="t" placeholder="${ph}" required autocomplete="off"><button class="btn">+</button></form>`;
 }
 const getLista = n => n === "prioridades" ? db.prioridades : db.listas[n];
-const progMeta = m => { const t = m.acciones.length + m.hitos.length; return pct(m.acciones.filter(a => a.hecha).length + m.hitos.filter(a => a.hecha).length, t); };
+const progMeta = m => { const A = m.acciones || [], H = m.hitos || [], ya = new Set(A.map(a => a.t)), X = m.mandala || {}, celdas = [];
+  (X.a || []).forEach((r, i) => (r || []).forEach((t, j) => { if (t && !ya.has(t)) celdas.push(!!(X.ok || {})[`${i}-${j}`]); }));
+  return pct(A.filter(a => a.hecha).length + H.filter(a => a.hecha).length + celdas.filter(Boolean).length, A.length + H.length + celdas.length); };
 const lunes = d => masDias(d, -((fecha(d).getDay() + 6) % 7));
 const hechosSemana = (hb, d = hoy()) => { const l = lunes(d); let n = 0; for (let i = 0; i < 7; i++) if (hb.dias[masDias(l, i)]) n++; return n; };
 const frecH = hb => hb.frec || (+hb.meta >= 7 ? "diario" : "veces");
