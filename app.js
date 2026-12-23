@@ -2039,7 +2039,7 @@ Object.assign(ACT, {
   "pantalla-cerrar": () => { pantalla = null; pantallaFull(false); pintar(); return false; },
   "pt-editar": () => { const {c, id} = pantalla; pantalla = null; regAbierto = {c, id}; },
   "cap-ir": el => { ui.cap = el.dataset.id; pantalla.forzar = true; pintarPantalla(); document.querySelector("#pantalla .pantalla").scrollTop = 0; return false; },
-  "hoja-tam": el => { const p = hojaPref(); p.tam = Math.max(14, Math.min(30, (p.tam || 20) + +el.dataset.id)); localStorage.setItem(HOJA_K, JSON.stringify(p)); pantalla.forzar = true; pintarPantalla(); return false; },
+  "hoja-tam": el => { const p = hojaPref(); p.tam = Math.max(14, Math.min(30, (p.tam || 20) + +el.dataset.id)); localStorage.setItem(HOJA_K, JSON.stringify(p)); if (!pantalla) return; pantalla.forzar = true; pintarPantalla(); return false; },
   "hoja-tema": el => { const p = hojaPref(); p.tema = el.dataset.id; localStorage.setItem(HOJA_K, JSON.stringify(p)); if (!pantalla) return; pantalla.forzar = true; pintarPantalla(); return false; },
   "img-quitar": el => { const caja = el.closest(".campo-img"); caja.querySelector("input[type=hidden]").value = ""; caja.querySelector(".img-prev").innerHTML = `<span class="img-vacia">🖼️</span>`; el.remove(); return false; },
   "mundo-f": el => { ui.filtro.mundo = el.dataset.id; },
@@ -2445,7 +2445,7 @@ function vRevision() {
 Object.assign(ACT, {
   "mon-base": el => { db.ajustes.moneda = el.dataset.id; aviso("Ahora todo se suma en " + el.dataset.id); },
   tasas: () => { actualizarTasas(true); return false; },
-  "sin-abrir": () => { const t = ultTexto && document.body.contains(ultTexto) ? ultTexto : document.querySelector("#pantalla .pt-texto, .hoja-escritura"); if (t) ultTexto = t; panelSin(palabraSel(t)); return false; },
+  "sin-abrir": () => { const t = ultTexto && document.body.contains(ultTexto) ? ultTexto : document.querySelector("#pantalla .pt-texto, .esc-texto, .hoja-escritura"); if (t) ultTexto = t; panelSin(palabraSel(t)); return false; },
   "sin-cerrar": () => { document.getElementById("sinon").hidden = true; return false; },
   "sin-usar": el => {
     const s = el.dataset.id, t = ultTexto;
@@ -2586,7 +2586,7 @@ MONTAR.vol = () => {
     options: {maintainAspectRatio: false, scales: {x: {stacked: true}, y: {stacked: true, beginAtZero: true, ticks: {callback: v => v + " h"}}}}});
 };
 Object.assign(VISTAS, {vol: vVol});
-{ const subOrig = ACT.sub; ACT.sub = el => { const r = subOrig(el); if (el.dataset.s === "libro" && el.dataset.id === "Escribir" && col("capitulos").length) setTimeout(() => ACT.pantalla({dataset: {modo: "escribir"}}), 0); return r; }; }
+/* v52: ya no salta solo a pantalla completa al entrar a Escribir */
 try { if (volSemilla2()) guardar(); } catch (err) { console.warn(err); }
 
 /* =========================================================
@@ -7541,11 +7541,53 @@ Object.assign(ACT, {
   "lib-borrar": el => doble(el, "¿Borrar el libro y todo su contenido? Toca otra vez", () => { const id = el.dataset.id; if (id === "principal") return; db.libros = (db.libros || []).filter(l => l.id !== id); LIB_COLS.forEach(k => { db.c[k] = col(k).filter(x => x.lib !== id); }); db.moodboard = (db.moodboard || []).filter(x => x.lib !== id); localStorage.setItem("hub:libroAct", "principal"); guardar(); pintar(); aviso("Libro borrado"); })
 });
 
-/* ===================== v51: fichas de Mi libro en pantalla completa ===================== */
-{ const mr = modalReg; modalReg = (o, ...x) => { const h = mr(o, ...x); if (!h || !LIB_COLS.includes(o.c)) return h;
-    const esc2 = o.c === "capitulos" && o.id ? `<button type="button" class="btn ro" data-act="cap-escribir" data-modo="escribir" data-id="${o.id}">✍ Escribir este capítulo</button>` : "";
-    return `<div class="reg-grande">${h}${esc2 ? `<div class="rg-esc">${esc2}</div>` : ""}</div>`; }; }
-ACT["cap-escribir"] = el => { regAbierto = null; $modal.hidden = true; return ACT.pantalla(el); };
+/* ===================== v52: Mi libro grande dentro de la página (sin saltar a pantalla completa) ===================== */
+function libFichaHTML() { const F = ui.libFicha; let h = modalReg(F); if (!h) { ui.libFicha = null; return ""; }
+  h = h.replace(/<button class="x" data-act="cerrar"[^>]*>✕<\/button>/, `<button type="button" class="btn cl mini" data-act="lib-ficha-cerrar">← Volver</button>`);
+  const esc2 = F.c === "capitulos" && F.id ? `<div class="fila-btn" style="margin-top:12px"><button type="button" class="btn ro" data-act="cap-escribir" data-id="${F.id}">✍ Escribir este capítulo</button></div>` : "";
+  return `<section class="t s12 ficha-lib">${h}${esc2}</section>`; }
+function escribirHTML(caps) { const c = porId(caps, ui.cap) || caps[0]; ui.cap = c.id; const pref = hojaPref(), tema = pref.tema || "papel", tam = pref.tam || 20, L = db.libro || {}, ses = L.sesiones || {};
+  const pal = palabras(c.texto), res = palabras(c.resumen);
+  return `<section class="t s12 esc-in tema-${tema}" style="--tam:${tam}px">
+    <div class="esc-barra"><select data-act="cap-sel" aria-label="Capítulo">${caps.map((x, j) => `<option value="${x.id}" ${x.id === c.id ? "selected" : ""}>${x.orden || j + 1}. ${esc(x.titulo)}</option>`).join("")}</select>
+      <span class="chip am cont-pal">${num(pal)} palabras</span><span class="chip">Hoy: <b class="pal-hoy">${num(ses[hoy()] || 0)}</b></span><span class="sp"></span>
+      <button class="btn cl mini" data-act="sin-abrir">🔎 Sinónimos</button><button class="btn cl mini" data-act="hoja-tam" data-id="-2" aria-label="Letra más pequeña">A−</button><button class="btn cl mini" data-act="hoja-tam" data-id="2" aria-label="Letra más grande">A+</button>
+      <span class="seg">${TEMAS_HOJA.map(([t, ic, n]) => `<button class="${t === tema ? "on" : ""}" data-act="hoja-tema" data-id="${t}" aria-label="Modo ${n}" title="${n}">${ic}</button>`).join("")}</span>
+      <button class="btn cl mini" data-act="pantalla" data-modo="leer" data-id="${c.id}">📖 Leer</button><button class="btn cl mini" data-act="pantalla" data-modo="escribir" data-id="${c.id}" title="Pantalla completa">⤢</button></div>
+    <h2 class="esc-tit">${esc(c.titulo)}${c.pov ? ` <small>· narra ${esc(c.pov)}</small>` : ""}</h2>
+    ${!pal && res > 30 ? `<div class="aviso-esc">Tu texto de este capítulo está en el campo <b>Resumen</b> (${num(res)} palabras). <button class="btn mini am" data-act="cap-res-a-hoja" data-id="${c.id}">Copiarlo aquí a la hoja</button> <small>El resumen no se borra.</small></div>` : ""}
+    <textarea class="esc-texto" data-libro="${c.id}" placeholder="Érase una vez…">${esc(c.texto || "")}</textarea>
+    <div class="fila-btn"><small class="sub">Se guarda solo mientras escribes.</small><span class="sp"></span>${btnNuevo("capitulos", "+ Capítulo", "cl mini")}<button class="btn cl mini" data-act="cap-rec" data-id="${c.id}">🛟 Buscar versiones anteriores</button></div>
+    ${libRecHTML(c)}</section>`; }
+async function capBuscarCopias(id, tit) { const out = [], fuentes = [];
+  try { (await copiasLista()).forEach(c => fuentes.push({de: `Copia del ${fLarga(c.d)}`, t: c.t, json: c.json})); } catch {}
+  try { ((await baseLeer("seg")) || []).forEach(c => fuentes.push({de: `Guardado ${c.motivo}`, t: c.t, json: c.json})); } catch {}
+  try { const b = await baseLeer(); if (b) fuentes.push({de: "Última sincronización de este dispositivo", t: "", json: b}); } catch {}
+  for (const F of fuentes) { let d; try { d = JSON.parse(F.json); } catch { continue; }
+    ((d.c || {}).capitulos || []).filter(x => x.id === id || (tit && x.titulo === tit)).forEach(x => { const n = palabras(x.texto); if (n) out.push({de: F.de, t: F.t, n, texto: x.texto}); }); }
+  const vistos = new Set(); return out.filter(x => !vistos.has(x.texto) && vistos.add(x.texto)).sort((a, b) => b.n - a.n); }
+function libRecHTML(c) { const R = ui.capRec; if (!R || R.id !== c.id) return "";
+  if (R.cargando) return `<p class="sub">🔎 Buscando versiones de este capítulo en las copias de este dispositivo…</p>`;
+  return `<div class="lib-rec"><h3>🛟 Versiones guardadas de «${esc(c.titulo)}»</h3>${R.l.length ? `<ul class="lista">${R.l.map((x, i) => `<li><span class="txt"><b>${num(x.n)} palabras</b> · <small>${esc(x.de)}${x.t ? " · " + new Date(x.t).toLocaleString("es", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}) : ""}</small><br><small>${esc(x.texto.slice(0, 160))}…</small></span><button class="btn mini am" data-act="cap-rec-usar" data-i="${i}">Recuperar</button></li>`).join("")}</ul><p class="sub">«Recuperar» no borra lo que tienes ahora: si la hoja ya tiene texto, la versión recuperada se agrega al final.</p>` : `<p class="vacio">No encontré versiones con texto en las copias de este dispositivo. Prueba abriendo esto en tu otro dispositivo.</p>`}<button class="btn cl mini" data-act="cap-rec-cerrar">Cerrar</button></div>`; }
+{ const vl = VISTAS.libro; VISTAS.libro = (...x) => { const S = ["Resumen", "Escribir", "Capítulos", "Personajes", "Línea de tiempo", "Mundo", "Moodboard"];
+    if (ui.libFicha) return barraLibros() + conLibro(() => subtabs("libro", S) + libFichaHTML());
+    if (subDe("libro", S) === "Escribir") { const h = conLibro(() => { const caps = capsOrden(); return caps.length ? subtabs("libro", S) + escribirHTML(caps) : null; }); if (h) return barraLibros() + h; }
+    return vl(...x); }; }
+{ const ab = ACT["reg-abrir"], nu = ACT["reg-nuevo"], es = c => actual === "libro" && LIB_COLS.includes(c);
+  ACT["reg-abrir"] = el => { if (!es(el.dataset.c)) return ab(el); ui.libFicha = {c: el.dataset.c, id: el.dataset.id}; regAbierto = null; scrollTo(0, 0); };
+  ACT["reg-nuevo"] = el => { if (!es(el.dataset.c)) return nu(el); ui.libFicha = {c: el.dataset.c, id: null, preset: el.dataset.k ? {[el.dataset.k]: el.dataset.v} : {}}; regAbierto = null; scrollTo(0, 0); };
+  const rb = ACT["reg-borrar"]; ACT["reg-borrar"] = el => { const r = rb(el); if (el.closest(".ficha-lib") && !porId(col(el.dataset.c), el.dataset.id)) ui.libFicha = null; return r; }; }
+{ const r0 = FORM.reg; FORM.reg = (d, f) => { const enF = f.closest(".ficha-lib"), out = r0(d, f); if (enF) { ui.libFicha = null; $modal.hidden = true; regAbierto = null; } return out; }; }
+{ const ir0 = ir; ir = (...x) => { ui.libFicha = null; return ir0(...x); }; const sb = ACT.sub; ACT.sub = el => { if (el.dataset.s === "libro") ui.libFicha = null; return sb(el); }; }
+Object.assign(ACT, {
+  "lib-ficha-cerrar": () => { ui.libFicha = null; },
+  "cap-escribir": el => { ui.libFicha = null; ui.cap = el.dataset.id; ui.sub.libro = "Escribir"; scrollTo(0, 0); },
+  "cap-res-a-hoja": el => { const c = porId(col("capitulos"), el.dataset.id); if (!c || palabras(c.texto)) return false; c.texto = c.resumen; aviso("Listo: tu texto ya está en la hoja"); },
+  "cap-rec": el => { const c = porId(col("capitulos"), el.dataset.id); ui.capRec = {id: el.dataset.id, cargando: 1}; capBuscarCopias(el.dataset.id, c?.titulo).then(l => { ui.capRec = {id: el.dataset.id, l}; pintar(); }); return false; },
+  "cap-rec-cerrar": () => { ui.capRec = null; },
+  "cap-rec-usar": el => { const R = ui.capRec, x = R?.l?.[+el.dataset.i], c = R && porId(col("capitulos"), R.id); if (!x || !c) return false;
+    c.texto = c.texto && c.texto.trim() ? c.texto.trimEnd() + "\n\n— Recuperado —\n\n" + x.texto : x.texto; ui.capRec = null; aviso("🛟 Capítulo recuperado"); }
+});
 
 window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
