@@ -6915,7 +6915,7 @@ function estimarComida(txt, m = "a", tam = "Normal") { const t = sinTilde(String
   const usadas = new Set(); COMPON.forEach(([nom, key, g]) => { const pal = sinTilde(nom.toLowerCase()).split(/[ /()]+/).filter(w => w.length > 3), nuevas = pal.filter(w => t.includes(w) && !usadas.has(w)); if (nuevas.length) { const N = NUT[key]; if (!N) return; pal.forEach(w => usadas.add(w)); hay++; N.forEach((v, j) => tot[j] += v * g * k / 100); } });
   if (!hay) { const b = BASE_MOM[m] || BASE_MOM.a; return {kcal: b[0] * k, p: b[1] * k, c: b[2] * k, g: b[3] * k, est: true, gramos: Math.round((m === "s" ? 150 : 380) * k)}; }
   return {kcal: tot[0], p: tot[1], c: tot[2], g: tot[3], est: true}; }
-{ const fa = formAgregar; formAgregar = () => fa().replace('<label class="campo">Calorías<input type="number" name="kcal" placeholder="si las sabes"></label>', `<label class="campo">Tamaño de la porción<select name="tam">${Object.keys(TAM_E).map(t => `<option ${t === "Normal" ? "selected" : ""}>${t}</option>`).join("")}</select></label><label class="campo">Calorías<input type="number" name="kcal" placeholder="si no las sabes, las calculo"></label>`); }
+{ const fa = formAgregar; formAgregar = () => fa().replace('<label class="campo">Calorías<input type="number" name="kcal" placeholder="si las sabes"></label>', `<label class="campo">¿Cuántas porciones?<input type="number" name="por" value="1" min="0.25" step="0.25" inputmode="decimal"></label><label class="campo">Tamaño de la porción<select name="tam">${Object.keys(TAM_E).map(t => `<option ${t === "Normal" ? "selected" : ""}>${t}</option>`).join("")}</select></label><label class="campo">Calorías<input type="number" name="kcal" placeholder="si no las sabes, las calculo"></label>`); }
 { const fm = FORM["reg-manual"]; FORM["reg-manual"] = (d, f) => { if (!+d.kcal && !+d.p && !+d.c && !+d.g) { const e = estimarComida(d.n, d.m, d.tam); agregarReg({m: d.m, tipo: "manual", n: d.n.trim() + (d.tam && d.tam !== "Normal" ? ` (${d.tam.toLowerCase()})` : ""), kcal: e.kcal, p: e.p, c: e.c, g: e.g, est: true}); aviso(`Registrado ✓ Calculé ≈ ${Math.round(e.kcal)} kcal por el tamaño`); return; } fm(d, f); }; }
 DEF.recetas.campos.splice(3, 0, F("porcion", "Tamaño de la porción", "sel", {o: ["Normal", "Pequeña", "Grande"]}));
 { const mc = macros; macros = (p, por = 1) => { const m = mc(p, por); if (m || !p?.uid) return m; const r = porId(col("recetas"), p.uid); if (!r) return null; const mo = (p.cuando || [])[0] || "a", e = estimarComida(r.n + " " + (r.ing || ""), mo, r.porcion || "Normal"); return {kcal: e.kcal * por, p: e.p * por, c: e.c * por, g: e.g * por, est: true}; }; }
@@ -7244,6 +7244,11 @@ const ALIM = [
   ["arepa de huevo", "Arepa de huevo", "1 unidad", 380, 12, 35, 21],
   ["arepa", "Arepa", "1 mediana", 180, 4, 35, 3, "¿Con qué?", [["Sola", 1], ["Con mantequilla", 1.35], ["Con queso", 1.6], ["Con huevo", 1.7]]],
   ["pandebono", "Pandebono", "1 unidad", 150, 5, 18, 7], ["bunuelo", "Buñuelo", "1 unidad", 170, 5, 16, 10], ["almojabana", "Almojábana", "1 unidad", 160, 6, 20, 6],
+  ["sandwich de jamon", "Sándwich de jamón y queso", "1 unidad", 350, 18, 30, 17, "¿Cómo era?", [["Pan blanco", 1], ["Pan integral", .92], ["Gratinado o con mantequilla", 1.3]]],
+  ["sandwich de pollo", "Sándwich de pollo", "1 unidad", 380, 25, 32, 16, "¿Tenía salsa?", [["Sin salsa", .9], ["Con salsa o mayonesa", 1.15]]], ["sandwich de atun", "Sándwich de atún", "1 unidad", 340, 22, 30, 14],
+  ["sandwich de queso", "Sándwich de queso", "1 unidad", 300, 13, 30, 14, "¿Cómo era?", [["Pan blanco", 1], ["Pan integral", .92], ["Gratinado o con mantequilla", 1.3]]],
+  ["sandwich", "Sándwich", "1 unidad", 330, 15, 32, 15, "¿Cómo era?", [["Pan blanco", 1], ["Pan integral", .92], ["Gratinado o con mantequilla", 1.3]]], ["sanduche", "Sándwich", "1 unidad", 330, 15, 32, 15], ["wrap", "Wrap", "1 unidad", 350, 18, 35, 14],
+  ["croissant", "Croissant", "1 unidad", 270, 5, 30, 14], ["tostada", "Tostada", "1 unidad", 100, 3, 18, 2], ["galleta de soda", "Galletas de soda", "1 paquete", 130, 3, 21, 4],
   ["pan", "Pan", "1 porción (60 g)", 160, 5, 30, 2, "¿Qué pan?", [["Blanco", 1], ["Integral", .9], ["Pan dulce / croissant", 1.6]]],
   ["perico", "Huevos pericos", "2 huevos", 220, 13, 4, 17], ["huevo", "Huevo", "1 unidad", 75, 6, .5, 5, "¿Cómo lo preparaste?", [["Cocido", 1], ["Frito", 1.4], ["Revuelto", 1.3]]],
   ["calentado", "Calentado", "1 plato", 450, 15, 60, 15], ["changua", "Changua", "1 plato", 220, 12, 12, 13], ["tamal", "Tamal", "1 unidad", 450, 18, 40, 24],
@@ -7275,13 +7280,17 @@ const ALIM = [
   ["cerveza", "Cerveza", "1 botella", 150, 1, 13, 0], ["vino", "Vino", "1 copa", 125, 0, 4, 0], ["coctel", "Cóctel", "1 vaso", 220, 0, 25, 0]
 ];
 const NUM_E = {un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, media: .5, medio: .5};
-const STOP_E = new Set("con de del la el los las y un una uno en me comi hoy para al a por mi tome vaso taza plato porcion pocillo copa poco poquito tambien sin dos tres media medio cuatro que su sus lo le mas".split(" "));
+const STOP_E = new Set("con de del la el los las y un una uno en me comi hoy para al a por x vece veces mi tome vaso taza plato porcion pocillo copa poco poquito tambien sin dos tres media medio cuatro que su sus lo le mas".split(" "));
 const singE = w => w.length > 4 && /es$/.test(w) && !/(ces|ses)$/.test(w) ? w.slice(0, -2) : w.length > 3 && /s$/.test(w) ? w.slice(0, -1) : w;
 const normE = s => sinTilde(String(s || "")).toLowerCase().replace(/[^a-zñ0-9.,\s]/g, " ").split(/\s+/).filter(Boolean).map(singE);
 function analizarTexto(txt) { const W = normE(txt), usado = new Array(W.length).fill(false), out = [];
   const claves = ALIM.map((a, i) => [a[0].split(" ").map(singE), i]).sort((a, b) => b[0].length - a[0].length);
   for (const [k, ai] of claves) for (let i = 0; i + k.length <= W.length; i++) { if (k.some((w, j) => usado[i + j] || W[i + j] !== w)) continue;
     k.forEach((_, j) => usado[i + j] = true); let q = 1; for (let b = i - 1; b >= Math.max(0, i - 3); b--) { const w = W[b], n = NUM_E[w] ?? (/^\d+([.,]\d+)?$/.test(w) ? +w.replace(",", ".") : null); if (n != null) { q = n; usado[b] = true; break; } if (!["vaso", "taza", "plato", "porcion", "pocillo", "copa", "de", "lata", "presa", "tajada", "unidad"].includes(w)) break; }
+    { const f = i + k.length, w1 = W[f], w2 = W[f + 1], nn = w => NUM_E[w] ?? (/^\d+([.,]\d+)?$/.test(w || "") ? +w.replace(",", ".") : null);
+      if (/^x\d+([.,]\d+)?$/.test(w1 || "")) { q *= +w1.slice(1).replace(",", "."); usado[f] = true; }
+      else if ((w1 === "x" || w1 === "por") && nn(w2) != null) { q *= nn(w2); usado[f] = usado[f + 1] = true; }
+      else if (nn(w1) != null && w2 === "vece") { q *= nn(w1); usado[f] = usado[f + 1] = true; } }
     out.push({a: ai, q, r: Math.max(0, (ALIM[ai][8] || []).findIndex(o => o[1] === 1)), pos: i}); }
   out.sort((x, y) => x.pos - y.pos);
   const resto = W.filter((w, i) => !usado[i] && !STOP_E.has(w) && !/^\d/.test(w) && w.length > 2);
@@ -7290,14 +7299,14 @@ function totalesE(E, tam = "Normal") { const k = TAM_E[tam] || 1, T = {kcal: 0, 
   (E.ia ? E.ia.items : E.items).forEach(it => { if (E.ia) { ["kcal", "p", "c", "g"].forEach(m => T[m] += (+it[m] || 0) * k); return; } const A = ALIM[it.a], f = A[8] ? A[8][it.r ?? 0][1] : 1; T.kcal += A[3] * it.q * f * k; T.p += A[4] * it.q * Math.min(f, 1.2) * k; T.c += A[5] * it.q * f * k; T.g += A[6] * it.q * (f > 1 ? f * 1.4 : f) * k; });
   return T; }
 function estVivoHTML() { const E = ui.estV; if (!E || !E.txt?.trim()) return `<p class="sub">Escribe lo que comiste, por ejemplo «una papa rellena y un vaso de salpicón», y te calculo las calorías al instante.</p>`;
-  const tam = document.querySelector("[data-form=reg-manual] [name=tam]")?.value || "Normal", T = totalesE(E, tam);
+  const tam = document.querySelector("[data-form=reg-manual] [name=tam]")?.value || "Normal", porM = +document.querySelector("[data-form=reg-manual] [name=por]")?.value || 1, T0 = totalesE(E, tam), T = Object.fromEntries(Object.entries(T0).map(([k, v]) => [k, v * porM]));
   const filas = E.ia ? E.ia.items.map(it => `<li><span class="txt"><b>${esc(it.n)}</b><br><small>${esc(it.cant || "")}</small></span><span class="est-k">${Math.round(it.kcal)} kcal</span></li>`).join("")
     : E.items.map((it, i) => { const A = ALIM[it.a]; return `<li><span class="txt"><b>${A[1]}</b><br><small>${A[2]} ≈ ${Math.round(A[3] * (A[8] ? A[8][it.r ?? 0][1] : 1))} kcal</small>${A[7] ? `<div class="est-q"><small>${A[7]}</small> ${A[8].map(([o], j) => `<button type="button" class="chip ${(it.r ?? 0) === j ? "on" : ""}" data-act="est-r" data-i="${i}" data-j="${j}">${o}</button>`).join("")}</div>` : ""}</span>
       <span class="est-cant"><button type="button" data-act="est-q" data-i="${i}" data-d="-0.5">−</button><b>${String(it.q).replace(".", ",")}</b><button type="button" data-act="est-q" data-i="${i}" data-d="0.5">+</button></span></li>`; }).join("");
   const preg = E.ia?.preguntas?.length ? `<div class="est-preg">${E.ia.preguntas.map((p, i) => `<p><b>${esc(p.q)}</b></p><div class="chips">${(p.ops || []).map(o => `<button type="button" class="chip ${E.resp?.[i] === o ? "on" : ""}" data-act="est-resp" data-i="${i}" data-o="${esc(o)}">${esc(o)}</button>`).join("")}</div>`).join("")}${Object.keys(E.resp || {}).length ? `<button type="button" class="btn ro mini" data-act="est-ia">Recalcular con mis respuestas</button>` : ""}</div>` : "";
   return `<div class="est-box">${E.cargando ? `<p class="sub">✨ Calculando con IA…</p>` : ""}${filas ? `<ul class="lista est-l">${filas}</ul>` : `<p class="sub">No reconocí esa comida en mi lista.</p>`}
     ${!E.ia && E.resto?.length ? `<p class="sub">🤔 No sé cuánto tiene «${esc(E.resto.join(" "))}». ${gemKey() ? "Pídele a la IA que lo calcule 👇" : "Escribe las calorías si las sabes, o pon tu clave de Gemini en Nutrición → foto del plato."}</p>` : ""}${preg}
-    ${filas ? `<div class="est-tot"><div><b>${Math.round(T.kcal)}</b><small>kcal</small></div><div><b>${Math.round(T.p)} g</b><small>proteína</small></div><div><b>${Math.round(T.c)} g</b><small>carbos</small></div><div><b>${Math.round(T.g)} g</b><small>grasa</small></div></div><p class="sub">Aproximado${E.ia ? " por la IA" : ""}${tam !== "Normal" ? ` · porción ${tam.toLowerCase()}` : ""}. Si sabes los valores exactos, escríbelos abajo.</p>` : ""}
+    ${filas ? `<div class="est-tot"><div><b>${Math.round(T.kcal)}</b><small>kcal</small></div><div><b>${Math.round(T.p)} g</b><small>proteína</small></div><div><b>${Math.round(T.c)} g</b><small>carbos</small></div><div><b>${Math.round(T.g)} g</b><small>grasa</small></div></div><p class="sub">Aproximado${E.ia ? " por la IA" : ""}${porM !== 1 ? ` · × ${String(porM).replace(".", ",")} porciones` : ""}${tam !== "Normal" ? ` · porción ${tam.toLowerCase()}` : ""}. Si sabes los valores exactos, escríbelos abajo.</p>` : ""}
     <div class="fila-btn">${gemKey() ? `<button type="button" class="btn cl mini" data-act="est-ia">✨ ${E.ia ? "Volver a calcular" : "Calcular con IA (más preciso)"}</button>` : ""}${E.ia ? `<button type="button" class="enlace-b" data-act="est-local">Usar mi lista</button>` : ""}</div></div>`; }
 const pintarEst = () => { const b = document.getElementById("est-vivo"); if (b) b.innerHTML = estVivoHTML(); };
 async function estIA() { const E = ui.estV; if (!E?.txt?.trim() || !gemKey()) return; E.cargando = 1; pintarEst();
@@ -7310,7 +7319,8 @@ async function estIA() { const E = ui.estV; if (!E?.txt?.trim() || !gemKey()) re
     return h; }; }
 document.addEventListener("input", e => { const t = e.target; if (t.matches?.("[data-form=reg-manual] [name=n]")) { const old = ui.estV || {}, A = analizarTexto(t.value);
     A.items.forEach(it => { const o = old.items?.find(x => x.a === it.a); if (o) it.r = o.r; }); ui.estV = {txt: t.value, ...A}; clearTimeout(window.__est); window.__est = setTimeout(pintarEst, 250); } });
-document.addEventListener("change", e => { if (e.target.matches?.("[data-form=reg-manual] [name=tam]")) pintarEst(); });
+document.addEventListener("change", e => { if (e.target.matches?.("[data-form=reg-manual] [name=tam], [data-form=reg-manual] [name=por]")) pintarEst(); });
+document.addEventListener("input", e => { if (e.target.matches?.("[data-form=reg-manual] [name=por]")) pintarEst(); });
 Object.assign(ACT, {
   "est-q": el => { const it = ui.estV?.items[+el.dataset.i]; if (it) it.q = Math.max(.5, it.q + +el.dataset.d); pintarEst(); return false; },
   "est-r": el => { const it = ui.estV?.items[+el.dataset.i]; if (it) it.r = +el.dataset.j; pintarEst(); return false; },
@@ -7498,6 +7508,9 @@ Object.assign(ACT, {
   "reg-dup": el => { const x = porId(regC(), el.dataset.id); if (x) { const {id, ...r} = x; regC().push({...r, id: uid(), d: hoy()}); ui.regEd = null; aviso("Registrada también para hoy ✓"); } }
 });
 
+/* v49: porciones en «Otra cosa» */
+{ const fm0 = FORM["reg-manual"]; FORM["reg-manual"] = (d, f) => { const k = +d.por || 1, n0 = regC().length; fm0(d, f); const nuevo = regC().length > n0 ? regC()[regC().length - 1] : null;
+    if (nuevo && k !== 1) { ["kcal", "p", "c", "g"].forEach(m => nuevo[m] = r1m((nuevo[m] || 0) * k)); nuevo.por = k; aviso(`Registrado ✓ × ${String(k).replace(".", ",")} porciones ≈ ${Math.round(nuevo.kcal)} kcal`); } }; }
 window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
    v22: REVISIÓN SEMANAL MÁS COMPLETA + RECORDATORIOS
