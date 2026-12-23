@@ -7541,6 +7541,12 @@ Object.assign(ACT, {
   "lib-borrar": el => doble(el, "¿Borrar el libro y todo su contenido? Toca otra vez", () => { const id = el.dataset.id; if (id === "principal") return; db.libros = (db.libros || []).filter(l => l.id !== id); LIB_COLS.forEach(k => { db.c[k] = col(k).filter(x => x.lib !== id); }); db.moodboard = (db.moodboard || []).filter(x => x.lib !== id); localStorage.setItem("hub:libroAct", "principal"); guardar(); pintar(); aviso("Libro borrado"); })
 });
 
+/* ===================== v51: fichas de Mi libro en pantalla completa ===================== */
+{ const mr = modalReg; modalReg = (o, ...x) => { const h = mr(o, ...x); if (!h || !LIB_COLS.includes(o.c)) return h;
+    const esc2 = o.c === "capitulos" && o.id ? `<button type="button" class="btn ro" data-act="cap-escribir" data-modo="escribir" data-id="${o.id}">✍ Escribir este capítulo</button>` : "";
+    return `<div class="reg-grande">${h}${esc2 ? `<div class="rg-esc">${esc2}</div>` : ""}</div>`; }; }
+ACT["cap-escribir"] = el => { regAbierto = null; $modal.hidden = true; return ACT.pantalla(el); };
+
 window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
    v22: REVISIÓN SEMANAL MÁS COMPLETA + RECORDATORIOS
