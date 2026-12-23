@@ -7475,6 +7475,29 @@ const pilarListo = (X, i) => (X.a[i] || []).every((t, j) => t && X.ok[`${i}-${j}
 { const mo = ACT["man-ok"]; ACT["man-ok"] = el => { const r = mo(el); try { const m = porId(db.metas, ui.manMeta) || db.metas[0], X = manDe(m), [b, k] = ui.manSel.split("-").map(Number), c = celdaMan(m, X, b, k);
     if (pilarListo(X, c.i)) { fiesta(80); aviso(`✅ ¡Pilar «${X.p[c.i] || c.i + 1}» completo!`); if ([...Array(8).keys()].every(i => pilarListo(X, i))) { fiesta(200); aviso("🏆 ¡Completaste toda tu meta!"); } } } catch {} return r; }; }
 
+/* ===================== v48: editar una comida ya registrada en Nutrición ===================== */
+{ const lr = listaReg; listaReg = (d, ed = true) => { let h = lr(d, ed); if (!ed) return h;
+    regC().filter(x => x.d === d).forEach(x => { const btn = `<button class="x" data-act="reg-x" data-id="${x.id}">✕</button>`, ab = ui.regEd === x.id;
+      const form = ab ? `<form class="f fg reg-edf" data-form="reg-ed" data-id="${x.id}"><label class="campo full">¿Qué comiste?<input name="n" value="${esc(x.n)}" required></label>
+        <label class="campo">Momento<select name="m">${MOMENTOS.map(([k, t, ic]) => `<option value="${k}" ${k === x.m ? "selected" : ""}>${ic} ${t}</option>`).join("")}</select></label>
+        <label class="campo">Día<input type="date" name="d" value="${x.d}" max="${hoy()}"></label>
+        <label class="campo">Porciones<input type="number" name="por" step="0.25" min="0.25" value="${x.por || 1}"></label>
+        <label class="campo">Calorías<input type="number" name="kcal" step="any" value="${Math.round(x.kcal || 0)}"></label><label class="campo">Proteína g<input type="number" name="p" step="any" value="${Math.round(x.p || 0)}"></label>
+        <label class="campo">Carbohidratos g<input type="number" name="c" step="any" value="${Math.round(x.c || 0)}"></label><label class="campo">Grasa g<input type="number" name="g" step="any" value="${Math.round(x.g || 0)}"></label>
+        <p class="sub full">Si cambias las porciones, recalculo calorías y nutrientes solos. Si escribes otros valores, uso los tuyos.</p>
+        <div class="fila-btn full"><button class="btn ma">Guardar cambios</button><button type="button" class="btn cl" data-act="reg-dup" data-id="${x.id}">Repetir hoy</button><button type="button" class="btn cl" data-act="reg-edc">Cancelar</button></div></form>` : "";
+      h = h.replace(btn, `<button class="ib reg-edb" data-act="reg-edit" data-id="${x.id}" aria-label="Editar">${ab ? "▴" : "✏️"}</button>${btn}${form}`); });
+    return h; }; }
+FORM["reg-ed"] = (d, f) => { const x = porId(regC(), f.dataset.id); if (!x) return; const viejo = x.por || 1, nuevo = +d.por || 1, k = nuevo / viejo, igual = ["kcal", "p", "c", "g"].every(m => Math.round(+d[m] || 0) === Math.round(x[m] || 0));
+  x.n = d.n.trim() || x.n; x.m = d.m; x.d = d.d || x.d; x.por = nuevo;
+  ["kcal", "p", "c", "g"].forEach(m => x[m] = r1m(igual ? (x[m] || 0) * k : +d[m] || 0)); if (!igual) delete x.est;
+  ui.regEd = null; aviso(x.d !== hoy() ? `Guardado ✓ (movida al ${fCorta(x.d)})` : "Guardado ✓"); };
+Object.assign(ACT, {
+  "reg-edit": el => { ui.regEd = ui.regEd === el.dataset.id ? null : el.dataset.id; },
+  "reg-edc": () => { ui.regEd = null; },
+  "reg-dup": el => { const x = porId(regC(), el.dataset.id); if (x) { const {id, ...r} = x; regC().push({...r, id: uid(), d: hoy()}); ui.regEd = null; aviso("Registrada también para hoy ✓"); } }
+});
+
 window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
    v22: REVISIÓN SEMANAL MÁS COMPLETA + RECORDATORIOS
