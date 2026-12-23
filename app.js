@@ -4941,7 +4941,7 @@ function metasLinea() {
   const porMes = MESES.map((n, i) => { const mm = `${Y}-${String(i + 1).padStart(2, "0")}`;
     const it = [...db.metas.flatMap(m => m.hitos.filter(h => h.f?.startsWith(mm)).map(h => ({f: h.f, t: h.t, m, ok: h.hecha, ic: h.hecha ? "✅" : "🏁"}))),
       ...db.metas.filter(m => m.f?.startsWith(mm)).map(m => ({f: m.f, t: "Fecha límite: " + m.t, m, ok: progMeta(m) === 100, ic: "🎯"}))].sort((a, b) => a.f.localeCompare(b.f));
-    return it.length ? `<div class="tl-mes"><h3>${n}</h3><ul>${it.map(x => `<li class="${x.ok ? "ok" : ""}" data-act="meta-abrir" data-id="${x.m.id}"><span class="tl-dot" style="background:${tonoM(x.m)[0]}"></span><b>${fCorta(x.f)}</b> ${x.ic} ${esc(x.t)}</li>`).join("")}</ul></div>` : ""; }).join("");
+    return it.length ? `<div class="tl-mes"><h3>${n}</h3><ul>${it.map(x => `<li class="${x.ok ? "ok" : ""}" data-act="meta-abrir" data-id="${x.m.id}"><span class="tl-dot" style="background:${tonoM(x.m)[0]}"></span><b class="tl-f">${fCorta(x.f)}</b><span class="tl-ic">${x.ic}</span><span class="tl-tx">${x.t.startsWith("Fecha límite: ") ? `${esc(x.t.slice(14))}<small>Fecha límite</small>` : `${esc(x.t)}<small>Hito · ${esc(x.m.t)}</small>`}</span></li>`).join("")}</ul></div>` : ""; }).join("");
   return `<div class="filtros s12x">${["Todas", ...AREAS].map(a => `<button class="${ui.area === a ? "on" : ""}" data-act="area" data-id="${a}">${a}</button>`).join("")}</div>
   <section class="t s12 tl-t"><h2>Mi ${Y} en una línea <span class="sub">Cada barra va de cuando empiezas a la fecha límite · los rombos son hitos</span></h2>
     <div class="tl-scroll"><div class="tl">
