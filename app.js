@@ -3718,7 +3718,7 @@ function tarjetaCrear(h) {
   return `<div class="hab-card ${hecho ? "hecho" : ""}" style="--hc:${h.color || PAL.ro}"><div class="hab-top"><div><b>${esc(h.t)}</b>${h.identidad ? `<small class="hab-id">🪪 ${esc(h.identidad)}</small>` : ""}</div><span class="chip ${n >= m ? "am" : ""}">${n}/${m} sem</span></div>
     ${h.cuando ? `<p class="hab-ancla">🔗 ${esc(h.cuando)}</p>` : ""}
     ${!hecho && !ayer && Object.keys(h.dias).length ? `<p class="hab-alerta">🚫 Ayer no lo hiciste: hoy no falles dos veces${h.minimo ? ` (basta con: ${esc(h.minimo)})` : ""}</p>` : ""}
-    <div class="fila-btn"><button class="btn ${hecho && !min ? "am" : "ro"}" data-act="hab-hoy" data-id="${h.id}">${hecho && !min ? "✓ ¡Hecho hoy!" : "Lo hice hoy"}</button>${h.minimo ? `<button class="btn ${min ? "am" : "cl"} mini" data-act="hab-min" data-id="${h.id}" title="${esc(h.minimo)}">${min ? "✓ " : ""}Versión mínima</button>` : ""}<span class="hab-racha">🔥 ${racha} día${racha === 1 ? "" : "s"}</span></div>
+    <div class="fila-btn"><button class="btn ${hecho && !min ? "am" : "ro"}" data-act="hab-hoy" data-id="${h.id}">${hecho && !min ? "✓ ¡Hecho hoy!" : "Lo hice hoy"}</button>${h.minimo ? `<button class="btn ${hecho ? "am" : "cl"} mini" data-act="hab-min" data-id="${h.id}" title="${esc(h.minimo)}">${hecho ? "✓ " : ""}Versión mínima</button>` : ""}<span class="hab-racha">🔥 ${racha} día${racha === 1 ? "" : "s"}</span></div>
     <div class="hab-puntos">${Array.from({length: 14}, (_, i) => masDias(hoy(), i - 13)).map(d => `<i class="${h.dias[d] ? "si" : ""} ${d === hoy() ? "hoy" : ""}" title="${fCorta(d)}"></i>`).join("")}</div>
     <details ${ed ? "open" : ""}><summary>Mi estrategia</summary>${formEstrategia(h, "crear")}</details></div>`;
 }
@@ -3758,7 +3758,7 @@ function vHabitos2() {
 function dejarInicio() { const l = dejarL(); if (!l.length) return ""; return `<section class="t s12"><h2>🚫 Soltando hábitos</h2><div class="chips">${l.map(h => chip(`${esc(h.t)}: ${diasLimpio(h)} días libre`, "vi")).join("")}</div></section>`; }
 Object.assign(ACT, {
   "hab-hoy": el => { const h = porId(db.habitos, el.dataset.id); if (!h) return; if (h.dias[hoy()] === true) delete h.dias[hoy()]; else { h.dias[hoy()] = true; const r = rachaDias(h); fiesta(30); aviso(HITOS.includes(r) ? `🏅 ¡${r} días seguidos!` : ["¡Un voto más por tu mejor versión!", "¡Bien hecho! 💪", "¡Sigue así! ✨", "Eso es constancia 🔥"][r % 4]); } },
-  "hab-min": el => { const h = porId(db.habitos, el.dataset.id); if (!h) return; if (h.dias[hoy()] === "min") delete h.dias[hoy()]; else { h.dias[hoy()] = "min"; aviso("Versión mínima cuenta. ¡No rompiste la cadena! 🔗"); } },
+  "hab-min": el => { const h = porId(db.habitos, el.dataset.id); if (!h) return; if (h.dias[hoy()] === true || (h.med && cubreMin(h) && h.dias[hoy()] !== "min")) { aviso("🪶 Tu mínimo ya está cumplido: hiciste más que eso"); return false; } if (h.dias[hoy()] === "min") delete h.dias[hoy()]; else { h.dias[hoy()] = "min"; aviso("Versión mínima cuenta. ¡No rompiste la cadena! 🔗"); } },
   "hab2-borrar": el => doble(el, "¿Seguro?", () => { if (el.dataset.tipo === "dejar") db.dejar = dejarL().filter(h => h.id !== el.dataset.id); else db.habitos = db.habitos.filter(h => h.id !== el.dataset.id); guardar(); pintar(); })
 });
 Object.assign(FORM, {
@@ -6393,7 +6393,7 @@ VISTAS.wrapped = vWrapped;
 
 
 // ---------- Hábitos: mi mínimo visible en cada tarjeta ----------
-{ const tc = tarjetaCrear; tarjetaCrear = h => { let html = tc(h); const min = h.dias[hoy()] === "min";
+{ const tc = tarjetaCrear; tarjetaCrear = h => { let html = tc(h); const min = !!h.dias[hoy()] || cubreMin(h);
     const bloque = h.minimo ? `<div class="hab-minimo"><span>🪶 <b>Mi mínimo:</b> ${esc(h.minimo)}</span>${h.med ? `<button class="btn ${min ? "am" : "cl"} mini" data-act="hab-min" data-id="${h.id}">${min ? "✓ " : ""}Hice el mínimo</button>` : ""}<button class="enlace-b" data-act="hab-min-ed" data-id="${h.id}">Cambiar</button></div>`
       : `<form class="hab-minimo" data-form="hab-minimo" data-id="${h.id}"><span>🪶 <b>¿Cuál es tu mínimo?</b></span><input name="m" placeholder="${h.med ? "Ej. 1 vaso, 1 página, 5 minutos" : "Ej. 2 minutos, 1 página"}" required><button class="btn cl mini">Guardar</button></form>`;
     html = html.replace(/>(✓ )?Versión mínima<\/button>/, (m, c) => `>${c || ""}🪶 Hice el mínimo</button>`);
@@ -7588,6 +7588,16 @@ Object.assign(ACT, {
   "cap-rec-usar": el => { const R = ui.capRec, x = R?.l?.[+el.dataset.i], c = R && porId(col("capitulos"), R.id); if (!x || !c) return false;
     c.texto = c.texto && c.texto.trim() ? c.texto.trimEnd() + "\n\n— Recuperado —\n\n" + x.texto : x.texto; ui.capRec = null; aviso("🛟 Capítulo recuperado"); }
 });
+
+/* ===================== v53: el mínimo se completa solo cuando haces más ===================== */
+function minN(h) { const t = String(h.minimo || "").toLowerCase(); if (!t.trim()) return 0; const m = t.match(/\d+(?:[.,]\d+)?/); if (m) return +m[0].replace(",", ".");
+  return /\b(un|una|uno)\b/.test(t) ? 1 : /\bdos\b/.test(t) ? 2 : /\btres\b/.test(t) ? 3 : /\bcinco\b/.test(t) ? 5 : /\bdiez\b/.test(t) ? 10 : 0; }
+function cubreMin(h, d = hoy()) { if (!h.minimo || !h.med) return false; const v = valH(h, d); return v > 0 && v >= (minN(h) || 0.0001); }
+{ const pv = ponerValor; ponerValor = (h, v, d = hoy()) => { const antes = h.dias[d]; pv(h, v, d);
+    if (!h.dias[d] && h.minimo && cubreMin(h, d)) { h.dias[d] = "min"; if (antes !== "min") aviso("🪶 ¡Mínimo cumplido! Ya no rompes la cadena"); }
+    else if (!h.dias[d] && antes === "min") h.dias[d] = "min"; }; }
+{ const mh = MONTAR.habitos; MONTAR.habitos = (...x) => { let c = 0; (db.habitos || []).forEach(h => { if (h.med && h.minimo) [hoy(), masDias(hoy(), -1)].forEach(d => { if (!h.dias[d] && cubreMin(h, d)) { h.dias[d] = "min"; c++; } }); });
+    const r = mh?.(...x); if (c) { guardar(); pintar(); } return r; }; }
 
 window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
