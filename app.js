@@ -7881,6 +7881,59 @@ Object.assign(ACT, {
 });
 document.addEventListener("input", e => { if (e.target.id === "bib-q") { ui.bibQ = e.target.value; buscar("bib-q", () => {}); } });
 
+// ---------- v58: Inicio en PC como tablero de 3 columnas ----------
+const tbCorto = n => { const a = Math.abs(n), c = db.ajustes.moneda || "COP", sg = n < 0 ? "−" : ""; return a >= 1e6 ? `${sg}${(a / 1e6).toLocaleString("es", {maximumFractionDigits: 1})} M ${c}` : a >= 1e4 ? `${sg}${Math.round(a / 1e3)} mil ${c}` : sg + dinero(a); };
+function tbSpark(vals, w = 260, h = 90) { const mx = Math.max(1, ...vals), n = vals.length, pts = vals.map((v, i) => [n > 1 ? i * w / (n - 1) : 0, h - 6 - (v / mx) * (h - 14)]);
+  const d = pts.map((p, i) => { if (!i) return `M${p[0].toFixed(1)},${p[1].toFixed(1)}`; const q = pts[i - 1], cx = (q[0] + p[0]) / 2; return `C${cx.toFixed(1)},${q[1].toFixed(1)} ${cx.toFixed(1)},${p[1].toFixed(1)} ${p[0].toFixed(1)},${p[1].toFixed(1)}`; }).join(" ");
+  return {d, pts, w, h}; }
+function tbHabitos() { const hs = db.habitos || [], dias = Array.from({length: 7}, (_, i) => masDias(hoy(), i - 6));
+  const L = dias.map(d => { const t = hs.filter(h => tocaH(h, d)).length, n = hs.filter(h => h.dias && h.dias[d]).length; return {d, t, n}; }), mx = Math.max(1, ...L.map(x => x.t));
+  const sem = L.reduce((s, x) => s + x.n, 0), tot = L.reduce((s, x) => s + x.t, 0), {n, t} = habHoyN();
+  let racha = 0; for (let i = L.length - 1; i >= 0; i--) { if (L[i].n) racha++; else if (i < L.length - 1) break; }
+  return `<article class="tb-c tb-am" data-act="ir" data-id="habitos"><h3>Mis hábitos</h3>
+    <div class="tb-st"><div><b>${n}/${t}</b><small>hoy</small></div><div><b>${tot ? Math.round(sem / tot * 100) : 0}%</b><small>esta semana</small></div><div><b>${racha}</b><small>días seguidos</small></div></div>
+    <div class="tb-bars">${L.map(x => `<div class="tb-b ${x.d === hoy() ? "hoy" : ""}" title="${x.n} de ${x.t}"><i style="height:${Math.max(6, x.t / mx * 100)}%"><span style="height:${x.t ? x.n / x.t * 100 : 0}%"></span></i><small>${"DLMMJVS"[fecha(x.d).getDay()]}</small></div>`).join("")}</div></article>`; }
+function tbDinero() { const m = hoy().slice(0, 7), mm = movsMes(m), dHoy = +hoy().slice(8, 10);
+  const prev = iso(new Date(fecha(m + "-01").getFullYear(), fecha(m + "-01").getMonth() - 1, 1)).slice(0, 7);
+  const acum = (mes, hasta) => { let s = 0; return Array.from({length: hasta}, (_, i) => { const d = mes + "-" + String(i + 1).padStart(2, "0"); s += movsMes(mes).filter(x => x.d === d && x.tipo === "gasto" && x.cat !== "Ahorro").reduce((a, x) => a + mBase(x), 0); return s; }); };
+  const A = acum(m, dHoy), B = acum(prev, 31), gas = A[A.length - 1] || 0, ing = mm.filter(x => x.tipo === "ingreso").reduce((s, x) => s + mBase(x), 0);
+  const mx = Math.max(1, ...A, ...B.slice(0, 31)), W = 280, H = 96, X = i => i * W / 30, Y = v => H - 6 - v / mx * (H - 16);
+  const path = arr => arr.map((v, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
+  const pa = path(A), last = A.length ? [X(A.length - 1), Y(gas)] : [0, H - 6];
+  return `<article class="tb-c tb-ro" data-act="ir" data-id="finanzas"><h3>Mi dinero del mes</h3>
+    <div class="tb-st"><div><b>${tbCorto(gas)}</b><small>gastado</small></div><div><b>${tbCorto(ing)}</b><small>ingresos</small></div><div><b>${tbCorto(ing - gas)}</b><small>te queda</small></div></div>
+    <svg class="tb-line" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="${path(B)}" fill="none" stroke="currentColor" stroke-opacity=".28" stroke-width="2" stroke-dasharray="4 5"/>
+      ${A.length ? `<path d="${pa} L${last[0].toFixed(1)},${H} L0,${H} Z" fill="currentColor" fill-opacity=".1"/><path d="${pa}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/>
+      <line x1="${last[0]}" x2="${last[0]}" y1="${last[1]}" y2="${H}" stroke="currentColor" stroke-dasharray="3 3" stroke-opacity=".5"/><circle cx="${last[0]}" cy="${last[1]}" r="4.5" fill="currentColor"/>` : ""}</svg>
+    <p class="tb-ley"><span class="tb-k"></span>Este mes <span class="tb-k tb-k2"></span>Mes pasado</p></article>`; }
+function tbMetas() { const ms = (db.metas || []).map(m => ({m, p: Math.max(0, Math.min(100, +progMeta(m) || 0))})).sort((a, b) => b.p - a.p).slice(0, 3);
+  const prom = (db.metas || []).length ? Math.round((db.metas || []).reduce((s, m) => s + (+progMeta(m) || 0), 0) / db.metas.length) : 0;
+  const ring = (p, r, c, o) => `<circle cx="60" cy="60" r="${r}" fill="none" stroke="currentColor" stroke-opacity=".14" stroke-width="9"/><circle cx="60" cy="60" r="${r}" fill="none" stroke="${c}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(p / 100 * 2 * Math.PI * r).toFixed(1)} 999" ${p ? "" : 'stroke-opacity="0"'} transform="rotate(-90 60 60)"/>`;
+  const C = ["var(--am)", "var(--ro)", "var(--cr)"];
+  return `<article class="tb-c tb-ma" data-act="ir" data-id="metas"><h3>Mis metas ${hoy().slice(5, 7) === "12" ? +hoy().slice(0, 4) + 1 : hoy().slice(0, 4)}</h3>
+    ${ms.length ? `<div class="tb-mg"><div class="tb-anillos"><svg viewBox="0 0 120 120">${ms.map((x, i) => ring(x.p, 52 - i * 13, C[i])).join("")}</svg><b>${prom}%</b></div>
+    <ul>${ms.map((x, i) => `<li><span class="tb-k" style="background:${C[i]}"></span><span class="tb-mt">${esc(x.m.t || "Meta")}</span><b>${x.p}%</b></li>`).join("")}</ul></div>` : `<p class="tb-vac">Aún no tienes metas. Toca para crear la primera.</p>`}</article>`; }
+function tbLectura() { const y0 = hoy().slice(0, 4), y1 = String(+y0 + 1), y = hoy().slice(5, 7) === "12" && metaLec(y1) ? y1 : y0;
+  const leidos = col("libros").filter(l => l.estado === "Leído" && anoLeido(l) === y), meta = metaLec(y), leyendo = col("libros").filter(l => l.estado === "Leyendo");
+  const p = meta ? Math.min(100, Math.round(leidos.length / meta * 100)) : 0, dash = (p / 100 * 2 * Math.PI * 50).toFixed(1);
+  return `<article class="tb-c tb-vi" data-act="ir" data-id="lecturas"><h3>Mi reto de lectura</h3>
+    <div class="tb-mg"><div class="tb-anillos"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" fill="none" stroke="currentColor" stroke-opacity=".16" stroke-width="11"/><circle cx="60" cy="60" r="50" fill="none" stroke="var(--ro)" stroke-width="11" stroke-linecap="round" stroke-dasharray="${dash} 999" ${p ? "" : 'stroke-opacity="0"'} transform="rotate(-90 60 60)"/></svg><b>${leidos.length}<small>${meta ? `de ${meta}` : "leídos"}</small></b></div>
+    <ul><li><span class="tb-mt tb-wrap">${meta ? `Meta ${y}` : `Ponte una meta para ${y}`}</span><b>${meta ? p + "%" : "+"}</b></li>${leyendo.slice(0, 2).map(l => `<li><span class="tb-mt">📖 ${esc(l.titulo || "")}</span></li>`).join("")}</ul></div></article>`; }
+function tbCalendario() { const H = hoy(), m = H.slice(0, 7), f1 = fecha(m + "-01"), nd = new Date(f1.getFullYear(), f1.getMonth() + 1, 0).getDate(), off = (f1.getDay() + 6) % 7;
+  let evs = []; try { evs = evVis(m + "-01", m + "-" + String(nd).padStart(2, "0")); } catch {} const con = new Set(evs.map(e => e.d));
+  const celdas = [...Array(off).fill(""), ...Array.from({length: nd}, (_, i) => m + "-" + String(i + 1).padStart(2, "0"))];
+  let hoyE = []; try { hoyE = evVis(H, H).sort((a, b) => String(a.h || "").localeCompare(String(b.h || ""))); } catch {}
+  const tareas = (db.porHacer || []).filter(x => x.d === H), ahora = new Date().toTimeString().slice(0, 5);
+  const items = [...hoyE.map(e => ({h: e.h || "", t: e.t, s: e.hf ? `${e.h} – ${e.hf}` : e.h ? e.h : "Todo el día", tipo: "ev", ya: e.hf ? e.hf < ahora : false})), ...tareas.map(x => ({h: "99", t: x.t, s: x.hecha ? "Hecha ✓" : "Para hoy", tipo: "ta", ya: !!x.hecha}))];
+  const mesN = (x => x[0].toUpperCase() + x.slice(1))(f1.toLocaleDateString("es", {month: "long"})) + " " + f1.getFullYear();
+  return `<aside class="tb-cal"><div class="tb-calh"><span class="tb-pill">${mesN}</span></div>
+    <div class="tb-mes">${["L", "M", "M", "J", "V", "S", "D"].map(x => `<small>${x}</small>`).join("")}${celdas.map(d => d ? `<button class="${d === H ? "hoy" : ""} ${d < H ? "pas" : ""}" data-act="ir" data-id="agenda">${+d.slice(8)}${con.has(d) ? "<i></i>" : ""}</button>` : "<span></span>").join("")}</div>
+    <button class="tb-neg" data-act="ir" data-id="agenda">Abrir mi agenda</button>
+    <h3 class="tb-hoyt">Hoy, ${+H.slice(8)} ${f1.toLocaleDateString("es", {month: "short"})}</h3>
+    <div class="tb-tl">${items.length ? items.map(x => `<div class="tb-ti ${x.tipo} ${x.ya ? "ya" : ""}"><span class="tb-ic">${x.tipo === "ev" ? "🗓️" : x.ya ? "✓" : "○"}</span><div><b>${esc(x.t)}</b><small>${esc(x.s)}</small></div></div>`).join("") : `<p class="tb-vac">Hoy no tienes nada agendado. 🌿</p>`}</div></aside>`; }
+function tableroPC() { try { return `<section class="t s12 tb-pc"><div class="tb-grid"><div class="tb-izq">${tbHabitos()}${tbDinero()}${tbMetas()}${tbLectura()}</div>${tbCalendario()}</div></section>`; } catch (e) { console.warn(e); return ""; } }
+{ const vi = VISTAS.inicio; VISTAS.inicio = (...a) => { const h = vi(...a); const k = h.indexOf('<section class="t s12 gx-pulso'); return k < 0 ? tableroPC() + h : h.slice(0, k) + tableroPC() + h.slice(k); }; }
+
 window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
    v22: REVISIÓN SEMANAL MÁS COMPLETA + RECORDATORIOS
