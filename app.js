@@ -7599,6 +7599,62 @@ function cubreMin(h, d = hoy()) { if (!h.minimo || !h.med) return false; const v
 { const mh = MONTAR.habitos; MONTAR.habitos = (...x) => { let c = 0; (db.habitos || []).forEach(h => { if (h.med && h.minimo) [hoy(), masDias(hoy(), -1)].forEach(d => { if (!h.dias[d] && cubreMin(h, d)) { h.dias[d] = "min"; c++; } }); });
     const r = mh?.(...x); if (c) { guardar(); pintar(); } return r; }; }
 
+/* ===================== v54: estilo «Vidrio» — jerarquía, 4 tamaños, escena completa, vidrio en capas, luz ambiental, movimiento ===================== */
+const estiloApp = () => (db.ajustes ||= {}).estilo || "vidrio";
+const luzApp = () => (db.ajustes ||= {}).luz || "auto";
+function esNoche() { const l = luzApp(); if (l === "dia") return false; if (l === "noche") return true; const h = new Date().getHours(); return h >= 19 || h < 6; }
+const grupoDe = id => Math.max(0, GRUPOS.findIndex(([, ids]) => ids.includes(id)));
+function escenaHub() { let e = document.getElementById("escena");
+  if (!e) { e = document.createElement("div"); e.id = "escena"; e.setAttribute("aria-hidden", "true");
+    const luces = Array.from({length: 22}, (_, i) => `<i style="left:${(i * 37 + 11) % 100}%;top:${(i * 53 + 7) % 92}%;--s:${8 + (i * 7) % 26}px;--d:${(i % 7) * .9}s;--t:${5 + (i % 5)}s"></i>`).join("");
+    e.innerHTML = `<div class="es-img"></div><i class="bl b1"></i><i class="bl b2"></i><i class="bl b3"></i><i class="bl b4"></i><div class="es-luces">${luces}</div><div class="es-velo"></div>`; document.body.prepend(e); }
+  e.dataset.g = grupoDe(actual); const f = (db.deco || {})[actual]?.foto; const im = e.querySelector(".es-img");
+  if (im.dataset.f !== (f || "")) { im.dataset.f = f || ""; im.style.backgroundImage = f ? `url("${f}")` : ""; e.classList.toggle("con-foto", !!f); } }
+function aplicarEstilo() { const v = estiloApp() === "vidrio", b = document.body; b.classList.toggle("e-vidrio", v); b.classList.toggle("luz-noche", v && esNoche()); if (v) escenaHub(); }
+const habHoyN = () => { const hs = (db.habitos || []).filter(h => tocaH(h)); return {n: hs.filter(h => h.dias[hoy()]).length, t: hs.length}; };
+const CIFRAS = {
+  inicio: () => { const {n, t} = habHoyN(); const ev = evVis(hoy(), hoy()).length; return t ? {pre: "Hoy llevas", n, u: `de ${t} hábitos`, p: n / t, a: ev ? `${ev} ${ev === 1 ? "evento" : "eventos"} hoy` : "Agenda libre hoy", b: t - n ? `Te faltan ${t - n}` : "¡Todo listo! ✨"} : null; },
+  habitos: () => { const {n, t} = habHoyN(); return t ? {pre: "Hoy llevas", n, u: `de ${t} hábitos`, p: n / t, a: "Empezaste el día", b: t - n ? `Te faltan ${t - n}` : "¡Día completo! ✨"} : null; },
+  agenda: () => { const e = evVis(hoy(), hoy()).sort((x, y) => String(x.h || "").localeCompare(String(y.h || ""))), sig = e.find(x => x.h && x.h >= new Date().toTimeString().slice(0, 5));
+    const sem = evVis(hoy(), masDias(hoy(), 6)).length; return {pre: "Hoy tienes", n: e.length, u: e.length === 1 ? "evento" : "eventos", a: sig ? `Sigue: ${sig.h} · ${sig.t}` : e.length ? "Ya pasó lo de hoy" : "Día libre", b: `${sem} en 7 días`}; },
+  finanzas: () => { const m = hoy().slice(0, 7), mm = movsMes(m), gas = mm.filter(x => x.tipo === "gasto" && x.cat !== "Ahorro").reduce((s, x) => s + mBase(x), 0), ing = mm.filter(x => x.tipo === "ingreso").reduce((s, x) => s + mBase(x), 0);
+    if (!mm.length) return null; return {pre: ing ? "Te queda este mes" : "Llevas gastado este mes", n: ing ? ing - gas : gas, fmt: dinero, u: "", p: ing ? Math.min(1, gas / ing) : null, a: `Gastos ${dinero(gas)}`, b: `Ingresos ${dinero(ing)}`}; },
+  metas: () => { const ms = (db.metas || []); if (!ms.length) return null; const p = Math.round(ms.reduce((s, m) => s + (+progMeta(m) || 0), 0) / ms.length); return {pre: "Vas en tus metas", n: p, u: "%", p: p / 100, a: `${ms.length} metas`, b: `${ms.filter(m => (+progMeta(m) || 0) >= 100).length} cumplidas`}; },
+  libro: () => { const L = db.libro || {}; return conLibro(() => { const t = col("capitulos").reduce((s, c) => s + palabras(c.texto), 0), meta = +(db.libro || {}).meta || 50000; return {pre: "Tu libro va en", n: t, u: "palabras", p: Math.min(1, t / meta), a: (db.libro || {}).titulo || "Mi libro", b: `Meta ${num(meta)}`}; }); },
+  nutricion: () => { const M = metasM(); if (!M || !M.kcal) return null; const t = totalesDia(hoy()), r = Math.round(M.kcal - t.kcal); return {pre: r >= 0 ? "Hoy te quedan" : "Hoy te pasaste", n: Math.abs(r), u: "kcal", p: Math.min(1, t.kcal / M.kcal), a: `Comiste ${Math.round(t.kcal)}`, b: `Meta ${M.kcal}`}; }
+};
+let cifraClave = "";
+function contar(el, n, fmt) { const ini = performance.now(), dur = 900, f = fmt || (x => num(Math.round(x)));
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { el.textContent = f(n); return; }
+  const paso = t => { const k = Math.min(1, (t - ini) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = f(n * e); if (k < 1) requestAnimationFrame(paso); }; requestAnimationFrame(paso); }
+function pintarCifra() { const cab = document.querySelector(".cabecera"); if (!cab) return; let c = document.getElementById("cifra");
+  let C = null; if (estiloApp() === "vidrio" && CIFRAS[actual] && !(typeof bloqueada === "function" && bloqueada(actual))) { try { C = CIFRAS[actual](); } catch (e) { console.warn(e); } }
+  if (!C) { c?.remove(); cifraClave = ""; document.body.classList.remove("con-cifra"); return; }
+  if (!c) { c = document.createElement("div"); c.id = "cifra"; c.className = "cf-hero"; cab.appendChild(c); }
+  document.body.classList.add("con-cifra");
+  const clave = actual + "|" + C.n, nuevo = clave !== cifraClave; cifraClave = clave; const fmt = C.fmt || (x => num(Math.round(x)));
+  c.innerHTML = `<span class="cf-pre">${esc(C.pre)}</span><div class="cf-n ${C.fmt ? "cf-din" : ""}"><b>${nuevo ? fmt(0) : fmt(C.n)}</b>${C.u ? `<span class="cf-u">${esc(C.u)}</span>` : ""}</div>
+    ${C.p != null ? `<div class="cf-bar"><i style="--p:${Math.round(Math.max(0, Math.min(1, C.p)) * 100)}%"></i></div>` : ""}<div class="cf-ext"><span>${esc(C.a || "")}</span><span>${esc(C.b || "")}</span></div>`;
+  if (nuevo) { c.classList.remove("in"); void c.offsetWidth; c.classList.add("in"); contar(c.querySelector(".cf-n b"), C.n, C.fmt); } }
+{ const p0 = pintar; pintar = (...x) => { const r = p0(...x); try { aplicarEstilo(); pintarCifra(); revelar(); } catch (e) { console.warn(e); } return r; }; }
+let obsRev = null;
+function revelar() { if (estiloApp() !== "vidrio" || !("IntersectionObserver" in window)) return;
+  obsRev ||= new IntersectionObserver(es => es.forEach(x => { if (x.isIntersecting) { x.target.classList.add("visto"); obsRev.unobserve(x.target); } }), {rootMargin: "0px 0px -6% 0px"});
+  document.querySelectorAll("#vista > .t:not(.visto):not(.rv), #vista > section:not(.visto):not(.rv), #vista > div > .t:not(.visto):not(.rv)").forEach((el, i) => { const r = el.getBoundingClientRect(); if (r.top < innerHeight) { el.classList.add("visto"); return; } el.classList.add("rv"); obsRev.observe(el); }); }
+{ let raf = 0; const mover = () => { raf = 0; const e = document.getElementById("escena"); if (e) e.style.setProperty("--py", Math.round(-scrollY * .12)); };
+  addEventListener("scroll", () => { if (!raf && document.body.classList.contains("e-vidrio")) raf = requestAnimationFrame(mover); }, {passive: true});
+  addEventListener("pointermove", ev => { const e = document.getElementById("escena"); if (!e || !document.body.classList.contains("e-vidrio") || ev.pointerType !== "mouse") return; e.style.setProperty("--mx", ((ev.clientX / innerWidth) - .5).toFixed(3)); e.style.setProperty("--my", ((ev.clientY / innerHeight) - .5).toFixed(3)); }, {passive: true});
+  setInterval(() => { if (luzApp() === "auto" && document.body.classList.contains("e-vidrio") && document.body.classList.contains("luz-noche") !== esNoche()) aplicarEstilo(); }, 60000); }
+{ const va = VISTAS.ajustes; VISTAS.ajustes = (...a) => `<section class="t s12 estilo-c"><h2>✨ Estilo de la app</h2><p class="sub">«Vidrio» pone una escena de fondo con movimiento, tarjetas translúcidas y el número importante de cada sección en grande. «Clásico» es el estilo de planner de papel de antes.</p>
+    <div class="seg"><button class="${estiloApp() === "vidrio" ? "on" : ""}" data-act="estilo" data-id="vidrio">🫧 Vidrio</button><button class="${estiloApp() === "clasico" ? "on" : ""}" data-act="estilo" data-id="clasico">📒 Clásico</button></div>
+    <h3>Luz</h3><div class="seg"><button class="${luzApp() === "auto" ? "on" : ""}" data-act="luz" data-id="auto">🌗 Automática (noche desde las 7 pm)</button><button class="${luzApp() === "dia" ? "on" : ""}" data-act="luz" data-id="dia">☀️ Siempre de día</button><button class="${luzApp() === "noche" ? "on" : ""}" data-act="luz" data-id="noche">🌙 Siempre de noche</button></div>
+    <p class="sub" style="margin-top:8px">Para poner tu propia foto de fondo en una sección, usa el botón 🖼️ de arriba en esa sección.</p></section>` + va(...a); }
+window.__v54 = {CIFRAS, luzApp, estiloApp};
+Object.assign(ACT, {
+  estilo: el => { db.ajustes.estilo = el.dataset.id; aviso(el.dataset.id === "vidrio" ? "🫧 Estilo Vidrio activado" : "📒 Estilo clásico"); },
+  luz: el => { db.ajustes.luz = el.dataset.id; }
+});
+
 window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
    v22: REVISIÓN SEMANAL MÁS COMPLETA + RECORDATORIOS
