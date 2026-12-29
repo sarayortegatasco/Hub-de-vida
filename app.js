@@ -7809,6 +7809,78 @@ document.addEventListener("input", e => { const i = e.target.dataset?.bingo; if 
 { const p0 = pintar; pintar = (...x) => { const r = p0(...x); const t = document.querySelector(".cx-area"); if (t && ui.cartaBorr && !t.value) { t.value = ui.cartaBorr; ui.cartaBorr = ""; } return r; }; }
 { const ib = indiceBusqueda; indiceBusqueda = () => { const R = ib(); try { cartasL().forEach(c => R.push({t: "Carta para " + c.para, q: "carta " + c.para, de: `carta · se abre ${fCorta(c.abre)}`, sec: "cartas"})); } catch {} return R; }; }
 
+/* ===================== v57: gráficas suaves, quitar Mi equipo IA y Notas de voz, rutinas sin duplicados, reto de lectura y biblioteca ===================== */
+// ---------- 1. Gráficas: limpias, redondeadas, con degradado ----------
+const alfaC = (c, a) => { if (typeof c !== "string") return c; const m = c.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i); if (!m) return c; let h = m[1]; if (h.length === 3) h = h.split("").map(x => x + x).join(""); const n = parseInt(h, 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
+if (window.Chart) {
+  Object.assign(Chart.defaults.elements.bar, {borderRadius: 10, borderSkipped: false, borderWidth: 0});
+  Object.assign(Chart.defaults.elements.line, {tension: .42, borderWidth: 3, borderCapStyle: "round"});
+  Object.assign(Chart.defaults.elements.point, {radius: 0, hoverRadius: 6, hitRadius: 12});
+  Object.assign(Chart.defaults.elements.arc, {borderWidth: 0, borderRadius: 8});
+  Chart.defaults.plugins.legend.labels.boxWidth = 8; Chart.defaults.plugins.legend.labels.boxHeight = 8; Chart.defaults.plugins.legend.position = "bottom";
+  Object.assign(Chart.defaults.plugins.tooltip, {backgroundColor: "rgba(20,33,61,.92)", padding: 10, cornerRadius: 12, displayColors: false, titleFont: {weight: "700"}});
+  Chart.defaults.animation = {duration: 900, easing: "easeOutQuart"};
+  Chart.register({id: "hubSuave", beforeInit(ch) { const cfg = ch.config, tipo = cfg.type, o = ch.options;
+      (cfg.data.datasets || []).forEach(ds => { const t = ds.type || tipo;
+        if (t === "bar") { ds.borderWidth = 0; ds.borderRadius ??= 10; ds.borderSkipped = false; ds.maxBarThickness ??= 26; ds.categoryPercentage ??= .7; }
+        if (t === "line") { ds.pointRadius = ds.pointRadius === 0 ? 0 : (ds.data?.length > 12 ? 0 : 3); ds.pointBackgroundColor ??= "#fff"; ds.pointBorderWidth ??= 2; if (!ds.borderDash) ds.borderWidth = 3;
+          const base = typeof ds.borderColor === "string" ? ds.borderColor : PAL.ro; if (ds.fill || ds.fill === undefined && !ds.borderDash && (cfg.data.datasets.length === 1)) { ds.fill = true;
+            ds.backgroundColor = ctx => { const a = ctx.chart.chartArea; if (!a) return alfaC(base, .2); const g = ctx.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom); g.addColorStop(0, alfaC(base, .38)); g.addColorStop(1, alfaC(base, 0)); return g; }; } }
+        if (t === "doughnut" || t === "pie") { ds.borderWidth = 0; ds.spacing ??= 3; ds.borderRadius ??= 8; ds.hoverOffset ??= 6; } });
+      if (tipo === "doughnut") o.cutout ??= "72%";
+      Object.entries(o.scales || {}).forEach(([k, s]) => { s.grid ||= {}; s.border ||= {}; s.ticks ||= {}; s.border.display = false; const eje = s.axis || k[0];
+        if (eje === "x") s.grid.display = false; else { s.grid.color = "rgba(20,33,61,.07)"; s.grid.drawTicks = false; s.ticks.maxTicksLimit ??= 5; s.ticks.padding = 8; }
+        s.ticks.color = "rgba(20,33,61,.5)"; s.ticks.font = {size: 11, weight: "600"}; }); } });
+}
+// ---------- 2. Quitar Mi equipo IA y Notas de voz del Hub ----------
+const QUITADAS = ["equipo", "voz"];
+QUITADAS.forEach(id => { const i = SECC.findIndex(s => s[0] === id); if (i >= 0) SECC.splice(i, 1); GRUPOS.forEach(g => { g[1] = g[1].filter(x => x !== id); }); });
+if (QUITADAS.includes(actual)) actual = "inicio";
+{ const ib = indiceBusqueda; indiceBusqueda = () => ib().filter(r => !QUITADAS.includes(r.sec)); }
+{ const ir1 = ir; ir = (id, ...x) => ir1(QUITADAS.includes(id) ? "inicio" : id, ...x); }
+// ---------- 3. Rutinas: sin pasos repetidos ----------
+function rutLimpiar() { let ch = false; (db.rutinas || []).forEach(r => { const vistos = new Map(), keep = []; (r.pasos || []).forEach(p => { const k = sinTilde(p.t).trim();
+      if (!vistos.has(k)) { vistos.set(k, p.id); keep.push(p); return; } const id0 = vistos.get(k); ch = true;
+      Object.keys(db.rutHecho || {}).forEach(hk => { if (!hk.endsWith("|" + r.id)) return; const H = db.rutHecho[hk]; if (H[p.id]) { H[id0] = true; delete H[p.id]; } }); });
+    if (keep.length !== (r.pasos || []).length) r.pasos = keep; });
+  const ids = new Set(); if (db.rutinas) { const n = db.rutinas.length; db.rutinas = db.rutinas.filter(r => !ids.has(r.id) && ids.add(r.id)); if (db.rutinas.length !== n) ch = true; } return ch; }
+rutC = () => { if (!db.rutinas) db.rutinas = RUT_BASE.map(r => ({...r, pasos: r.pasos.map((t, i) => ({id: r.id + "-" + i, t}))})); db.rutHecho ||= {}; return db.rutinas; };
+{ const vr = VISTAS.rutinas; if (vr) VISTAS.rutinas = (...a) => { if (rutLimpiar()) guardarLuego(); return vr(...a); }; }
+{ const s0 = sincronizar; sincronizar = async (...a) => { const r = await s0(...a); try { if (rutLimpiar()) { guardar(); if (actual === "rutinas" && !escribiendo()) pintar(); } } catch {} return r; }; }
+// ---------- 4. Lecturas: reto del año + mi biblioteca ----------
+const metaLec = y => { const M = db.metaLec ||= {}; return +M[y] || (y === hoy().slice(0, 4) ? +db.metaLectura || 0 : 0); };
+const anoLeido = l => (l.fin || l.creado || "").slice(0, 4);
+function retoLectura() { const ys = [hoy().slice(0, 4), String(+hoy().slice(0, 4) + 1)], y = ys.includes(ui.lecAno) ? ui.lecAno : (hoy().slice(5, 7) === "12" ? ys[1] : ys[0]); ui.lecAno = y;
+  const ls = col("libros"), leidos = ls.filter(l => l.estado === "Leído" && anoLeido(l) === y).sort((a, b) => (a.fin || "").localeCompare(b.fin || "")), meta = metaLec(y), p = meta ? Math.min(100, Math.round(leidos.length / meta * 100)) : 0;
+  const mes = y === hoy().slice(0, 4) ? +hoy().slice(5, 7) : 0, ritmo = meta && mes ? Math.round(meta * mes / 12) : 0, dash = (p / 100 * 2 * Math.PI * 54).toFixed(1);
+  const huecos = Math.max(0, Math.min(meta, 60) - leidos.length);
+  return `<section class="t s12 rl-hero"><div class="rl-g"><div class="rl-ring"><svg viewBox="0 0 128 128"><circle cx="64" cy="64" r="54" fill="none" stroke="color-mix(in srgb,var(--ro) 22%,transparent)" stroke-width="12"/><circle cx="64" cy="64" r="54" fill="none" stroke="var(--vi)" stroke-width="12" stroke-linecap="round" stroke-dasharray="${dash} 999" ${p ? "" : `stroke-opacity="0"`} transform="rotate(-90 64 64)" class="gx-arc"/></svg><div><b>${leidos.length}</b><small>${meta ? `de ${meta}` : "leídos"}</small></div></div>
+      <div><p class="gx-k">Mi reto de lectura</p><div class="seg">${ys.map(x => `<button class="${x === y ? "on" : ""}" data-act="lec-ano" data-id="${x}">${x}</button>`).join("")}</div>
+        <h2 class="gx-tit" style="margin-top:8px">${meta ? `${meta} libros <em>en ${y}</em>` : `¿Cuántos libros <em>quieres leer en ${y}?</em>`}</h2>
+        <p class="sub">${!meta ? "Ponte una meta y aquí verás cómo vas." : leidos.length >= meta ? "¡Reto cumplido! 🎉" : ritmo ? (leidos.length >= ritmo ? `Vas al día: llevas ${leidos.length} y a esta altura del año tocaban ${ritmo}. 🌟` : `Te faltan ${meta - leidos.length}. Para ir al ritmo deberías llevar ${ritmo}.`) : `Te faltan ${meta - leidos.length}. ¡Tú puedes!`}</p>
+        <div class="rl-meta"><button class="btn cl mini" data-act="lec-meta" data-id="-1" aria-label="Menos">−</button><b>${meta || 0}</b><button class="btn cl mini" data-act="lec-meta" data-id="1" aria-label="Más">+</button><span class="sub">libros</span>${[12, 24, 36, 52].map(n => `<button class="chip ${meta === n ? "vi" : ""}" data-act="lec-meta-set" data-id="${n}">${n}</button>`).join("")}</div></div></div>
+    <div class="rl-tapas">${leidos.map((l, i) => `<button class="rl-tapa" data-act="reg-abrir" data-c="libros" data-id="${l.id}" style="--d:${i * .04}s" title="${esc(l.titulo)}">${l.portada ? `<img src="${esc(l.portada)}" alt="">` : `<span class="portada-ph lc${lomoCol(l)}"><b>${esc(l.titulo)}</b></span>`}</button>`).join("")}${Array.from({length: huecos}, (_, i) => `<span class="rl-hueco">${leidos.length + i + 1}</span>`).join("")}</div></section>`; }
+function miBiblioteca() { const ls = col("libros").filter(l => l.estado === "Leído"), q = sinTilde(ui.bibQ || ""), f = ui.bibAno || "Todos";
+  const anos = [...new Set(ls.map(l => anoLeido(l) || "Sin fecha"))].sort().reverse(), vis = ls.filter(l => (f === "Todos" || (anoLeido(l) || "Sin fecha") === f) && (!q || sinTilde(l.titulo + " " + (l.autor || "") + " " + (l.genero || "")).includes(q)));
+  const grupos = anos.filter(a => f === "Todos" || a === f).map(a => [a, vis.filter(l => (anoLeido(l) || "Sin fecha") === a).sort((x, y) => (y.fin || "").localeCompare(x.fin || ""))]).filter(g => g[1].length);
+  const pags = ls.reduce((s, l) => s + (+l.paginas || 0), 0), est = ls.filter(l => l.estrellas), media = est.length ? (est.reduce((s, l) => s + +l.estrellas, 0) / est.length).toFixed(1).replace(".", ",") : "—";
+  return `<section class="t s12 bib-todo"><div class="bib-cab"><div><p class="gx-k">Mi biblioteca</p><h2 class="gx-tit">Todo lo que <em>he leído</em></h2></div>
+      <div class="chips"><span class="chip am"><b>${ls.length}</b>&nbsp;libros</span><span class="chip ro"><b>${num(pags)}</b>&nbsp;páginas</span><span class="chip">★ ${media}</span></div></div>
+    <div class="bib-fil"><input type="search" id="bib-q" value="${esc(ui.bibQ || "")}" placeholder="Buscar por título, autora o género…" aria-label="Buscar en mi biblioteca"><div class="chips">${["Todos", ...anos].map(a => `<button class="chip ${a === f ? "vi" : ""}" data-act="bib-ano" data-id="${a}">${a}</button>`).join("")}</div></div>
+    ${grupos.length ? grupos.map(([a, xs]) => `<h3 class="bib-ano">${a} <span class="chip">${xs.length}</span></h3><div class="bib-g">${xs.map(l => `<button class="bib-l" data-act="reg-abrir" data-c="libros" data-id="${l.id}">
+        <span class="bib-tapa">${l.portada ? `<img src="${esc(l.portada)}" alt="">` : `<span class="portada-ph lc${lomoCol(l)}"><b>${esc(l.titulo)}</b><small>${esc(l.autor || "")}</small></span>`}</span>
+        <b>${esc(l.titulo)}</b><small>${esc(l.autor || "")}</small><small class="bib-est">${l.estrellas ? estrellas(+l.estrellas) : ""}${l.fin ? ` · ${fCorta(l.fin)}` : ""}</small></button>`).join("")}</div>`).join("")
+      : `<p class="vacio">${ls.length ? "No encontré libros con esa búsqueda." : "Cuando marques un libro como «Leído» aparece aquí, para siempre."}</p>`}</section>`; }
+{ const vl = VISTAS.lecturas; VISTAS.lecturas = (...a) => { const S = ["Mi estantería", "Mi biblioteca"], s = subDe("lecturas", S);
+    return retoLectura() + subtabs("lecturas", S) + (s === "Mi biblioteca" ? miBiblioteca() : vl(...a).replace(/<div class="cifras">[\s\S]*?(?=<div class="filtros">)/, "").replace(/(<p class="animo-lectura">)\s*(Te faltan[\s\S]*?\.|¡Cumpliste[\s\S]*?🎉)/, "$1").replace(/<div class="filtros"><form data-form="meta-lectura"[\s\S]*?<\/form><\/div>/, "")); }; }
+Object.assign(ACT, {
+  "lec-ano": el => { ui.lecAno = el.dataset.id; },
+  "lec-meta": el => { const y = ui.lecAno, M = db.metaLec ||= {}; M[y] = Math.max(0, metaLec(y) + +el.dataset.id); if (y === hoy().slice(0, 4)) db.metaLectura = M[y]; },
+  "lec-meta-set": el => { const y = ui.lecAno, M = db.metaLec ||= {}; M[y] = +el.dataset.id; if (y === hoy().slice(0, 4)) db.metaLectura = M[y]; aviso(`📚 Meta: ${M[y]} libros en ${y}`); },
+  "bib-ano": el => { ui.bibAno = el.dataset.id; }
+});
+document.addEventListener("input", e => { if (e.target.id === "bib-q") { ui.bibQ = e.target.value; buscar("bib-q", () => {}); } });
+
 window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
    v22: REVISIÓN SEMANAL MÁS COMPLETA + RECORDATORIOS
