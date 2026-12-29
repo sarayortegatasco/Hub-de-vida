@@ -1805,3 +1805,11 @@ textarea.gx-bc.ed{resize:none;font-weight:600;background:#fff;box-shadow:inset 0
 .gx-ml.mucho{grid-template-columns:1fr 1fr}.gx-ml.mucho .gx-mi small{font-size:.7rem}
 .gx-ma:has(.gx-pin:nth-of-type(5)){height:220px}
 @media (max-width:860px){.gx-ml.mucho{grid-template-columns:1fr}}
+
+/* ---------- v60 ---------- */
+#int-top{flex-basis:100%;order:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;margin:10px 0 4px;padding:12px 18px;border:0;border-radius:20px;cursor:pointer;font:inherit;color:var(--ma);background:linear-gradient(120deg,color-mix(in srgb,var(--am) 75%,#fff),color-mix(in srgb,var(--ro) 45%,#fff));box-shadow:0 10px 24px -16px rgba(20,33,61,.45);max-width:100%}
+#int-top .it-k{font-size:.72rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;opacity:.75}
+#int-top .it-t{font-family:"Playfair Display",Georgia,serif;font-style:italic;font-weight:700;font-size:clamp(1.15rem,2.4vw,1.6rem);line-height:1.25;overflow-wrap:anywhere}
+.cabecera{flex-wrap:wrap}
+.luz-noche #int-top{background:linear-gradient(120deg,rgba(255,233,138,.18),rgba(255,143,184,.2));color:var(--cr)}
+.gl-ed{outline:3px solid var(--ro);outline-offset:2px}

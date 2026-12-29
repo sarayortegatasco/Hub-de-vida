@@ -7943,6 +7943,29 @@ function bingoUnir() { const B = bingoD(), ms = db.metas || [], tx = t => sinTil
   B.c.forEach(c => { if (c.libre) return; const m = ms.find(x => x.id === c.meta) || ms.find(x => tx(x.t) === tx(c.t)); if (!m) return; if (c.meta !== m.id) { c.meta = m.id; ch = true; } if (c.t !== m.t) { c.t = m.t; ch = true; } if (pM(m) >= 100 && !c.hecha) { c.hecha = true; ch = true; } });
   if (ch) guardarLuego?.(); }
 { const gb = gxBingo; gxBingo = (...a) => { try { bingoUnir(); } catch (e) { console.warn(e); } return gb(...a); }; }
+// ---------- v60: intención arriba del todo + editar productos de skincare ----------
+function intTop() { const cab = document.querySelector(".cabecera"); if (!cab) return; let el = document.getElementById("int-top"); const t = actual === "inicio" ? ((db.intencion || {})[hoy()] || "").trim() : "";
+  if (!t) { el?.remove(); return; } if (!el) { el = document.createElement("button"); el.id = "int-top"; el.type = "button"; el.dataset.act = "int-ir"; }
+  const cf = document.getElementById("cifra"); if (cf && cf.parentNode === cab) { if (el.nextElementSibling !== cf) cab.insertBefore(el, cf); } else if (el.parentNode !== cab || el.nextElementSibling) cab.appendChild(el);
+  el.innerHTML = `<span class="it-k">✨ Mi intención de hoy</span><span class="it-t">“${esc(t)}”</span>`; }
+{ const p0 = pintar; pintar = (...a) => { const r = p0(...a); try { intTop(); } catch (e) { console.warn(e); } return r; }; }
+{ const vi = VISTAS.inicio; VISTAS.inicio = (...a) => vi(...a).replace(/<p class="int-txt">[\s\S]*?<\/p>/, ""); }
+ACT["int-ir"] = () => { const f = document.querySelector('[data-form="intencion"] textarea'); if (f) { f.scrollIntoView({behavior: "smooth", block: "center"}); setTimeout(() => f.focus({preventScroll: true}), 350); } return false; };
+function glEditHTML(p) { const o = (v, l, s) => `<option value="${v}" ${s ? "selected" : ""}>${l}</option>`;
+  return `<section class="t s12 gl-ed" id="gl-ed"><h2>✏️ Editar producto <button class="btn cl mini" data-act="gl-ed-cerrar">Cancelar</button></h2><form class="f fg" data-form="gl-prod-ed">
+    <label class="campo">Nombre<input name="n" required value="${esc(p.n || "")}"></label><label class="campo">Marca<input name="marca" value="${esc(p.marca || "")}"></label>
+    <label class="campo">Tipo<select name="tipo">${TIPOS_SK.map(([t, i]) => o(t, `${i} ${t}`, t === p.tipo)).join("")}</select></label>
+    <label class="campo">¿Cuándo?<select name="mom">${o("AM", "☀️ Mañana", p.mom === "AM")}${o("PM", "🌙 Noche", p.mom === "PM")}${o("Ambos", "Ambos", !p.mom || p.mom === "Ambos")}</select></label>
+    <label class="campo">Lo abrí el<input name="abierto" type="date" value="${esc(p.abierto || "")}"></label><label class="campo">Dura abierto (meses)<input name="pao" type="number" min="1" max="36" value="${esc(p.pao || "")}"></label>
+    <label class="campo">Precio<input name="precio" type="number" min="0" value="${esc(p.precio || "")}"></label><label class="campo">Notas<input name="nota" value="${esc(p.nota || "")}" placeholder="Cómo me queda, si lo recompro…"></label>
+    <button class="btn ro">Guardar cambios</button></form></section>`; }
+{ const vg = VISTAS.glow; VISTAS.glow = (...a) => { let h = vg(...a);
+    h = h.replace(/(<button class="x" data-act="gl-borrar" data-id="([^"]+)")/g, `<button class="btn cl mini" data-act="gl-editar" data-id="$2">✏️ Editar</button>$1`);
+    const p = ui.glEd && porId(glowC().prods, ui.glEd); if (!p) { ui.glEd = null; return h; }
+    const r = /<section class="t s12"><h2>➕ Agregar producto<\/h2>[\s\S]*?<\/form><\/section>/; return r.test(h) ? h.replace(r, glEditHTML(p)) : glEditHTML(p) + h; }; }
+ACT["gl-editar"] = el => { ui.glEd = el.dataset.id; setTimeout(() => document.getElementById("gl-ed")?.scrollIntoView({behavior: "smooth", block: "start"}), 60); };
+ACT["gl-ed-cerrar"] = () => { ui.glEd = null; };
+FORM["gl-prod-ed"] = d => { const p = porId(glowC().prods, ui.glEd); if (!p) return; Object.assign(p, {n: d.n.trim(), marca: d.marca.trim(), tipo: d.tipo, mom: d.mom, abierto: d.abierto, pao: d.pao, precio: d.precio, nota: d.nota.trim()}); ui.glEd = null; aviso("Producto actualizado ✨"); };
 window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
    v22: REVISIÓN SEMANAL MÁS COMPLETA + RECORDATORIOS
