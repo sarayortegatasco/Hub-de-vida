@@ -1,5 +1,5 @@
 // Red primero (para recibir mejoras), caché si no hay conexión.
-const CACHE = "hub-v69";
+const CACHE = "hub-v70";
 const FILES = ["./", "index.html", "styles.css", "app.js", "manifest.webmanifest", "config.js", "lib/supabase.js", "icons/icon-32.png", "icons/icon-64.png",
   "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png",
   "lib/event-calendar.min.js", "lib/event-calendar.min.css", "lib/MindElixir.js", "lib/MindElixir.css",
@@ -7,7 +7,7 @@ const FILES = ["./", "index.html", "styles.css", "app.js", "manifest.webmanifest
   "lib/leaflet/leaflet.js", "lib/leaflet/leaflet.css", "lib/leaflet/images/marker-icon.png", "lib/leaflet/images/layers.png"];
 self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); });
 self.addEventListener("activate", e => e.waitUntil(
-  caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== MAPAS).map(k => caches.delete(k)))).then(() => self.clients.claim())));
+  caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("hub-") && k !== CACHE && k !== MAPAS).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 // Mapas: lo que ya viste queda guardado para usarlo sin datos (máx. ~1500 cuadros).
 const MAPAS = "hub-mapas";
 async function cuadro(req) {
