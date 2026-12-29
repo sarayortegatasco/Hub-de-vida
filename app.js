@@ -1391,7 +1391,8 @@ function fusionarSinBase(rem, loc) { // sin historia: une todo y, si chocan, gan
     if (rem.length === loc.length) return loc.map((x, i) => fusionarSinBase(rem[i], x)); return loc.length >= rem.length ? loc : rem; }
   if (esObj(rem) && esObj(loc)) { const o = {...rem}; for (const k in loc) o[k] = fusionarSinBase(rem[k], loc[k]); return o; }
   return vacioV(loc) && !vacioV(rem) ? rem : loc; }
-const igualJ = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+const jsonOrd = v => JSON.stringify(v, (k, x) => x && typeof x === "object" && !Array.isArray(x) ? Object.keys(x).sort().reduce((o, kk) => (o[kk] = x[kk], o), {}) : x);
+const igualJ = (a, b) => a === b || jsonOrd(a) === jsonOrd(b);
 function fusionar3(base, rem, loc) {
   if (igualJ(loc, base)) return rem === undefined ? loc : rem; if (igualJ(rem, base)) return loc; if (loc === undefined) return rem; if (rem === undefined) return loc;
   if (Array.isArray(rem) && Array.isArray(loc)) {
