@@ -3551,7 +3551,7 @@ function vAlma() {
   ui.almaCli = null;
   const hero = `<section class="hero hero-alma"><div><small class="alma-k">AGENCIA DE MARKETING</small><h2>Alma Studio ✨</h2><p>${esc(A.marca.eslogan || "")}</p>
     <div class="barra-p" style="margin-top:12px"><div style="width:${Math.min(100, pct(st.mrr, st.metaMrr))}%"></div></div><p class="sub" style="color:var(--am2)">${dinero(st.mrr)} de ${dinero(st.metaMrr)} de meta mensual · ${st.act.length}/${A.meta.clientes} clientes</p></div>
-    <div class="cifras alma-cifras"><div class="cifra"><small><b>Ingreso mensual recurrente</b></small><span class="num">${dinero(st.mrr)}</span></div><div class="cifra"><small><b>En negociación</b></small><span class="num">${dinero(st.pipe)}</span></div><div class="cifra"><small><b>Cobrado este mes</b></small><span class="num">${dinero(st.cobradoMes)}</span></div></div></section>`;
+    <div class="cifras alma-cifras"><div class="cifra"><small><b>Ingreso mensual recurrente</b></small><span class="num">${dinero(st.mrr)}</span></div><div class="cifra"><small><b>En negociación</b></small><span class="num">${dinero(st.pipe)}</span></div><div class="cifra"><small><b>Cobrado este mes</b></small><span class="num">${dinero(st.cobradoMes)}</span></div></div><p class="fila-btn" style="grid-column:1/-1;margin:12px 0 0"><a class="btn am" href="alma/" target="_blank" rel="noopener">🌷 Abrir la app de Alma Studio</a></p></section>`;
   let c = "";
   if (s === "Resumen") {
     const tareas = col("almatareas").filter(t => !t.hecha).sort((a, b) => (a.fecha || "9").localeCompare(b.fecha || "9")).slice(0, 8);

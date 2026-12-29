@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Alma Studio</title>
+<meta name="description" content="Alma Studio: clientes, propuestas, contenido, semana y cobros de la agencia.">
+<meta name="theme-color" content="#7B1E3A">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" sizes="64x64" href="icons/icon-64.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Alma Studio">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="cinta" class="cinta"></div>
+<div class="app">
+  <aside class="lado"><a class="marca" href="#inicio"><b>Alma</b><i>Studio</i><small>Marcas con alma</small></a><nav id="menu" aria-label="Secciones"></nav></aside>
+  <main id="vista" class="vista" tabindex="-1"></main>
+</div>
+<nav id="barra" class="barra" aria-label="Secciones"></nav>
+<div id="modal" class="modal" hidden><div class="hoja" role="dialog" aria-modal="true" aria-labelledby="modal-t"><div id="modal-c"></div></div></div>
+<div id="reporte" hidden></div>
+<div id="aviso" class="aviso" role="status" hidden></div>
+<script src="../config.js"></script>
+<script src="lib/Sortable.min.js"></script>
+<script src="dibujos.js"></script>
+<script src="datos.js"></script>
+<script src="sync.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
