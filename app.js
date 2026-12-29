@@ -7685,20 +7685,20 @@ const MESES_C = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", 
 const pM = m => Math.max(0, Math.min(100, +progMeta(m) || 0));
 // ---------- Metas: mapa del año + montaña ----------
 function gxMapaAno() { const ms = (db.metas || []).filter(m => m.f), cu = {}; ms.filter(m => m.f >= hoy()).forEach(m => cu[m.f.slice(0, 4)] = (cu[m.f.slice(0, 4)] || 0) + 1); const y = Object.entries(cu).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] || hoy().slice(0, 4), xs = d => ((+d.slice(5, 7) - 1) + (+d.slice(8, 10) - 1) / 31) / 12 * 100;
-  const filas = ms.filter(m => m.f.slice(0, 4) >= y).sort((a, b) => a.f.localeCompare(b.f)).slice(0, 10);
+  const filas = ms.filter(m => m.f.slice(0, 4) >= y).sort((a, b) => a.f.localeCompare(b.f)), sinF = (db.metas || []).length - ms.length;
   return `<section class="t s12 gx-mapa"><h2>🗺️ Mi año ${y}<small class="sub">dónde cae cada meta</small></h2><div class="gx-ma">${hoy().slice(0, 4) === y ? `<div class="gx-ma-hoy" style="left:${xs(hoy())}%"><span>Hoy</span></div>` : ""}
-    ${filas.filter(m => m.f.slice(0, 4) === y).map((m, i) => `<button class="gx-pin ${pM(m) >= 100 ? "ok" : ""}" data-act="meta-abrir" data-id="${m.id}" style="left:${Math.min(86, xs(m.f))}%;top:${10 + (i % 4) * 26}px"><i></i>${esc(m.t.slice(0, 26))}</button>`).join("")}
-    <div class="gx-ma-eje">${MESES_C.map(x => `<span>${x}</span>`).join("")}</div></div>${filas.length ? "" : `<p class="vacio">Ponle fecha a tus metas y aparecen aquí.</p>`}</section>`; }
-function gxMontana() { const ms = (db.metas || []).slice(0, 8); if (!ms.length) return "";
+    ${filas.filter(m => m.f.slice(0, 4) === y).map((m, i) => `<button class="gx-pin ${pM(m) >= 100 ? "ok" : ""}" data-act="meta-abrir" data-id="${m.id}" style="left:${Math.min(86, xs(m.f))}%;top:${8 + (i % 7) * 26}px"><i></i>${esc(m.t.slice(0, 26))}</button>`).join("")}
+    <div class="gx-ma-eje">${MESES_C.map(x => `<span>${x}</span>`).join("")}</div></div>${filas.length ? "" : `<p class="vacio">Ponle fecha a tus metas y aparecen aquí.</p>`}${sinF > 0 ? `<p class="sub">${sinF} ${sinF === 1 ? "meta no tiene" : "metas no tienen"} fecha: pónsela en Metas para verla en el mapa.</p>` : ""}</section>`; }
+function gxMontana() { const ms = (db.metas || []); if (!ms.length) return "";
   const P = t => { const x = 20 + t * 2.6, y = 190 - t * 1.55 - Math.sin(t / 9) * 6; return [x, y]; }, prom = Math.round(ms.reduce((s, m) => s + pM(m), 0) / ms.length), hechas = ms.filter(m => pM(m) >= 100).length;
   const cols = ["var(--ro)", "var(--am)", "var(--vi)", "#7FB8A6", "#9B8CE0", "var(--ma)", "#F4A261", "#6FA8DC"];
   return `<section class="t s12 gx-mont"><div class="gx-mont-g"><div><p class="gx-k">Hacia dónde vas</p><p class="gx-big">${hoy().slice(0, 4) === "2026" ? "2027" : hoy().slice(0, 4)}</p><p class="sub">${ms.length} metas · ${hechas} logradas · vas en el ${prom}% de la subida. Un paso a la vez.</p>
       <svg class="gx-svg" viewBox="0 0 300 210"><defs><linearGradient id="gxm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--vi)"/><stop offset="1" stop-color="var(--ro)"/></linearGradient></defs>
         <path d="M0 210 L20 190 L150 40 L175 62 L195 48 L300 210Z" fill="url(#gxm)" opacity=".9"/><path d="M150 40 L132 61 L145 58 L152 66 L162 55 L175 62Z" fill="#fff" opacity=".85"/>
         <path d="M20 190 Q90 150 120 118 T190 52" fill="none" stroke="#fff" stroke-dasharray="3 5" stroke-width="2" opacity=".8"/>
-        ${ms.map((m, i) => { const t = pM(m), [x, y] = [20 + t * 1.7, 190 - t * 1.38]; return `<g class="gx-flag" style="--d:${i * .12}s"><circle cx="${x}" cy="${y}" r="9" fill="${cols[i % 8]}" stroke="#fff" stroke-width="2.5"/><text x="${x}" y="${y + 3.5}" text-anchor="middle" font-size="9" fill="#fff" font-weight="700">${i + 1}</text></g>`; }).join("")}
+        ${ms.map((m, i) => { const t = pM(m), [x, y] = [20 + t * 1.7 + (i % 4) * 8, 190 - t * 1.38 - Math.floor(i / 4) * 11]; return `<g class="gx-flag" style="--d:${i * .12}s"><circle cx="${x}" cy="${y}" r="9" fill="${cols[i % 8]}" stroke="#fff" stroke-width="2.5"/><text x="${x}" y="${y + 3.5}" text-anchor="middle" font-size="9" fill="#fff" font-weight="700">${i + 1}</text></g>`; }).join("")}
         <g transform="translate(186 20)"><line x1="0" y1="0" x2="0" y2="30" stroke="var(--ma)" stroke-width="2"/><path d="M0 0 L18 6 L0 12Z" fill="var(--am)"/></g></svg></div>
-    <div class="gx-ml">${ms.map((m, i) => `<button class="gx-mi" data-act="meta-abrir" data-id="${m.id}"><span class="gx-n" style="background:${cols[i % 8]}">${i + 1}</span><span><b>${esc(m.t)}</b><small>${pM(m)}%${m.f ? " · " + fCorta(m.f) : ""}</small></span>${pM(m) >= 100 ? `<span class="gx-sello">LOGRADO</span>` : anilloM(pM(m), 38)}</button>`).join("")}</div></div></section>`; }
+    <div class="gx-ml ${ms.length > 8 ? "mucho" : ""}">${ms.map((m, i) => `<button class="gx-mi" data-act="meta-abrir" data-id="${m.id}"><span class="gx-n" style="background:${cols[i % 8]}">${i + 1}</span><span><b>${esc(m.t)}</b><small>${pM(m)}%${m.f ? " · " + fCorta(m.f) : ""}</small></span>${pM(m) >= 100 ? `<span class="gx-sello">LOGRADO</span>` : anilloM(pM(m), 38)}</button>`).join("")}</div></div></section>`; }
 // ---------- Bingo de metas ----------
 const bingoD = () => { const B = db.bingo ||= {c: []}; if (B.c.length !== 25) { const ideas = [...(db.metas || []).map(m => m.t), ...(db.bucket || []).map(b => b.t), "Leer 12 libros", "Ahorrar el fondo de emergencia", "Un viaje sola", "Aprender a nadar", "Escribir una carta a mano", "Un mes sin redes los domingos", "Dormir 8 horas una semana entera", "Cocinar algo nuevo", "Correr 5 km", "Terminar un curso", "Ir a un concierto", "Decir que sí a algo que me da miedo", "Hacer voluntariado", "Aprender una receta de mi abuela", "Ver el amanecer", "Plantar algo", "Una foto bonita cada mes", "Donar ropa que no uso", "Visitar un museo", "Un picnic", "Llamar a alguien que extraño", "Bailar sin pena", "Un día sin celular", "Escribir 10 páginas de mi libro", "Ir a la playa"];
     const vistos = new Set(), L = ideas.filter(t => t && !vistos.has(t) && vistos.add(t)); B.c = Array.from({length: 25}, (_, i) => i === 12 ? {t: "Ser yo misma ✨", hecha: true, libre: true} : {t: L[i < 12 ? i : i - 1] || "", hecha: false}); } return B; };
@@ -7934,6 +7934,15 @@ function tbCalendario() { const H = hoy(), m = H.slice(0, 7), f1 = fecha(m + "-0
 function tableroPC() { try { return `<section class="t s12 tb-pc"><div class="tb-grid"><div class="tb-izq">${tbHabitos()}${tbDinero()}${tbMetas()}${tbLectura()}</div>${tbCalendario()}</div></section>`; } catch (e) { console.warn(e); return ""; } }
 { const vi = VISTAS.inicio; VISTAS.inicio = (...a) => { const h = vi(...a); const k = h.indexOf('<section class="t s12 gx-pulso'); return k < 0 ? tableroPC() + h : h.slice(0, k) + tableroPC() + h.slice(k); }; }
 
+// ---------- v59: metas unidas en montaña, mapa y bingo ----------
+function bingoUnir() { const B = bingoD(), ms = db.metas || [], tx = t => sinTilde(String(t || "")).trim().toLowerCase();
+  const src = String(bingoD), k = src.indexOf("(db.bucket || []).map(b => b.t),"), ideas = new Set(k < 0 ? [] : [...src.slice(k, src.indexOf("];", k)).matchAll(/"([^"]+)"/g)].map(x => tx(x[1])));
+  const enB = new Set(B.c.map(c => tx(c.t))); let ch = false;
+  ms.forEach(m => { if (!m.t || enB.has(tx(m.t))) return; let i = B.c.findIndex(c => !c.libre && !c.hecha && !String(c.t || "").trim());
+    if (i < 0) i = B.c.findIndex(c => !c.libre && !c.hecha && ideas.has(tx(c.t))); if (i < 0) return; B.c[i] = {t: m.t, hecha: false, meta: m.id}; enB.add(tx(m.t)); ch = true; });
+  B.c.forEach(c => { if (c.libre) return; const m = ms.find(x => x.id === c.meta) || ms.find(x => tx(x.t) === tx(c.t)); if (!m) return; if (c.meta !== m.id) { c.meta = m.id; ch = true; } if (c.t !== m.t) { c.t = m.t; ch = true; } if (pM(m) >= 100 && !c.hecha) { c.hecha = true; ch = true; } });
+  if (ch) guardarLuego?.(); }
+{ const gb = gxBingo; gxBingo = (...a) => { try { bingoUnir(); } catch (e) { console.warn(e); } return gb(...a); }; }
 window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
    v22: REVISIÓN SEMANAL MÁS COMPLETA + RECORDATORIOS
