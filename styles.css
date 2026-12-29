@@ -1813,3 +1813,11 @@ textarea.gx-bc.ed{resize:none;font-weight:600;background:#fff;box-shadow:inset 0
 .cabecera{flex-wrap:wrap}
 .luz-noche #int-top{background:linear-gradient(120deg,rgba(255,233,138,.18),rgba(255,143,184,.2));color:var(--cr)}
 .gl-ed{outline:3px solid var(--ro);outline-offset:2px}
+
+/* v61 */
+.gl-dias{grid-column:1/-1;border:0;padding:0;margin:0}.gl-dias legend{font-weight:700;font-size:.85rem;margin-bottom:6px}
+.gl-dias-c{display:flex;gap:6px;flex-wrap:wrap}.gl-dias-c label{cursor:pointer}.gl-dias-c input{position:absolute;opacity:0;pointer-events:none}
+.gl-dias-c span{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;border:2px solid var(--ma);background:#fff;font-weight:800}
+.gl-dias-c input:checked+span{background:var(--ro);color:var(--ma)}.gl-dias-c input:focus-visible+span{outline:3px solid var(--am)}
+.gl-dias small{display:block;opacity:.7;margin-top:6px;font-size:.75rem}
+.f .gl-dias{grid-column:1/-1;flex:1 1 100%;width:100%;max-width:none}

@@ -7966,6 +7966,14 @@ function glEditHTML(p) { const o = (v, l, s) => `<option value="${v}" ${s ? "sel
 ACT["gl-editar"] = el => { ui.glEd = el.dataset.id; setTimeout(() => document.getElementById("gl-ed")?.scrollIntoView({behavior: "smooth", block: "start"}), 60); };
 ACT["gl-ed-cerrar"] = () => { ui.glEd = null; };
 FORM["gl-prod-ed"] = d => { const p = porId(glowC().prods, ui.glEd); if (!p) return; Object.assign(p, {n: d.n.trim(), marca: d.marca.trim(), tipo: d.tipo, mom: d.mom, abierto: d.abierto, pao: d.pao, precio: d.precio, nota: d.nota.trim()}); ui.glEd = null; aviso("Producto actualizado ✨"); };
+// ---------- v61: días de aplicación de cada producto de skincare ----------
+const glDiasHTML = (dias, tipo) => { const sel = dias?.length ? dias : []; return `<fieldset class="gl-dias campo"><legend>¿Qué días lo aplico?</legend><div class="gl-dias-c">${DSEM.map((x, i) => `<label><input type="checkbox" name="d${i}" ${sel.includes(i) ? "checked" : ""}><span>${x}</span></label>`).join("")}</div>
+  <small>${sel.length ? "" : "Sin marcar = todos los días. "}Ej.: exfoliante 1 o 2 veces por semana, retinol en noches alternas.</small></fieldset>`; };
+const glDiasDe = d => { const r = [0, 1, 2, 3, 4, 5, 6].filter(i => d["d" + i]); return r.length === 7 ? [] : r; };
+{ const vg = VISTAS.glow; VISTAS.glow = (...a) => vg(...a).replace(/(<form class="f fg" data-form="gl-prod">[\s\S]*?)(<button class="btn ro">Guardar<\/button><\/form>)/, (m, x, y) => x + glDiasHTML([]) + y); }
+{ const f0 = FORM["gl-prod"]; FORM["gl-prod"] = (d, ...r) => { const n = glowC().prods.length, out = f0(d, ...r); const p = glowC().prods[n], ds = glDiasDe(d); if (p && ds.length) p.dias = ds; return out; }; }
+{ const f0 = FORM["gl-prod-ed"]; FORM["gl-prod-ed"] = (d, ...r) => { const p = porId(glowC().prods, ui.glEd); if (p) p.dias = glDiasDe(d); return f0(d, ...r); }; }
+{ const g0 = glEditHTML; glEditHTML = p => g0(p).replace('<button class="btn ro">Guardar cambios</button>', glDiasHTML(p.dias, p.tipo) + '<button class="btn ro">Guardar cambios</button>'); }
 window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
    v22: REVISIÓN SEMANAL MÁS COMPLETA + RECORDATORIOS
