@@ -7679,6 +7679,135 @@ const petalos = () => `<div class="es-pet">${Array.from({length: 18}, (_, i) => 
     return h.replace(`<h3>Luz</h3>`, bloque + `<h3>Luz</h3>`); }; }
 ACT.fondo = el => { db.ajustes.fondo = el.dataset.id; if (estiloApp() !== "vidrio") db.ajustes.estilo = "vidrio"; };
 
+/* ===================== v56: Hub más gráfico (montaña y mapa de metas, bingo, cartas al futuro, árbol y medallas, batería y frasco, casita, pases de abordar, pulso del día) ===================== */
+const MESES_C = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+const pM = m => Math.max(0, Math.min(100, +progMeta(m) || 0));
+// ---------- Metas: mapa del año + montaña ----------
+function gxMapaAno() { const ms = (db.metas || []).filter(m => m.f), cu = {}; ms.filter(m => m.f >= hoy()).forEach(m => cu[m.f.slice(0, 4)] = (cu[m.f.slice(0, 4)] || 0) + 1); const y = Object.entries(cu).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] || hoy().slice(0, 4), xs = d => ((+d.slice(5, 7) - 1) + (+d.slice(8, 10) - 1) / 31) / 12 * 100;
+  const filas = ms.filter(m => m.f.slice(0, 4) >= y).sort((a, b) => a.f.localeCompare(b.f)).slice(0, 10);
+  return `<section class="t s12 gx-mapa"><h2>🗺️ Mi año ${y}<small class="sub">dónde cae cada meta</small></h2><div class="gx-ma">${hoy().slice(0, 4) === y ? `<div class="gx-ma-hoy" style="left:${xs(hoy())}%"><span>Hoy</span></div>` : ""}
+    ${filas.filter(m => m.f.slice(0, 4) === y).map((m, i) => `<button class="gx-pin ${pM(m) >= 100 ? "ok" : ""}" data-act="meta-abrir" data-id="${m.id}" style="left:${Math.min(86, xs(m.f))}%;top:${10 + (i % 4) * 26}px"><i></i>${esc(m.t.slice(0, 26))}</button>`).join("")}
+    <div class="gx-ma-eje">${MESES_C.map(x => `<span>${x}</span>`).join("")}</div></div>${filas.length ? "" : `<p class="vacio">Ponle fecha a tus metas y aparecen aquí.</p>`}</section>`; }
+function gxMontana() { const ms = (db.metas || []).slice(0, 8); if (!ms.length) return "";
+  const P = t => { const x = 20 + t * 2.6, y = 190 - t * 1.55 - Math.sin(t / 9) * 6; return [x, y]; }, prom = Math.round(ms.reduce((s, m) => s + pM(m), 0) / ms.length), hechas = ms.filter(m => pM(m) >= 100).length;
+  const cols = ["var(--ro)", "var(--am)", "var(--vi)", "#7FB8A6", "#9B8CE0", "var(--ma)", "#F4A261", "#6FA8DC"];
+  return `<section class="t s12 gx-mont"><div class="gx-mont-g"><div><p class="gx-k">Hacia dónde vas</p><p class="gx-big">${hoy().slice(0, 4) === "2026" ? "2027" : hoy().slice(0, 4)}</p><p class="sub">${ms.length} metas · ${hechas} logradas · vas en el ${prom}% de la subida. Un paso a la vez.</p>
+      <svg class="gx-svg" viewBox="0 0 300 210"><defs><linearGradient id="gxm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--vi)"/><stop offset="1" stop-color="var(--ro)"/></linearGradient></defs>
+        <path d="M0 210 L20 190 L150 40 L175 62 L195 48 L300 210Z" fill="url(#gxm)" opacity=".9"/><path d="M150 40 L132 61 L145 58 L152 66 L162 55 L175 62Z" fill="#fff" opacity=".85"/>
+        <path d="M20 190 Q90 150 120 118 T190 52" fill="none" stroke="#fff" stroke-dasharray="3 5" stroke-width="2" opacity=".8"/>
+        ${ms.map((m, i) => { const t = pM(m), [x, y] = [20 + t * 1.7, 190 - t * 1.38]; return `<g class="gx-flag" style="--d:${i * .12}s"><circle cx="${x}" cy="${y}" r="9" fill="${cols[i % 8]}" stroke="#fff" stroke-width="2.5"/><text x="${x}" y="${y + 3.5}" text-anchor="middle" font-size="9" fill="#fff" font-weight="700">${i + 1}</text></g>`; }).join("")}
+        <g transform="translate(186 20)"><line x1="0" y1="0" x2="0" y2="30" stroke="var(--ma)" stroke-width="2"/><path d="M0 0 L18 6 L0 12Z" fill="var(--am)"/></g></svg></div>
+    <div class="gx-ml">${ms.map((m, i) => `<button class="gx-mi" data-act="meta-abrir" data-id="${m.id}"><span class="gx-n" style="background:${cols[i % 8]}">${i + 1}</span><span><b>${esc(m.t)}</b><small>${pM(m)}%${m.f ? " · " + fCorta(m.f) : ""}</small></span>${pM(m) >= 100 ? `<span class="gx-sello">LOGRADO</span>` : anilloM(pM(m), 38)}</button>`).join("")}</div></div></section>`; }
+// ---------- Bingo de metas ----------
+const bingoD = () => { const B = db.bingo ||= {c: []}; if (B.c.length !== 25) { const ideas = [...(db.metas || []).map(m => m.t), ...(db.bucket || []).map(b => b.t), "Leer 12 libros", "Ahorrar el fondo de emergencia", "Un viaje sola", "Aprender a nadar", "Escribir una carta a mano", "Un mes sin redes los domingos", "Dormir 8 horas una semana entera", "Cocinar algo nuevo", "Correr 5 km", "Terminar un curso", "Ir a un concierto", "Decir que sí a algo que me da miedo", "Hacer voluntariado", "Aprender una receta de mi abuela", "Ver el amanecer", "Plantar algo", "Una foto bonita cada mes", "Donar ropa que no uso", "Visitar un museo", "Un picnic", "Llamar a alguien que extraño", "Bailar sin pena", "Un día sin celular", "Escribir 10 páginas de mi libro", "Ir a la playa"];
+    const vistos = new Set(), L = ideas.filter(t => t && !vistos.has(t) && vistos.add(t)); B.c = Array.from({length: 25}, (_, i) => i === 12 ? {t: "Ser yo misma ✨", hecha: true, libre: true} : {t: L[i < 12 ? i : i - 1] || "", hecha: false}); } return B; };
+function bingosN(c) { const L = [...[0, 1, 2, 3, 4].map(r => [0, 1, 2, 3, 4].map(k => r * 5 + k)), ...[0, 1, 2, 3, 4].map(k => [0, 1, 2, 3, 4].map(r => r * 5 + k)), [0, 6, 12, 18, 24], [4, 8, 12, 16, 20]];
+  const ok = L.filter(l => l.every(i => c[i].hecha)), casi = L.map(l => l.filter(i => !c[i].hecha)).filter(f => f.length === 1); return {n: ok.length, lineas: ok.flat(), casi: casi[0]?.[0]}; }
+function gxBingo() { const B = bingoD(), R = bingosN(B.c), hechas = B.c.filter(x => x.hecha).length, ed = ui.bingoEd;
+  return `<section class="t s12 gx-bingo"><div class="gx-bg"><div class="gx-bgrid">${B.c.map((x, i) => ed && !x.libre ? `<textarea class="gx-bc ed" data-bingo="${i}" rows="3" placeholder="Escribe…">${esc(x.t)}</textarea>`
+      : `<button class="gx-bc ${x.hecha ? "on" : ""} ${R.lineas.includes(i) ? "linea" : ""} ${x.libre ? "libre" : ""}" data-act="bingo" data-i="${i}" style="--d:${(i % 5 + Math.floor(i / 5)) * .04}s">${x.hecha ? `<i class="gx-bx">✓</i>` : ""}<span>${esc(x.t || "…")}</span></button>`).join("")}</div>
+    <div class="gx-bside"><h2 class="gx-tit">bingo <em>de metas</em></h2><div class="gx-bcard"><b>${hechas}</b><span>de 25, contando la del centro que ya es tuya.</span></div>
+      <div class="gx-bcard cl"><b>${R.n}</b><span>${R.n === 1 ? "bingo" : "bingos"}${R.casi != null && B.c[R.casi].t ? `. Te falta una: «${esc(B.c[R.casi].t)}» completa una línea.` : ""}</span></div>
+      <button class="btn ${ed ? "am" : "cl"}" data-act="bingo-ed">${ed ? "✓ Listo" : "✏️ Escribir mis casillas"}</button></div></div></section>`; }
+// ---------- Cartas al futuro ----------
+const CARTA_PARA = ["Mi yo del futuro", "Alguien que quiero", "Mi yo más joven", "La persona en que me estoy convirtiendo"];
+const CARTA_COL = [["rosa", "#F6B6C8"], ["vino", "#7B1E3A"], ["cielo", "#A9C8EC"], ["sol", "#FFE08A"], ["salvia", "#A8C6A0"]];
+const cartasL = () => db.cartas ||= [];
+const abreEn = k => k === "1m" ? masDias(hoy(), 30) : k === "3m" ? masDias(hoy(), 91) : k === "6m" ? masDias(hoy(), 182) : k === "ano" ? hoy().slice(0, 4) + "-12-31" : k === "1a" ? masDias(hoy(), 365) : hoy();
+function sobreHTML(c) { const col = (CARTA_COL.find(x => x[0] === c.color) || CARTA_COL[0])[1], lista = c.abre <= hoy(), ini = (c.para || "?").replace(/^(Mi|La|Alguien)\s+/, "").slice(0, 1).toUpperCase();
+  return `<button class="cx-sobre ${lista ? "lista" : ""} ${c.abierta ? "abierta" : ""}" data-act="carta-abrir" data-id="${c.id}" style="--sc:${col}"><span class="cx-env"><span class="cx-tapa"></span><span class="cx-lacre">${ini}</span><span class="cx-sello">${fCorta(c.abre)}</span></span>
+    <b>${esc(c.para)}</b><small>${c.abierta ? "Abierta ✉️" : lista ? "¡Lista para abrir! ✨" : `Se abre el ${fLarga(c.abre)} · faltan ${difDias(hoy(), c.abre)} días`}</small></button>`; }
+function vCartas() { const L = cartasL(), U = ui.carta ||= {para: CARTA_PARA[0], cuando: "3m", color: "rosa"}, sel = ui.cartaVer && porId(L, ui.cartaVer);
+  const sell = L.filter(c => c.abre > hoy()).length;
+  return `<section class="t s12 cx-hero"><p class="gx-k">Selladas con amor</p><h2 class="gx-tit">Mis <em>cartas</em></h2><p class="sub">Escríbele a tu yo del futuro o a alguien que quieres. Séllala en un sobre y elige el día en que se puede abrir.</p>
+      <div class="chips"><span class="chip am"><b>${L.length}</b>&nbsp;cartas</span><span class="chip ro"><b>${sell}</b>&nbsp;todavía selladas</span></div></section>
+    ${sel ? `<section class="t s12 cx-leer"><div class="cx-papel"><p class="cx-a">Para: ${esc(sel.para)}</p><div class="cx-txt">${parrafos(sel.texto)}</div><p class="cx-f">Escrita el ${fLarga(sel.creada)}</p></div><div class="fila-btn"><button class="btn cl" data-act="carta-cerrar">Guardar de nuevo en su sobre</button><button class="enlace-b" data-act="carta-borrar" data-id="${sel.id}">Borrar carta</button></div></section>` : ""}
+    <section class="t s8 cx-escribir"><h2>Escribir una carta</h2><form class="f" data-form="carta">
+      <p class="gx-k">Para</p><div class="chips">${CARTA_PARA.map(p => `<button type="button" class="chip ${U.para === p ? "vi" : ""}" data-act="carta-op" data-k="para" data-v="${p}">${p}</button>`).join("")}</div>
+      <p class="gx-k">Se puede abrir</p><div class="chips">${[["1m", "En un mes"], ["3m", "En 3 meses"], ["6m", "En 6 meses"], ["ano", "El 31 de dic"], ["1a", "En un año"]].map(([k, n]) => `<button type="button" class="chip ${U.cuando === k ? "vi" : ""}" data-act="carta-op" data-k="cuando" data-v="${k}">${n}</button>`).join("")}</div>
+      <p class="gx-k">Sobre</p><div class="cx-cols">${CARTA_COL.map(([k, c]) => `<button type="button" class="cx-col ${U.color === k ? "on" : ""}" data-act="carta-op" data-k="color" data-v="${k}" style="background:${c}" aria-label="${k}"></button>`).join("")}</div>
+      <textarea name="texto" class="cx-area" rows="9" required placeholder="Querida yo del futuro, ahora mismo yo…"></textarea>
+      <div class="fila-btn"><button class="btn vi">Sellar el sobre ✉️</button><small class="sub">Se abre el ${fLarga(abreEn(U.cuando))}</small></div></form></section>
+    <section class="t s4 cx-tip"><h2>💌 Ideas</h2><ul class="lista">${["Lo que hoy te preocupa y cómo crees que saldrá", "Tres cosas de las que estás orgullosa", "Lo que esperas de Puebla", "Un consejo para tu yo de dentro de un año", "Algo que quieres que no olvides"].map(t => `<li><span class="txt">${t}</span></li>`).join("")}</ul></section>
+    <section class="t s12"><h2>Mis sobres<small class="sub">toca uno para abrirlo</small></h2>${L.length ? `<div class="cx-lista">${[...L].sort((a, b) => a.abre.localeCompare(b.abre)).map(sobreHTML).join("")}</div>` : `<p class="vacio">Todavía no has sellado ninguna carta.</p>`}</section>`; }
+FORM.carta = d => { const U = ui.carta || {}; if (!d.texto.trim()) return; cartasL().push({id: uid(), para: U.para || CARTA_PARA[0], texto: d.texto.trim(), abre: abreEn(U.cuando || "3m"), color: U.color || "rosa", creada: hoy()}); fiesta(40); aviso("✉️ Carta sellada. Se abrirá el " + fLarga(abreEn(U.cuando || "3m"))); };
+SECC.push(["cartas", "Cartas al futuro", "💌"]); SEC_N.cartas = "💌 Cartas al futuro"; VISTAS.cartas = vCartas;
+{ const g = GRUPOS.find(([n]) => n === "Mi día"); if (g) { const i = g[1].indexOf("diario"); g[1].splice(i < 0 ? 3 : i + 1, 0, "cartas"); } }
+// ---------- Hábitos: árbol + medallas ----------
+function arbolSVG(v) { const nv = nivelDe(v), hojas = Math.min(90, 6 + v), cols = ["#7FB88A", "#5E9E6E", "#F6B6C8", "#FF8FB8", "#A8D5A2"];
+  const H = Array.from({length: hojas}, (_, i) => { const a = rndF(i + 3) * Math.PI * 2, r = 18 + rndF(i + 11) * (24 + Math.min(40, v / 3)), x = 150 + Math.cos(a) * r * 1.35, y = 92 + Math.sin(a) * r * .8;
+    return `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="${(6 + rndF(i) * 5).toFixed(1)}" ry="${(5 + rndF(i + 1) * 4).toFixed(1)}" fill="${cols[i % 5]}" class="gx-hoja" style="--d:${(i * .015).toFixed(2)}s"/>`; }).join("");
+  return `<svg class="gx-arbol" viewBox="0 0 300 220"><ellipse cx="150" cy="200" rx="120" ry="14" fill="#A8D5A2" opacity=".6"/><path d="M146 200 C148 170 140 150 150 120 M150 150 C135 135 125 120 110 110 M151 140 C168 128 178 115 192 106 M150 125 C150 110 146 98 150 85" stroke="#8B5E3C" stroke-width="7" fill="none" stroke-linecap="round"/>${H}</svg>`; }
+function medallas() { const v = votos(), hs = db.habitos || [], rmax = Math.max(0, ...hs.map(h => rachaDias(h))), hoyOk = hs.length && hs.filter(h => tocaH(h)).every(h => h.dias[hoy()]);
+  const semOk = hs.length && [0, 1, 2, 3, 4, 5, 6].every(k => { const d = masDias(hoy(), -k); return hs.filter(h => tocaH(h, d)).every(h => h.dias[d]); });
+  return [["✨", "Primera chispa", "Tu primer hábito marcado", v >= 1], ["🔥", "Tres seguidos", "3 días de racha", rmax >= 3], ["📅", "Una semana", "7 días de racha", rmax >= 7], ["🌙", "Un mes entero", "30 días de racha", rmax >= 30],
+    ["🌟", "Día perfecto", "Todos los hábitos de hoy", !!hoyOk], ["🏆", "Semana perfecta", "7 días con todo hecho", !!semOk], ["🌱", "50 votos", "50 veces cumpliste", v >= 50], ["🌳", "200 votos", "Ya es parte de ti", v >= 200], ["🍯", "Constancia", "3 hábitos activos", hs.length >= 3]]; }
+function gxHabitos() { const v = votos(), nv = nivelDe(v), M = medallas(), g = M.filter(m => m[3]).length, nombres = ["Semilla", "Brote", "Arbusto", "Arbolito", "Árbol", "Huerto", "Bosque"];
+  return `<section class="t s6 gx-huerto"><div class="gx-hc"><div><h2 class="gx-tit">Mi <em>huerto</em></h2><p class="sub">Nivel ${nv.n} · ${nombres[Math.min(6, nv.n - 1)]}. Te faltan ${nv.falta} votos para el siguiente.</p></div><span class="chip am">🔥 ${Math.max(0, ...(db.habitos || []).map(h => rachaDias(h)))}</span></div>
+      ${arbolSVG(v)}<div class="barra-p"><div style="width:${nv.pct}%"></div></div><div class="cf-ext"><span>${num(v)} votos</span><span>cada hábito cumplido es una hoja nueva</span></div></section>
+    <section class="t s6 gx-med"><h2>Mis medallas <small class="sub">${g} de ${M.length}</small></h2><div class="gx-mg">${M.map(([ic, n, d, ok], i) => `<div class="gx-m ${ok ? "ok" : ""}" style="--d:${i * .05}s" title="${esc(d)}"><span class="gx-mc">${ic}</span><b>${n}</b><small>${d}</small></div>`).join("")}</div></section>`; }
+// ---------- Salud: batería corporal + frasco ----------
+const FRASCO_BASE = ["Una ducha larga con tu música favorita", "Salir a caminar 10 minutos sin el celular", "Mascarilla y té", "Escribir 3 cosas buenas de hoy", "Estirarte 5 minutos", "Llamar a alguien que te hace reír", "Acostarte 30 minutos antes", "Cocinarte algo rico", "Ordenar un cajón", "Bailar una canción", "Leer 10 páginas de algo bonito", "Tomar sol 10 minutos", "Respiración 4-7-8 tres veces", "Ver tu película favorita", "Comprarte flores", "Un baño de pies con sal", "Pintarte las uñas", "Escuchar un pódcast que te inspire", "Desconectar redes una tarde", "Escribirte una carta"];
+const frascoL = () => { const F = db.frasco ||= {propios: [], hoy: null}; return F; };
+function bateria(b) { const ds = []; if (b?.animo) ds.push(b.animo * 20); if (b?.energia !== undefined && b.energia !== "") ds.push(+b.energia * 10); if (b?.estres !== undefined && b.estres !== "") ds.push((10 - b.estres) * 10); if (b?.sueno) ds.push(Math.min(100, b.sueno / 8 * 100));
+  return ds.length ? Math.round(ds.reduce((s, x) => s + x, 0) / ds.length) : null; }
+function gxSalud() { const b = bienDe(hoy()) || {}, p = bateria(b), F = frascoL(), todos = [...FRASCO_BASE, ...F.propios], hoyP = F.hoy?.d === hoy() ? F.hoy.t : null;
+  const barras = [["Sueño", b.sueno ? Math.min(100, b.sueno / 8 * 100) : 0, b.sueno ? b.sueno + " h" : "—"], ["Ánimo", (b.animo || 0) * 20, b.animo ? b.animo + "/5" : "—"], ["Energía", (+b.energia || 0) * 10, b.energia ? b.energia + "/10" : "—"], ["Calma", b.estres !== undefined && b.estres !== "" ? (10 - b.estres) * 10 : 0, b.estres !== undefined && b.estres !== "" ? (10 - b.estres) + "/10" : "—"]];
+  return `<section class="t s6 gx-bat"><p class="gx-k">Batería corporal · hoy</p><div class="gx-bat-n"><b>${p ?? "—"}</b><span>${p == null ? "registra cómo estás arriba" : p >= 70 ? "con buena carga" : p >= 40 ? "a media carga" : "carga baja: date un respiro"}</span></div>
+      <div class="gx-pila">${Array.from({length: 10}, (_, i) => `<i class="${p != null && i < Math.round(p / 10) ? "on" : ""}" style="--d:${i * .06}s"></i>`).join("")}</div>
+      ${barras.map(([n, v, t]) => `<div class="gx-bb"><span>${n}</span><div class="barra-p"><div style="width:${v}%"></div></div><small>${t}</small></div>`).join("")}</section>
+    <section class="t s6 gx-frasco"><h2>Frasco de autocuidado</h2><p class="sub">¿No sabes qué necesitas? Saca un papelito.</p><div class="gx-fr"><div class="gx-jar">${Array.from({length: 14}, (_, i) => `<i style="left:${10 + rndF(i) * 70}%;bottom:${6 + (i % 5) * 12 + rndF(i + 2) * 6}%;--r:${(rndF(i + 4) * 60 - 30).toFixed(0)}deg;background:${["#F6B6C8", "#FFE08A", "#A9C8EC", "#A8C6A0", "#FFFFFF"][i % 5]}"></i>`).join("")}<span class="gx-tapa"></span></div>
+      <div>${hoyP ? `<div class="gx-papel">${esc(hoyP)}</div>` : ""}<button class="btn vi" data-act="frasco">${hoyP ? "Sacar otro" : "Sacar un papelito"}</button>
+      <form class="f gx-fadd" data-form="frasco"><input name="t" placeholder="Agregar mi propia idea" required><button class="btn cl mini">+</button></form><small class="sub">${todos.length} papelitos en el frasco</small></div></div></section>`; }
+FORM.frasco = d => { if (d.t.trim()) frascoL().propios.push(d.t.trim()); aviso("Papelito al frasco 🫙"); };
+// ---------- Casa: casita con ventanas ----------
+function gxCasita() { const Z = (db.limpieza || {}).zonas || {}, zs = ZONAS_L.map(([z, ic, ts]) => { const ps = ts.map(([t, f]) => { const u = Z[z + "|" + t]; if (!u) return 0; const n = difDias(u, hoy()); return Math.max(0, 1 - n / f); }); return {z, ic, p: Math.round(ps.reduce((s, x) => s + x, 0) / ps.length * 100)}; });
+  const lim = zs.filter(x => x.p >= 60).length;
+  const ven = zs.map((x, i) => { const cx = 62 + (i % 3) * 68, cy = 92 + Math.floor(i / 3) * 62; return `<g class="gx-v ${x.p >= 60 ? "luz" : ""}"><rect x="${cx}" y="${cy}" width="44" height="40" rx="4"/><line x1="${cx + 22}" y1="${cy}" x2="${cx + 22}" y2="${cy + 40}"/><line x1="${cx}" y1="${cy + 20}" x2="${cx + 44}" y2="${cy + 20}"/><text x="${cx + 22}" y="${cy + 56}" text-anchor="middle">${x.ic}</text></g>`; }).join("");
+  return `<section class="t s12 gx-casa"><svg class="gx-casita" viewBox="0 0 300 230"><path d="M30 80 L150 18 L270 80Z" fill="var(--vi)"/><rect x="40" y="78" width="220" height="140" rx="6" fill="color-mix(in srgb,var(--am) 25%,#fff)" stroke="var(--ma)" stroke-width="2"/>${ven}</svg>
+    <div><h2 class="gx-tit">Mi <em>casa</em></h2><p class="sub">Cada ventana se ilumina cuando ese espacio está al día.</p><p class="gx-big2"><b>${lim}</b> de ${zs.length} espacios brillando</p>
+      <div class="chips">${zs.map(x => `<span class="chip ${x.p >= 60 ? "am" : ""}">${x.ic} ${x.z} · ${x.p}%</span>`).join("")}</div></div></section>`; }
+// ---------- Viajes: pases de abordar ----------
+const codigoV = s => sinTilde(String(s || "").replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ ]/g, "")).replace(/\s+/g, "").slice(0, 3).toUpperCase() || "???";
+function gxPases() { const vs = col("viajes").filter(v => v.estado !== "Hecho").sort((a, b) => (a.inicio || "9").localeCompare(b.inicio || "9")).slice(0, 6); if (!vs.length) return "";
+  const barras = s => Array.from({length: 26}, (_, i) => `<i style="width:${1 + Math.round(rndF(s.length + i) * 3)}px"></i>`).join("");
+  return `<section class="t s12 gx-pases"><h2>🎫 Mis pases de abordar</h2><div class="gx-pl">${vs.map((v, i) => { const f = v.inicio ? difDias(hoy(), v.inicio) : null;
+    return `<button class="gx-pase" data-act="v-abrir" data-id="${v.id}" style="--d:${i * .08}s"><div class="gx-pa"><small>PASE DE ABORDAR · ${esc(v.estado || "Soñando").toUpperCase()}</small>
+      <div class="gx-ruta"><b>CASA</b><span class="gx-av">✈</span><b>${codigoV(v.destino)}</b></div><small>${esc(v.destino)}${v.pais ? ", " + esc(v.pais) : ""}</small>
+      <div class="gx-dat"><span><small>SALIDA</small>${v.inicio ? fCorta(v.inicio) : "—"}</span><span><small>REGRESO</small>${v.fin ? fCorta(v.fin) : "—"}</span><span><small>PRESUPUESTO</small>${v.presupuesto ? dinero(v.presupuesto) : "—"}</span></div></div>
+      <div class="gx-talon"><b>${f == null ? "✨" : f >= 0 ? f : "✓"}</b><small>${f == null ? "sin fecha" : f >= 0 ? (f === 1 ? "día" : "días") : "en curso"}</small><span class="gx-code">${barras(v.destino || "x")}</span></div></button>`; }).join("")}</div></section>`; }
+// ---------- Inicio: pulso del día ----------
+function gxPulso() { const hs = (db.habitos || []).filter(h => tocaH(h)), ph = (db.porHacer || []).filter(x => x.d === hoy()), t = hs.length + ph.length, n = hs.filter(h => h.dias[hoy()]).length + ph.filter(x => x.hecha).length; if (!t) return "";
+  const p = Math.round(n / t * 100), dash = (p / 100 * 2 * Math.PI * 52).toFixed(1);
+  const pts = Array.from({length: 40}, (_, i) => `${i * 7.7},${(30 + Math.sin(i * .9) * 8 * (i > 17 && i < 23 ? 3 : 1)).toFixed(1)}`).join(" ");
+  return `<section class="t s12 gx-pulso"><div><p class="gx-k">${fLarga(hoy())}</p><h2 class="gx-dia">${["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"][fecha(hoy()).getDay()]}</h2><p class="sub">${p >= 100 ? "Día completo. ¡Qué orgullo! ✨" : `Llevas ${n} de ${t}: hábitos y lo que quieres hacer hoy.`}</p></div>
+    <svg class="gx-ecg" viewBox="0 0 300 60" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="var(--ro)" stroke-width="2"/></svg>
+    <div class="gx-ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="color-mix(in srgb,var(--ro) 22%,#fff)" stroke="color-mix(in srgb,var(--ro) 30%,#fff)" stroke-width="10"/><circle cx="60" cy="60" r="52" fill="none" stroke="var(--ro)" stroke-width="10" stroke-linecap="round" stroke-dasharray="${dash} 999" transform="rotate(-90 60 60)" class="gx-arc"/></svg><div><small>Pulso del día</small><b>${p}%</b><small>${n} de ${t}</small></div></div></section>`; }
+// ---------- enganches ----------
+{ const vm = vMetas; vMetas = () => { const S = ["Mi visión", "Montaña y bingo", "Cuadrícula 9×9", "Línea de tiempo", "Plan y mapa"];
+    if (subDe("metas", S) === "Montaña y bingo") return subtabs("metas", S) + gxMapaAno() + gxMontana() + gxBingo();
+    return vm().replace(/<nav class="subtabs"[^]*?<\/nav>/, subtabs("metas", S)); }; VISTAS.metas = vMetas; }
+{ const vh = VISTAS.habitos; VISTAS.habitos = (...a) => { const h = vh(...a); if (subDe("habitos", ["Hoy", "Semana", "Gráficas", "Estrategias"]) !== "Hoy") return h; const k = h.indexOf('<section class="hero'); const e = k >= 0 ? h.indexOf("</section>", k) + 10 : -1;
+    return e > 9 ? h.slice(0, e) + gxHabitos() + h.slice(e) : gxHabitos() + h; }; }
+{ const vs = VISTAS.salud; VISTAS.salud = (...a) => { const h = vs(...a); const k = h.indexOf('<section class="t s12 sb-hero"'); if (k < 0) return h; const e = h.indexOf("</section>", h.indexOf('class="sb-grid"', k)); const e2 = h.indexOf("</section>", k);
+    let fin = e2 + 10; let depth = 0, i = k; const re = /<section\b|<\/section>/g; re.lastIndex = k; let m; while ((m = re.exec(h))) { if (m[0][1] === "s") depth++; else { depth--; if (!depth) { fin = m.index + 10; break; } } }
+    return h.slice(0, fin) + gxSalud() + h.slice(fin); }; }
+{ const lz = limpZonas; limpZonas = (...a) => gxCasita() + lz(...a); }
+{ const vv = VISTAS.viajes; VISTAS.viajes = (...a) => { const h = vv(...a); if (ui.viaje || subDe("viajes", ["Mapa", "Mis viajes", "Estadísticas", "Documentos y maletas"]) !== "Mis viajes") return h; const k = h.indexOf("</nav>"); return k < 0 ? gxPases() + h : h.slice(0, k + 6) + gxPases() + h.slice(k + 6); }; }
+{ const vi = VISTAS.inicio; VISTAS.inicio = (...a) => { const h = vi(...a), k = h.indexOf('<section class="hero'); if (k < 0) return gxPulso() + h; return h.slice(0, k) + gxPulso() + h.slice(k); }; }
+Object.assign(ACT, {
+  bingo: el => { const c = bingoD().c[+el.dataset.i]; if (!c || c.libre) return false; if (!c.t) { ui.bingoEd = true; return; } c.hecha = !c.hecha; if (c.hecha) { const R = bingosN(bingoD().c); fiesta(R.lineas.includes(+el.dataset.i) ? 80 : 20); if (R.lineas.includes(+el.dataset.i)) aviso("🎉 ¡BINGO!"); } },
+  "bingo-ed": () => { ui.bingoEd = !ui.bingoEd; },
+  "carta-op": el => { (ui.carta ||= {})[el.dataset.k] = el.dataset.v; const t = document.querySelector(".cx-area"); ui.cartaBorr = t?.value || ""; },
+  "carta-abrir": el => { const c = porId(cartasL(), el.dataset.id); if (!c) return false; if (c.abre > hoy()) { aviso(`🔒 Esta carta se abre el ${fLarga(c.abre)}. Faltan ${difDias(hoy(), c.abre)} días`); return false; } c.abierta = true; ui.cartaVer = c.id; scrollTo({top: 0, behavior: "smooth"}); },
+  "carta-cerrar": () => { ui.cartaVer = null; },
+  "carta-borrar": el => doble(el, "¿Borrar esta carta? Toca otra vez", () => { db.cartas = cartasL().filter(c => c.id !== el.dataset.id); ui.cartaVer = null; guardar(); pintar(); }),
+  frasco: () => { const F = frascoL(), L = [...FRASCO_BASE, ...F.propios].filter(t => t !== F.hoy?.t); F.hoy = {d: hoy(), t: L[Math.floor(Math.random() * L.length)]}; }
+});
+document.addEventListener("input", e => { const i = e.target.dataset?.bingo; if (i == null) return; const c = bingoD().c[+i]; if (c) { c.t = e.target.value; guardarLuego(); } });
+{ const p0 = pintar; pintar = (...x) => { const r = p0(...x); const t = document.querySelector(".cx-area"); if (t && ui.cartaBorr && !t.value) { t.value = ui.cartaBorr; ui.cartaBorr = ""; } return r; }; }
+{ const ib = indiceBusqueda; indiceBusqueda = () => { const R = ib(); try { cartasL().forEach(c => R.push({t: "Carta para " + c.para, q: "carta " + c.para, de: `carta · se abre ${fCorta(c.abre)}`, sec: "cartas"})); } catch {} return R; }; }
+
 window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
    v22: REVISIÓN SEMANAL MÁS COMPLETA + RECORDATORIOS
