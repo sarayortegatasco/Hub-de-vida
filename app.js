@@ -7655,6 +7655,30 @@ Object.assign(ACT, {
   luz: el => { db.ajustes.luz = el.dataset.id; }
 });
 
+/* ===================== v55: varios diseños de fondo para el estilo Vidrio ===================== */
+const FONDOS_V = [["burbujas", "🫧", "Burbujas"], ["aurora", "🌌", "Aurora"], ["ciudad", "🏙️", "Ciudad"], ["montanas", "⛰️", "Montañas"], ["petalos", "🌸", "Pétalos"]];
+const fondoApp = () => { const f = (db.ajustes ||= {}).fondo; return FONDOS_V.some(x => x[0] === f) ? f : "burbujas"; };
+function rndF(i) { const x = Math.sin(i * 9301 + 49297) * 233280; return x - Math.floor(x); }
+function svgCiudad() { const capa = (n, y0, hMin, hMax, cls, sem) => { let x = 0, out = "", win = ""; for (let i = 0; x < 1440; i++) { const w = 60 + rndF(sem + i) * 90, h = hMin + rndF(sem + i * 3) * (hMax - hMin), y = 900 - h;
+      out += `<rect x="${x.toFixed(0)}" y="${y.toFixed(0)}" width="${(w - 6).toFixed(0)}" height="${h.toFixed(0)}" rx="3"/>`;
+      if (cls === "c-f") for (let yy = y + 18; yy < 880; yy += 26) for (let xx = x + 10; xx < x + w - 18; xx += 18) if (rndF(sem + xx * 7 + yy) > .55) win += `<rect x="${xx.toFixed(0)}" y="${yy.toFixed(0)}" width="8" height="12" rx="1" style="--d:${(rndF(xx + yy) * 6).toFixed(1)}s"/>`;
+      x += w; } return `<g class="${cls}">${out}</g>${win ? `<g class="ve">${win}</g>` : ""}`; };
+  return `<svg class="es-svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice"><circle class="astro" cx="1120" cy="120" r="64"/>${capa(0, 0, 420, 820, "c-a", 11)}${capa(0, 0, 260, 640, "c-f", 57)}</svg>`; }
+function svgMontanas() { const cap = (cls, d) => `<path class="${cls}" d="${d}"/>`;
+  return `<svg class="es-svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice"><circle class="astro" cx="980" cy="150" r="80"/>
+    ${cap("m1", "M0 380 L180 200 L330 310 L520 120 L700 290 L860 170 L1040 320 L1230 150 L1440 290 L1440 900 L0 900Z")}
+    ${cap("m2", "M0 520 C160 430 300 480 420 430 S700 350 860 460 S1160 390 1300 470 S1420 480 1440 490 L1440 900 L0 900Z")}
+    ${cap("m3", "M0 680 C200 610 360 660 560 610 S900 600 1080 660 S1340 630 1440 650 L1440 900 L0 900Z")}</svg>`; }
+const petalos = () => `<div class="es-pet">${Array.from({length: 18}, (_, i) => `<i style="left:${(rndF(i) * 100).toFixed(1)}%;--s:${(10 + rndF(i + 3) * 18).toFixed(0)}px;--t:${(14 + rndF(i + 7) * 16).toFixed(1)}s;--d:${(-rndF(i + 9) * 20).toFixed(1)}s;--r:${(rndF(i + 5) * 360).toFixed(0)}deg"></i>`).join("")}</div>`;
+{ const eh = escenaHub; escenaHub = (...x) => { eh(...x); const e = document.getElementById("escena"); if (!e) return; const f = fondoApp(); if (e.dataset.f === f) return; e.dataset.f = f;
+    e.querySelector(".es-extra")?.remove(); const d = document.createElement("div"); d.className = "es-extra";
+    d.innerHTML = f === "ciudad" ? svgCiudad() : f === "montanas" ? svgMontanas() : f === "petalos" ? petalos() : f === "aurora" ? `<i class="au a1"></i><i class="au a2"></i><i class="au a3"></i>` : "";
+    e.querySelector(".es-velo").before(d); }; }
+{ const va = VISTAS.ajustes; VISTAS.ajustes = (...a) => { const h = va(...a), f = fondoApp();
+    const bloque = `<h3>Fondo</h3><p class="sub">Tócalo y míralo al instante detrás de esta pantalla.</p><div class="fondo-g">${FONDOS_V.map(([k, ic, n]) => `<button class="fondo-op fo-${k} ${k === f ? "on" : ""}" data-act="fondo" data-id="${k}"><span class="fo-mini"></span><b>${ic} ${n}</b></button>`).join("")}</div>`;
+    return h.replace(`<h3>Luz</h3>`, bloque + `<h3>Luz</h3>`); }; }
+ACT.fondo = el => { db.ajustes.fondo = el.dataset.id; if (estiloApp() !== "vidrio") db.ajustes.estilo = "vidrio"; };
+
 window.__hub = {get ui() { return ui; }, repintar: () => pintar()};
 /* =========================================================
    v22: REVISIÓN SEMANAL MÁS COMPLETA + RECORDATORIOS

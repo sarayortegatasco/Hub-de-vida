@@ -1614,3 +1614,43 @@ body.e-vidrio{background:transparent}html:has(body.e-vidrio){background:var(--cr
 @media (max-width:560px){.cf-hero{max-width:none}.cf-n{flex-wrap:nowrap;gap:8px}.cf-n b{letter-spacing:-1px}.cf-u{font-size:var(--f3)}}
 .e-vidrio.con-cifra .cabecera>div:first-child{flex:1 1 0}
 .e-vidrio .cifra{border-color:rgba(255,255,255,.5);box-shadow:0 16px 34px -18px color-mix(in srgb,var(--ma) 60%,transparent),inset 0 1px 0 rgba(255,255,255,.5);border-radius:22px}
+/* ===================== v55: diseños de fondo ===================== */
+.e-vidrio .es-extra{position:absolute;inset:0;transform:translate3d(0,calc(var(--py,0)*.6px),0)}
+.e-vidrio #escena[data-f="ciudad"] .bl,.e-vidrio #escena[data-f="montanas"] .bl{opacity:.3}
+.e-vidrio #escena[data-f="aurora"] .bl{display:none}
+.e-vidrio .es-svg{position:absolute;left:0;bottom:0;width:100%;height:100%}
+.es-svg .astro{fill:color-mix(in srgb,var(--am) 85%,#fff);filter:drop-shadow(0 0 30px var(--am))}
+.es-svg .c-a rect{fill:color-mix(in srgb,var(--ma) 14%,var(--cr))}.es-svg .c-f rect{fill:color-mix(in srgb,var(--ma) 26%,var(--cr))}
+.es-svg .ve rect{fill:color-mix(in srgb,var(--cr) 70%,#fff);opacity:.7}
+.es-svg .m1{fill:color-mix(in srgb,var(--vi) 22%,var(--cr))}.es-svg .m2{fill:color-mix(in srgb,var(--ro) 40%,var(--cr))}.es-svg .m3{fill:color-mix(in srgb,var(--am) 45%,var(--cr))}
+.es-svg .m1{transform:translateY(calc(var(--py,0)*.15px))}.es-svg .m2{transform:translateY(calc(var(--py,0)*.3px))}
+.e-vidrio .au{position:absolute;left:-30%;width:160%;height:45vh;filter:blur(60px);opacity:.55;border-radius:50%;animation:aurora 18s ease-in-out infinite alternate}
+.e-vidrio .a1{top:-8vh;background:linear-gradient(90deg,transparent,var(--ro),var(--am),transparent)}
+.e-vidrio .a2{top:22vh;background:linear-gradient(90deg,transparent,var(--vi),var(--ro),transparent);opacity:.4;animation-duration:24s;animation-delay:-6s}
+.e-vidrio .a3{top:52vh;background:linear-gradient(90deg,transparent,var(--am),var(--vi),transparent);opacity:.35;animation-duration:30s;animation-delay:-12s}
+@keyframes aurora{0%{transform:translateX(-8%) rotate(-6deg) scaleY(.8)}100%{transform:translateX(8%) rotate(5deg) scaleY(1.25)}}
+.e-vidrio .es-pet i{position:absolute;top:-6vh;width:var(--s);height:calc(var(--s)*1.25);border-radius:80% 10% 80% 10%;background:linear-gradient(135deg,var(--ro),color-mix(in srgb,var(--ro) 40%,#fff));opacity:.75;animation:petalo var(--t) linear var(--d) infinite}
+.e-vidrio .es-pet i:nth-child(3n){background:linear-gradient(135deg,var(--am),#fff)}.e-vidrio .es-pet i:nth-child(4n){background:linear-gradient(135deg,var(--vi),var(--ro));opacity:.5}
+@keyframes petalo{0%{transform:translate(0,0) rotate(var(--r))}50%{transform:translate(6vw,55vh) rotate(calc(var(--r) + 180deg))}100%{transform:translate(-4vw,112vh) rotate(calc(var(--r) + 360deg))}}
+/* noche */
+.luz-noche .es-svg .astro{fill:#FFF3D6;filter:drop-shadow(0 0 40px rgba(255,230,180,.7))}
+.luz-noche .es-svg .c-a rect{fill:#141b30}.luz-noche .es-svg .c-f rect{fill:#1c2240}
+.luz-noche .es-svg .ve rect{fill:#FFD38A;opacity:.9;filter:drop-shadow(0 0 6px rgba(255,190,100,.9));animation:ventana 7s ease-in-out var(--d) infinite}
+@keyframes ventana{0%,100%{opacity:.9}50%{opacity:.35}}
+.luz-noche .es-svg .m1{fill:#1a1f38}.luz-noche .es-svg .m2{fill:color-mix(in srgb,var(--vi) 40%,#141a30)}.luz-noche .es-svg .m3{fill:#0f1426}
+.luz-noche .au{opacity:.3;mix-blend-mode:screen}.luz-noche .es-pet i{opacity:.35}
+/* selector en Ajustes */
+.fondo-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin:8px 0 4px}
+.fondo-op{border:2px solid transparent;border-radius:16px;padding:6px;background:color-mix(in srgb,#fff 60%,transparent);text-align:left;font:inherit;color:inherit;cursor:pointer}
+.fondo-op.on{border-color:var(--ma);box-shadow:0 0 0 3px var(--ro)}.fondo-op b{display:block;margin:6px 4px 2px;font-size:var(--f4,.8rem)}
+.fo-mini{display:block;height:64px;border-radius:12px;background:linear-gradient(165deg,var(--cr),color-mix(in srgb,var(--ro) 30%,var(--cr)),color-mix(in srgb,var(--am) 50%,var(--cr)))}
+.fo-burbujas .fo-mini{background:radial-gradient(circle at 25% 30%,var(--ro) 0 22%,transparent 40%),radial-gradient(circle at 75% 60%,var(--am) 0 20%,transparent 42%),var(--cr)}
+.fo-aurora .fo-mini{background:linear-gradient(170deg,transparent 20%,color-mix(in srgb,var(--ro) 70%,transparent) 35%,transparent 50%,color-mix(in srgb,var(--vi) 50%,transparent) 65%,transparent 80%),var(--cr)}
+.fo-ciudad .fo-mini{background:linear-gradient(transparent 55%,color-mix(in srgb,var(--ma) 28%,var(--cr)) 55%) 0 0/22% 100%,linear-gradient(transparent 35%,color-mix(in srgb,var(--ma) 16%,var(--cr)) 35%) 11% 0/22% 100%,linear-gradient(var(--cr),color-mix(in srgb,var(--am) 40%,var(--cr)))}
+.fo-montanas .fo-mini{background:linear-gradient(160deg,transparent 60%,color-mix(in srgb,var(--am) 60%,var(--cr)) 60%),linear-gradient(20deg,transparent 55%,color-mix(in srgb,var(--ro) 50%,var(--cr)) 55%),linear-gradient(var(--cr),color-mix(in srgb,var(--vi) 18%,var(--cr)))}
+.fo-petalos .fo-mini{background:radial-gradient(ellipse 6px 9px at 20% 30%,var(--ro) 98%,transparent),radial-gradient(ellipse 6px 9px at 60% 20%,var(--am) 98%,transparent),radial-gradient(ellipse 6px 9px at 45% 70%,var(--ro) 98%,transparent),radial-gradient(ellipse 6px 9px at 80% 60%,var(--vi) 98%,transparent),var(--cr)}
+@media (prefers-reduced-motion:reduce){.e-vidrio .au,.e-vidrio .es-pet i,.luz-noche .es-svg .ve rect{animation:none!important}}
+.e-vidrio{--vid:color-mix(in srgb,#fff 46%,transparent)}
+.es-svg .c-a rect{fill:color-mix(in srgb,var(--ma) 24%,var(--cr))}.es-svg .c-f rect{fill:color-mix(in srgb,var(--ma) 42%,var(--cr))}.es-svg .ve rect{fill:var(--am);opacity:.85}
+.es-svg .m1{fill:color-mix(in srgb,var(--vi) 38%,var(--cr))}.es-svg .m2{fill:color-mix(in srgb,var(--ro) 62%,var(--cr))}.es-svg .m3{fill:color-mix(in srgb,var(--am) 70%,var(--cr))}
+.e-vidrio .au{opacity:.75}.e-vidrio .es-pet i{opacity:.9}
