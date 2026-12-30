@@ -36,3 +36,8 @@ Las publicaciones están en `db.mp.posts`; las ideas y ganchos propios en `db.c.
 La biblioteca (ganchos, guiones, ideas, canciones, diseños) está en `lib/marca-datos.js`.
 Al abrir, el Hub importa una sola vez lo que hubiera en `contenido1` (este dispositivo) y en la tabla `contenido_datos` (Supabase).
 La carpeta `contenido/` solo redirige.
+
+## Monitor en vivo (`/monitor/`)
+App aparte para verse desde el iPad o PC mientras el iPhone graba: https://sarayortegatasco.github.io/Hub-de-vida/monitor/
+El video viaja directo entre equipos (WebRTC). Supabase Realtime solo los presenta, con mensajes cifrados con el código de vinculación; no usa tablas ni guarda video.
+Los videos grabados quedan en el iPhone (IndexedDB) hasta pasarlos a Fotos con «Guardar». Incluye teleprompter con cámara frontal.
