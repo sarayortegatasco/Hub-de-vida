@@ -506,7 +506,7 @@ document.addEventListener("change", e => {
   const t = e.target;
   if (t.dataset.act === "ddia" && t.value) { ui.ddia = t.value; pintar(); }
   if (t.dataset.act === "importar" && t.files[0]) {
-    t.files[0].text().then(txt => { const n = JSON.parse(txt); if (!n || typeof n !== "object" || !("metas" in n)) throw 0; db = Object.assign(VACIO(), n); guardar(); aviso("Copia importada"); ir("inicio"); })
+    t.files[0].text().then(txt => { const n = JSON.parse(txt); if (Array.isArray(n?.posts) && !("metas" in n)) { const k = mpMeter(n); guardar(); ir("contenido"); return aviso(k ? "Tu planeador ya está en Marca personal ✓" : "Eso ya estaba en Marca personal"); } if (!n || typeof n !== "object" || !("metas" in n)) throw 0; db = Object.assign(VACIO(), n); guardar(); aviso("Copia importada"); ir("inicio"); })
       .catch(() => aviso("Ese archivo no es una copia válida"));
   }
 });
@@ -523,7 +523,7 @@ if (window.Chart) {
 }
 function desmontar() {
   if (ec) { try { ui.ecVista = ec.getOption("view"); ui.ecFecha = ec.getOption("date"); EventCalendar.destroy(ec); } catch {} ec = null; }
-  charts.forEach(c => c.destroy()); charts = [];
+  charts.forEach(c => { try { c.destroy(); } catch (e) { console.warn(e); } }); charts = [];
   if (mind) { try { mind.destroy?.(); } catch {} mind = null; }
 }
 const hora = d => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -832,49 +832,6 @@ function contar(anim) {
 const ultimas = () => { const u = {}; [...col("metricas")].sort((a, b) => a.fecha.localeCompare(b.fecha)).forEach(m => u[m.red] = m); return u; };
 const previas = red => [...col("metricas")].filter(m => m.red === red).sort((a, b) => b.fecha.localeCompare(a.fecha));
 const engagement = m => m ? Math.round(1000 * (+m.interacciones || 0) / ((+m.alcance || +m.visualizaciones) || 1)) / 10 : 0;
-function vRedes() {
-  const S = ["Resumen", "Contenido", "Banco de ideas", "Métricas", "Ventas"], s = subDe("redes", S);
-  return subtabs("redes", S) + ({"Resumen": redesResumen, "Contenido": redesContenido, "Banco de ideas": redesBanco, "Métricas": redesMetricas, "Ventas": redesVentas})[s]();
-}
-function redesResumen() {
-  const u = ultimas(), seg = REDES.reduce((s, r) => s + (+u[r]?.seguidores || 0), 0);
-  const vistas = col("metricas").reduce((s, m) => s + (+m.visualizaciones || 0), 0) + col("contenido").reduce((s, c) => s + (+c.vistas || 0), 0);
-  const metaS = db.redesMeta?.seguidores || 100000, metaV = db.redesMeta?.vistas || 1000000;
-  const semana = []; for (let i = 0; i < 7; i++) semana.push(masDias(hoy(), i));
-  const etapas = DEF.contenido.campos[1].o, cont = col("contenido");
-  const ventasMes = col("ventas").filter(v => v.fecha?.startsWith(hoy().slice(0, 7))).reduce((s, v) => s + iBase(v), 0);
-  return `
-  <section class="hero hero-redes">
-    <div><h2>Rumbo a ${corto(metaS)} seguidores y ${corto(metaV)} de vistas</h2>
-      <p>Tu marca personal en Instagram, TikTok, YouTube y LinkedIn: marketing digital, IA y tecnología.</p>
-      <div class="meta-grande"><div class="top"><span>Seguidores</span><span>${cuenta(seg)} / ${corto(metaS)}</span></div><div class="barra-p"><div style="width:${Math.min(100, pct(seg, metaS))}%"></div></div></div>
-      <div class="meta-grande"><div class="top"><span>Visualizaciones</span><span>${cuenta(vistas, "corto")} / ${corto(metaV)}</span></div><div class="barra-p"><div style="width:${Math.min(100, pct(vistas, metaV))}%"></div></div></div>
-    </div>
-    <div class="stats">${REDES.map(r => { const m = u[r], p = previas(r)[1], dif = m && p ? (+m.seguidores) - (+p.seguidores) : 0;
-      return `<div class="stat red-${r}"><small>${r}</small><span class="num">${m ? corto(m.seguidores) : "—"}</span><small>${m ? `${dif >= 0 ? "▲" : "▼"} ${corto(Math.abs(dif))} · ${engagement(m)}% eng.` : "Sin datos"}</small></div>`; }).join("")}</div>
-  </section>
-  <section class="t s12"><h2>Próximos 7 días de contenido <button class="btn cl mini" data-act="sub" data-s="redes" data-id="Contenido">Calendario</button></h2>
-    <div class="semana">${semana.map(d => { const cs = cont.filter(c => c.fecha === d); return `<div class="dia-s ${d === hoy() ? "hoy" : ""}"><b>${fecha(d).toLocaleDateString("es", {weekday: "short"})} ${fecha(d).getDate()}</b>${cs.map(c => `<button class="mini-post red-${c.red}" data-act="reg-abrir" data-c="contenido" data-id="${c.id}">${esc(c.titulo)}<small>${c.estado}</small></button>`).join("") || `<span class="sub">—</span>`}</div>`; }).join("")}</div>
-  </section>
-  <section class="t s8"><h2>Seguidores por red</h2><div class="fig"><canvas id="ch-seg"></canvas></div>${col("metricas").length ? "" : `<p class="vacio">Registra tus métricas en la pestaña Métricas para ver tu crecimiento.</p>`}</section>
-  <section class="t ro"><h2>Embudo de contenido</h2>
-    ${etapas.map(e => { const n = cont.filter(c => c.estado === e).length; return `<div class="cat-fila"><div class="top"><span>${e}</span><span>${n}</span></div><div class="barra-p"><div style="width:${pct(n, Math.max(1, cont.length))}%"></div></div></div>`; }).join("")}
-    <button class="btn" style="margin-top:12px" data-act="reg-nuevo" data-c="contenido">+ Nueva idea</button></section>
-  <section class="t s12 am"><h2>Este mes</h2>
-    <div class="cifras-mini"><div><small>Publicados</small>${cuenta(cont.filter(c => c.estado === "Publicado" && c.fecha?.startsWith(hoy().slice(0, 7))).length)}</div>
-    <div><small>Ventas infoproductos</small>${cuenta(ventasMes, "dinero")}</div>
-    <div><small>Colaboraciones activas</small>${cuenta(col("colabs").filter(c => ["Aceptada", "En producción"].includes(c.estado)).length)}</div>
-    <div><small>Por cobrar</small>${cuenta(col("colabs").filter(c => c.pago !== "Pagado" && ["Entregada", "Aceptada", "En producción"].includes(c.estado)).reduce((s, c) => s + tBase(c), 0), "dinero")}</div></div>
-    <form class="f" data-form="redes-meta"><label class="campo">Meta de seguidores<input type="number" name="s" value="${metaS}"></label><label class="campo">Meta de visualizaciones<input type="number" name="v" value="${metaV}"></label><button class="btn" style="align-self:end">Guardar metas</button></form>
-  </section>`;
-}
-function redesContenido() {
-  const f = ui.filtro.red || "Todas", items = col("contenido").filter(c => f === "Todas" || c.red === f)
-    .sort((a, b) => (a.fecha || "9").localeCompare(b.fecha || "9"));
-  return `<div class="filtros">${["Todas", ...REDES].map(r => `<button class="${f === r ? "on" : ""}" data-act="filtro" data-k="red" data-id="${r}">${r}</button>`).join("")}<span class="sub">Arrastra las tarjetas entre etapas. Las que tienen fecha aparecen también en tu Agenda.</span></div>
-  <div class="s12x">${tablero("contenido", items)}</div>`;
-}
-
 /* --- banco de ideas: más de 1.000 entradas generadas + las tuyas --- */
 const TEMAS = {
   "Marketing digital": ["el embudo de ventas", "los anuncios de Meta", "el email marketing", "el copywriting", "el SEO", "las métricas de Instagram", "los lanzamientos de infoproductos", "el marketing de contenidos"],
@@ -918,32 +875,6 @@ function banco() {
     REDES.forEach(r => out.push({tipo: "Hashtags", pilar: p, texto: `Set ${r}: ${[...HASH[p].slice(0, 6), ...RED_HASH[r]].join(" ")}`})); });
   CTAS.forEach((c, i) => out.push({tipo: "CTA", pilar: PILARES[i % 4], texto: c}));
   return BANCO = out.map((x, i) => ({...x, id: "b" + i}));
-}
-function redesBanco() {
-  const b = ui.banco, todos = [...col("banco").map(x => ({...x, propio: 1})), ...banco()];
-  const q = b.q.toLowerCase(), favs = db.favBanco || {};
-  const res = todos.filter(x => x.tipo === b.tipo && (b.pilar === "Todos" || x.pilar === b.pilar) && (!q || x.texto.toLowerCase().includes(q)) && (!b.fav || favs[x.id]));
-  const conteo = t => todos.filter(x => x.tipo === t).length;
-  return `<section class="t s12 cr"><h2>Banco de ideas <span class="sub">${num(todos.length)} ganchos, ideas, CTA y hashtags</span></h2>
-    <div class="filtros" style="margin-bottom:10px">${["Ganchos", "Ideas", "CTA", "Hashtags"].map(t => `<button class="${b.tipo === t ? "on" : ""}" data-act="banco" data-k="tipo" data-id="${t}">${t} · ${conteo(t)}</button>`).join("")}</div>
-    <div class="filtros" style="margin-bottom:10px">${["Todos", ...PILARES].map(t => `<button class="${b.pilar === t ? "on" : ""}" data-act="banco" data-k="pilar" data-id="${t}">${t}</button>`).join("")}<button class="${b.fav ? "on" : ""}" data-act="banco" data-k="fav" data-id="1">★ Favoritos</button></div>
-    <input type="search" id="banco-q" value="${esc(b.q)}" placeholder="Buscar en ${b.tipo.toLowerCase()}… (ej. ChatGPT, Canva, ventas)" aria-label="Buscar">
-    <p class="sub" style="margin:10px 0">${num(res.length)} resultados</p>
-    <div class="banco">${res.slice(0, b.n).map(x => `<div class="idea"><p>${esc(x.texto)}</p><div class="fila-btn">${chip(x.pilar)}${x.propio ? chip("Mía", "am") : ""}
-      <button class="ib ${favs[x.id] ? "on" : ""}" data-act="fav" data-id="${x.id}" aria-label="Favorito">★</button><button class="ib" data-act="copiar-txt" data-t="${esc(x.texto)}" aria-label="Copiar">⧉</button>${x.tipo !== "Hashtags" && x.tipo !== "CTA" ? `<button class="ib usar" data-act="usar-idea" data-t="${esc(x.texto)}" data-p="${esc(x.pilar)}" data-tipo="${x.tipo}">+ Usar</button>` : ""}</div></div>`).join("")}</div>
-    ${res.length > b.n ? `<button class="btn cl" style="margin-top:14px" data-act="banco-mas">Ver más (${num(res.length - b.n)} restantes)</button>` : ""}
-    <div class="fila-btn" style="margin-top:14px">${btnNuevo("banco", "+ Añadir una idea mía", "ro")}</div>
-  </section>`;
-}
-function redesMetricas() {
-  const ms = [...col("metricas")].sort((a, b) => b.fecha.localeCompare(a.fecha)), u = ultimas();
-  return `<section class="t s12 cr"><h2>Mis métricas ${btnNuevo("metricas", "+ Registrar métricas")}</h2>
-    <p class="sub">Registra cada semana o cada mes los datos de cada red (los ves en las estadísticas de la app). El engagement se calcula con interacciones ÷ alcance.</p></section>
-  ${REDES.map(r => { const m = u[r]; return `<section class="t s3 red-card red-${r}"><h2>${r}</h2>${m ? `<p class="num grande">${corto(m.seguidores)}</p><p>seguidores · ${engagement(m)}% engagement</p><p class="sub">${corto(m.visualizaciones)} vistas · actualizado ${fCorta(m.fecha)}</p>` : `<p class="vacio">Sin registros</p>`}</section>`; }).join("")}
-  <section class="t s6"><h2>Crecimiento de seguidores</h2><div class="fig"><canvas id="ch-seg"></canvas></div></section>
-  <section class="t s6"><h2>Engagement por red</h2><div class="fig"><canvas id="ch-eng"></canvas></div></section>
-  <section class="t s12"><h2>Historial</h2><div class="scroll"><table class="tabla"><thead><tr><th>Fecha</th><th>Red</th><th>Seguidores</th><th>Vistas</th><th>Alcance</th><th>Interacciones</th><th>Engagement</th><th></th></tr></thead>
-    <tbody>${ms.map(m => `<tr><td>${fCorta(m.fecha)}</td><td>${m.red}</td><td class="n">${num(m.seguidores)}</td><td class="n">${num(m.visualizaciones)}</td><td class="n">${num(m.alcance)}</td><td class="n">${num(m.interacciones)}</td><td class="n">${engagement(m)}%</td><td><button class="x" data-act="reg-abrir" data-c="metricas" data-id="${m.id}" aria-label="Editar">✎</button></td></tr>`).join("") || `<tr><td colspan="8" class="vacio">Sin registros todavía</td></tr>`}</tbody></table></div></section>`;
 }
 function redesVentas() {
   const vs = [...col("ventas")].sort((a, b) => b.fecha.localeCompare(a.fecha)), mes = hoy().slice(0, 7);
@@ -1187,14 +1118,14 @@ function inicioExtra() {
   return revInicio() + tarjetaG + porHacerInicio() + uniInicio() + volInicio() + viajesInicio() + gymInicio() + comidasInicio() + (typeof idiomasInicio === "function" ? idiomasInicio() + ajedrezInicio() : "") + dejarInicio() + cerebroInicio() + cicloInicio() + inicioExtra2();
 }
 function inicioExtra2() {
-  const cont = col("contenido").filter(c => c.fecha >= hoy() && c.estado !== "Publicado").sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(0, 3);
+  const cont = contTodo().filter(c => c.fecha >= hoy() && c.estado !== "Publicado").sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(0, 3);
   const ent = col("colabs").filter(c => c.entrega && !["Entregada", "Pagada"].includes(c.estado)).sort((a, b) => a.entrega.localeCompare(b.entrega)).slice(0, 3);
   const u = ultimas(), seg = REDES.reduce((s, r) => s + (+u[r]?.seguidores || 0), 0), metaS = db.redesMeta?.seguidores || 100000;
   const meds = col("medicamentos").filter(m => m.activo).length, L = db.libro || {sesiones: {}};
   return `
   <section class="t s6 ma"><h2>Mi marca <button class="btn mini" data-act="ir" data-id="redes">Abrir</button></h2>
     <div class="meta-grande"><div class="top"><span>Seguidores</span><span>${corto(seg)} / ${corto(metaS)}</span></div><div class="barra-p"><div style="width:${Math.min(100, pct(seg, metaS))}%"></div></div></div>
-    <h3>Próximas publicaciones</h3><ul class="lista">${cont.map(c => `<li><span class="chip am">${fCorta(c.fecha)}</span><span class="txt">${esc(c.titulo)} <span class="sub">· ${c.red} · ${c.estado}</span></span></li>`).join("") || `<li class="vacio">Programa contenido en Redes</li>`}</ul></section>
+    <h3>Próximas publicaciones</h3><ul class="lista">${cont.map(c => `<li><span class="chip am">${fCorta(c.fecha)}</span><span class="txt">${esc(c.titulo)} <span class="sub">· ${c.red} · ${c.estado}</span></span></li>`).join("") || `<li class="vacio">Programa contenido en Marca personal</li>`}</ul></section>
   <section class="t s6"><h2>Entregas a marcas <button class="btn cl mini" data-act="ir" data-id="colabs">UGC y marcas</button></h2>
     <ul class="lista">${ent.map(c => `<li><span class="chip ${c.entrega < hoy() ? "vi" : "ro"}">${fCorta(c.entrega)}</span><span class="txt">${esc(c.marca)} <span class="sub">· ${c.tipo}</span></span></li>`).join("") || `<li class="vacio">Sin entregas pendientes</li>`}</ul>
     <div class="fila-btn" style="margin-top:12px"><button class="btn cl mini" data-act="ir" data-id="libro">✍ Libro: ${num(L.sesiones?.[hoy()] || 0)} palabras hoy</button>${meds ? `<button class="btn cl mini" data-act="ir" data-id="salud">🩺 ${meds} medicamentos</button>` : ""}</div></section>`;
@@ -1258,7 +1189,6 @@ Object.assign(FORM, {
     if (c === "libros" && r.estado === "Leído" && !r.fin && antes !== "Leído") r.fin = hoy();
     if (def.fin && r[def.estado] === def.fin && antes !== def.fin) fiesta();
   },
-  "redes-meta": d => { db.redesMeta = {seguidores: +d.s || 100000, vistas: +d.v || 1000000}; aviso("Metas guardadas"); },
   propuesta: d => { db.propuesta = {...d}; aviso("Propuesta actualizada"); },
   "agencia-info": d => { db.agenciaInfo = {...d}; aviso("Plan guardado"); },
   "libro-info": d => { Object.assign(db.libro, d, {meta: +d.meta || 50000}); aviso("Guardado"); },
@@ -2373,10 +2303,10 @@ function revision(tipo, off = 0) {
     if (tipo === "mes") { const por = {}; mv.filter(x => x.tipo === "gasto").forEach(x => por[x.cat] = (por[x.cat] || 0) + mBase(x)); Object.entries(db.presupuestos).filter(([c, l]) => l > 0 && (por[c] || 0) > l).forEach(([c, l]) => falta.push(`⚠️ Te pasaste del presupuesto de ${esc(c)}: ${dinero(por[c])} de ${dinero(l)}.`)); }
   } else act.push("💶 Registra tus ingresos y gastos de este periodo en Finanzas.");
   // redes y marca
-  const pub = col("contenido").filter(c => c.estado === "Publicado" && enR(c.fecha, a, b));
+  const pub = contTodo().filter(c => c.estado === "Publicado" && enR(c.fecha, a, b));
   if (pub.length) bien.push(`📱 Publicaste ${pub.length} contenido${pub.length > 1 ? "s" : ""}${pub.some(p => p.vistas) ? ` con ${corto(pub.reduce((s, p) => s + (+p.vistas || 0), 0))} visualizaciones` : ""}.`);
   else falta.push("📱 No publicaste contenido en este periodo.");
-  const progr = col("contenido").filter(c => c.estado !== "Publicado" && c.fecha && c.fecha < hoy() && enR(c.fecha, a, b));
+  const progr = contTodo().filter(c => c.estado !== "Publicado" && c.fecha && c.fecha < hoy() && enR(c.fecha, a, b));
   if (progr.length) act.push(`📱 Tienes ${progr.length} publicación${progr.length > 1 ? "es" : ""} con fecha pasada sin marcar como «Publicado».`);
   const ultM = col("metricas").map(m => m.fecha).sort().pop();
   if (!ultM || difDias(ultM, hoy()) > 7) act.push(`📊 Actualiza tus métricas de redes${ultM ? ` (la última es del ${fCorta(ultM)})` : ""}.`);
@@ -4970,43 +4900,13 @@ document.addEventListener("change", e => {
   reducirImg(t.files[0], 900, .78).then(src => { if (!src) return aviso("No pude leer esa imagen"); vision().fotos.push({id: uid(), src, t: ""}); guardar(); pintar(); aviso("Foto añadida a tu tablero ✨"); });
 });
 
-/* ---------- Planeador de contenido (misma web: comparte localStorage "contenido1") ---------- */
-const planDB = () => { try { return JSON.parse(localStorage.getItem("contenido1") || "null"); } catch { return null; } };
-const postsPlan = () => (planDB()?.posts || []).filter(p => p && p.id);
+/* ---------- publicaciones de Marca personal (db.mp, ver el final del archivo) ---------- */
+const postsPlan = () => (db.mp?.posts || []).filter(p => p && p.id);
 const EST_PLAN = {idea: "Idea", guion: "Guion", grabar: "Por grabar", editar: "Editando", listo: "Programado", publicado: "Publicado"};
 const PLAT_N = {ig: "IG", tt: "TikTok", yt: "YouTube", li: "LinkedIn", fb: "Facebook", pin: "Pinterest", x: "X"};
-const hubSinPasar = () => col("contenido").filter(r => !r.migrado);
-function migrarContenido() {
-  const P = planDB() || {posts: []}; P.posts ||= [];
-  const EST = {Idea: "idea", Guion: "guion", "Grabación": "grabar", "Edición": "editar", Programado: "listo", Publicado: "publicado"};
-  const PL = {Instagram: "ig", TikTok: "tt", YouTube: "yt", LinkedIn: "li"};
-  const FMT = {"Video largo": "Video YouTube", Post: "Post foto", Historia: "Stories", "Artículo": "Blog / newsletter"};
-  const pils = P.pilares || [{id: "p-mkt", n: "Marketing digital"}, {id: "p-ia", n: "IA y tecnología"}, {id: "p-ugc", n: "UGC y colaboraciones"}];
-  const pil = n => (pils.find(p => p.n === n) || pils.find(p => n && p.n.toLowerCase().includes(n.split(" ")[0].toLowerCase())) || (/UGC|marca/i.test(n || "") && pils.find(p => /UGC/.test(p.n))) || pils[0] || {}).id || "";
-  let n = 0;
-  hubSinPasar().forEach(r => { const id = "hub-" + r.id;
-    if (!P.posts.some(p => p.id === id)) { n++;
-      P.posts.push({id, titulo: r.titulo || "", pilar: pil(r.pilar), formato: FMT[r.formato] || r.formato || "Reel", estado: EST[r.estado] || "idea", fecha: r.fecha || "", hora: r.hora || "",
-        plats: [PL[r.red] || "ig"], gancho: r.gancho || "", plantilla: "", partes: [], guion: r.guion || "", caption: "", hashtags: r.hashtags || "", cta: r.cta || "", audio: "", portada: "",
-        notas: [r.nota, r.link].filter(Boolean).join("\n"), check: {}, met: r.vistas ? {vistas: +r.vistas} : {}, creado: Date.now(), mod: Date.now()}); }
-    r.migrado = id; });
-  try { localStorage.setItem("contenido1", JSON.stringify(P)); const s = JSON.parse(localStorage.getItem("contenido:sync") || "{}"); s.sucio = true; localStorage.setItem("contenido:sync", JSON.stringify(s)); } catch { aviso("No hay espacio para copiar"); return 0; }
-  return n;
-}
-ACT["cont-migrar"] = () => { const n = migrarContenido(); guardar(); aviso(n ? `Pasé ${n} ${n === 1 ? "pieza" : "piezas"} al planeador ✓` : "Ya estaba todo en el planeador"); };
-ACT["cont-recargar"] = () => { const f = document.getElementById("cont-frame"); if (f) f.src = f.src; return false; };
-function vContenidoHub() {
-  const ps = postsPlan(), l = lunesDe(hoy()), sem = ps.filter(p => p.fecha >= l && p.fecha <= masDias(l, 6)), porPub = ps.filter(p => p.estado !== "publicado" && p.fecha && p.fecha >= hoy()).length, sp = hubSinPasar().length;
-  return `<section class="t s12 cont-bar"><div><h2>🎬 Mi planeador de contenido</h2><p class="sub">Calendario, feed, guiones, ganchos y métricas. Todo lo que tenga fecha aparece también en tu Agenda → Mi mes.</p></div>
-    <div class="chips"><span class="chip ro">${sem.length} esta semana</span><span class="chip am">${porPub} por publicar</span><span class="chip">${ps.filter(p => p.estado === "publicado").length} publicados</span></div>
-    <div class="fila-btn">${sp ? `<button class="btn am" data-act="cont-migrar">Pasar ${sp} ${sp === 1 ? "pieza" : "piezas"} de Redes al planeador</button>` : ""}<button class="btn cl mini" data-act="cont-recargar">↻ Recargar</button><a class="btn ro mini" href="contenido/" target="_blank" rel="noopener">Abrir en pantalla completa ↗</a></div></section>
-  <section class="t s12 cont-marco"><iframe id="cont-frame" src="contenido/" title="Planeador de contenido" class="cont-frame"></iframe></section>`;
-}
+// las mismas, con los nombres que usan Inicio y Mi revisión
+const contTodo = () => postsPlan().map(p => ({id: p.id, titulo: p.titulo || "Contenido", fecha: p.fecha || "", estado: EST_PLAN[p.estado] || p.estado, red: (p.plats || []).map(x => PLAT_N[x] || x).join(", "), vistas: p.met?.vistas}));
 const lunesDe = d => { const x = fecha(d), w = (x.getDay() + 6) % 7; return masDias(d, -w); };
-SECC.push(["contenido", "Planeador de contenido", "🎬"]);
-{ const g = GRUPOS.find(([n]) => n === "Mi marca"); if (g && !g[1].includes("contenido")) g[1].splice(g[1].indexOf("redes") + 1, 0, "contenido"); }
-VISTAS.contenido = vContenidoHub;
-
 /* ---------- Mi mundo 3D · Mi equipo IA (sub-app en mundo/) ---------- */
 SECC.push(["equipo", "Mi equipo IA", "🤖"]);
 { const g = GRUPOS.find(([n]) => n === "Mi día"); if (g && !g[1].includes("equipo")) g[1].splice(1, 0, "equipo"); }
@@ -5023,23 +4923,9 @@ addEventListener("message", e => {
   if (e.data.tipo === "hub-equipo" && e.data.equipo && typeof e.data.equipo === "object") { db.equipo = e.data.equipo; guardar(); }
   if (e.data.tipo === "hub-ir" && typeof e.data.id === "string" && e.data.id in VISTAS) ir(e.data.id);
 });
-{ const rc = redesContenido; redesContenido = () => { const sp = hubSinPasar().length;
-    return `<section class="t s12 cont-aviso"><h2>🎬 Tu calendario de contenido ahora vive en el Planeador</h2><p>Ahí tienes feed, guiones virales, ganchos, audios y métricas. ${sp ? `Tienes ${sp} ${sp === 1 ? "pieza" : "piezas"} aquí que puedes pasar con un toque.` : "Las piezas de aquí ya están copiadas allá."}</p>
-      <div class="fila-btn">${sp ? `<button class="btn am" data-act="cont-migrar">Pasar al planeador</button>` : ""}<button class="btn" data-act="ir" data-id="contenido">Abrir el planeador</button></div></section>` + rc(); }; }
-/* las piezas ya pasadas no se duplican en calendario ni tareas; las del planeador se suman */
-{ const ee = eventosExtra; eventosExtra = () => { const ev = ee().filter(e => { const [, c, id] = e.id.split("|"); return c !== "contenido" || !porId(col("contenido"), id)?.migrado; });
-    postsPlan().forEach(p => { if (!p.fecha) return; const ini = p.hora ? new Date(`${p.fecha}T${p.hora}`) : fecha(p.fecha), fin = new Date(ini); if (p.hora) fin.setHours(fin.getHours() + 1); else fin.setDate(fin.getDate() + 1);
-      ev.push({id: `x|planeador|${p.id}|fecha`, title: `🎬 ${p.titulo || "Contenido"}`, start: ini, end: fin, allDay: !p.hora, backgroundColor: p.estado === "publicado" ? PAL.ma : PAL.ro, textColor: p.estado === "publicado" ? PAL.cr : PAL.ma, startEditable: false, durationEditable: false, editable: false}); });
-    return ev; }; }
-{ const tt = tareasTodas; tareasTodas = () => { const t = tt().filter(x => x.c !== "contenido" || !porId(col("contenido"), x.id)?.migrado);
-    postsPlan().forEach(p => p.fecha && t.push({c: "planeador", id: p.id, t: `Publicar: ${p.titulo || "contenido"}`, d: p.fecha, h: p.hora, hecha: p.estado === "publicado", sec: "contenido", ic: "🎬", de: "Planeador", solo: 1}));
-    return t; }; }
-{ const mr = modalReg; modalReg = o => { if (o?.c !== "planeador") return mr(o); const p = postsPlan().find(x => x.id === o.id); if (!p) return "";
-    return `<h2><span>🎬 ${esc(p.titulo || "Contenido")}</span><button class="x" data-act="cerrar" aria-label="Cerrar">✕</button></h2>
-    <div class="chips"><span class="chip ro">${EST_PLAN[p.estado] || p.estado}</span>${p.formato ? `<span class="chip">${esc(p.formato)}</span>` : ""}${p.fecha ? `<span class="chip">📅 ${fCorta(p.fecha)}${p.hora ? " · " + p.hora : ""}</span>` : ""}${(p.plats || []).map(x => `<span class="chip am">${PLAT_N[x] || x}</span>`).join("")}</div>
-    ${p.gancho ? `<p style="margin-top:12px"><b>Gancho:</b> ${esc(p.gancho)}</p>` : ""}${p.guion ? `<p class="sub" style="white-space:pre-wrap">${esc(p.guion.slice(0, 400))}</p>` : ""}
-    <div class="fila-btn" style="margin-top:14px"><button class="btn" data-act="ir" data-id="contenido">Abrir en el planeador</button></div>`; }; }
-{ const th = ACT["tx-hecha"]; if (th) ACT["tx-hecha"] = el => { if (el.dataset.c === "planeador") { aviso("Márcalo como publicado en el planeador 🎬"); return false; } return th(el); }; }
+/* las piezas antiguas ya pasadas a Marca personal no se duplican en calendario ni tareas */
+{ const ee = eventosExtra; eventosExtra = () => ee().filter(e => { const [, c, id] = e.id.split("|"); return c !== "contenido" || !porId(col("contenido"), id)?.migrado; }); }
+{ const tt = tareasTodas; tareasTodas = () => tt().filter(x => x.c !== "contenido" || !porId(col("contenido"), x.id)?.migrado); }
 
 /* ---------- Agenda: vista "Mi mes" con todo ---------- */
 const TIPOS_CAL = {Eventos: ["📅", "#14213D", "#FFFEF7"], Tareas: ["✅", "#FFE98A", "#14213D"], Contenido: ["🎬", "#FF8FB8", "#14213D"], Marca: ["🤝", "#7B1E3A", "#FFFEF7"],
@@ -5056,7 +4942,7 @@ function itemsCal(desde, hasta) {
   extra.forEach(e => { const [, c, id] = e.id.split("|"), tipo = C_TIPO[c] || "Eventos";
     const act = c === "tablero" ? `data-act="ir" data-id="negocio"` : `data-act="reg-abrir" data-c="${c}" data-id="${id}"`;
     let d = iso(e.start); const fin = e.allDay ? iso(new Date(e.end.getTime() - 864e5)) : d;
-    for (let k = 0; k < 45 && d <= fin; k++, d = masDias(d, 1)) add(d, {h: !e.allDay ? hora(e.start) : "", t: e.title.replace(/^\S+\s/, ""), tipo, act, multi: fin !== iso(e.start)}); });
+    for (let k = 0; k < 45 && d <= fin; k++, d = masDias(d, 1)) add(d, {h: !e.allDay ? hora(e.start) : "", t: e.title.replace(/^\S+\s(✓ )?/, ""), tipo, act, hecha: e.hecha, multi: fin !== iso(e.start)}); });
   porHacer().forEach(x => add(x.d, {t: x.t, tipo: "Tareas", hecha: x.hecha, act: `data-act="ir" data-id="agenda"`}));
   db.metas.forEach(m => { add(m.f, {t: "Fecha límite: " + m.t, tipo: "Metas", act: `data-act="meta-abrir" data-id="${m.id}"`});
     m.hitos.forEach(h => add(h.f, {t: h.t, tipo: "Metas", hecha: h.hecha, act: `data-act="meta-abrir" data-id="${m.id}"`})); });
@@ -6253,7 +6139,7 @@ document.addEventListener("click", e => { if (e.target.closest?.("[data-md-cierr
     try { (db.hogar?.servicios || []).forEach(s => add({t: s.n, q: s.n, de: `cuenta del hogar · día ${s.dia || "?"}`, sec: "casa"})); } catch {}
     try { Object.entries(db.bien || {}).forEach(([d, b]) => { if (b.nota) add({t: `Bienestar del ${fCorta(d)}`, q: `${b.nota} ${(b.emociones || []).join(" ")}`, de: "check-in de salud", sec: "salud"}); }); } catch {}
     try { (db.wrapped?.momentos || []).forEach(m => add({t: m.t, q: `${m.t} ${m.cat || ""}`, de: `momento Wrapped · ${fCorta(m.d)}`, sec: "wrapped"})); } catch {}
-    try { const C = JSON.parse(localStorage.getItem("contenido1") || "{}"); (C.posts || []).forEach(p => add({t: p.titulo || "(post)", q: `${p.titulo || ""} ${p.guion || ""} ${p.notas || ""} ${p.caption || ""} ${p.formato || ""}`, de: `post · ${p.estado || ""}${p.fecha ? " · " + fCorta(p.fecha) : ""}`, sec: "contenido"})); } catch {}
+    try { postsPlan().forEach(p => add({abrir: {c: "planeador", id: p.id}, t: p.titulo || "(post)", q: `${p.titulo || ""} ${p.guion || ""} ${p.notas || ""} ${p.caption || ""} ${p.formato || ""}`, de: `publicación · ${EST_PLAN[p.estado] || ""}${p.fecha ? " · " + fCorta(p.fecha) : ""}`, sec: "redes"})); } catch {}
     try { (db.planCuidado ? [db.planCuidado] : []).forEach(c => add({t: "Mi plan de autocuidado", q: Object.values(c).join(" "), de: "salud · mente", sec: "salud"})); } catch {}
         try { SECC.forEach(([id, n, ic]) => add({t: `${ic} ${n}`, q: n, de: "sección", sec: id, p0: 1})); } catch {}
     return r; }; }
@@ -6350,7 +6236,7 @@ function statsAno(Y) { const en = d => String(d || "").startsWith(String(Y)), s 
   try { const min = Object.entries(idC().dias).filter(([d]) => en(d)).reduce((a, [, v]) => a + (v.seg || 0), 0) / 60; if (min) s.push(["🗣️", Math.round(min), "minutos de idiomas", ""]); } catch {}
   const grat = Object.keys(db.diario || {}).filter(en).length; if (grat) s.push(["🙏", grat, "días agradeciendo", ""]);
   const notas = col("notas").filter(n => en(n.fecha || n.creado)).length; if (notas) s.push(["🧠", notas, "ideas guardadas en tu cerebro", ""]);
-  try { const C = JSON.parse(localStorage.getItem("contenido1") || "{}"), pub = (C.posts || []).filter(p => /publicad/i.test(p.estado || "") && en(p.fecha)); if (pub.length) s.push(["🎬", pub.length, "posts publicados", ""]); } catch {}
+  try { const pub = postsPlan().filter(p => /publicad/i.test(p.estado || "") && en(p.fecha)); if (pub.length) s.push(["🎬", pub.length, "posts publicados", ""]); } catch {}
   const col_ = col("colabs").filter(c => c.pago === "Pagado" && en(c.fecha || c.creado)); if (col_.length) s.push(["🤝", col_.length, "colaboraciones pagadas", ""]);
   const viajes = col("viajes").filter(v => en(v.inicio)); if (viajes.length) s.push(["✈️", viajes.length, viajes.length === 1 ? "viaje" : "viajes", viajes.map(v => v.destino).slice(0, 3).join(" · ")]);
   const bi = Object.entries(db.bien || {}).filter(([d, b]) => en(d) && b.animo); if (bi.length) { const em = {}; bi.forEach(([, b]) => (b.emociones || []).forEach(x => em[x] = (em[x] || 0) + 1)); const top = Object.entries(em).sort((a, b) => b[1] - a[1])[0]; s.push(["💗", bi.length, "días que te escuchaste", top ? `Lo que más sentiste: ${top[0].toLowerCase()}` : ""]); }
@@ -7018,7 +6904,7 @@ function ipDetalle(r) {
         ${fl != null ? `<p class="ip-cuenta">${fl > 0 ? `Faltan <b>${fl}</b> ${fl === 1 ? "día" : "días"}` : fl === 0 ? "<b>¡Hoy abres ventas!</b> 🎉" : `Lanzaste hace ${-fl} días`}</p>` : `<p class="sub">Con la fecha, cada paso del lanzamiento se pone en tu calendario y en Mi día.</p>`}</section>
       <section class="t s12"><h2>🗓️ Plan de publicaciones</h2><ol class="ip-linea">${ts.map(x => `<li class="${x.hecha ? "hecha" : ""} ${x.d === hoy() ? "hoy" : ""}"><span class="ip-d">${x.rel != null ? (x.rel === 0 ? "Día D" : (x.rel > 0 ? "D+" : "D") + x.rel) : ""}${x.d ? `<small>${fCorta(x.d)}</small>` : ""}</span>
         <div><b>${esc(x.t)}</b>${x.idea ? `<small>💡 ${esc(x.idea)}</small>` : ""}</div><button class="tx-check ${x.hecha ? "on" : ""}" data-act="ip-t" data-id="${r.id}" data-t="${x.id}" aria-label="Hecho">${x.hecha ? "✓" : ""}</button></li>`).join("")}</ol>
-        <button class="btn cl mini" data-act="ir" data-id="contenido">Abrir el planeador de contenido</button></section>`;
+        <button class="btn cl mini" data-act="ir" data-id="contenido">Abrir mi calendario de contenido</button></section>`;
   } else {
     const V = ipVentas(r), meta = +ip.meta || 0, mon = V.mon || monBase(), pc = meta ? Math.min(100, V.n / meta * 100) : 0;
     h = `<section class="t s6"><h2>💰 Ventas</h2><div class="ip-num"><div><small>Vendidas</small><b>${V.n}</b></div><div><small>Ingresos</small><b>${dinero(V.total, mon)}</b></div></div>
@@ -7819,7 +7705,7 @@ if (window.Chart) {
   Object.assign(Chart.defaults.elements.arc, {borderWidth: 0, borderRadius: 8});
   Chart.defaults.plugins.legend.labels.boxWidth = 8; Chart.defaults.plugins.legend.labels.boxHeight = 8; Chart.defaults.plugins.legend.position = "bottom";
   Object.assign(Chart.defaults.plugins.tooltip, {backgroundColor: "rgba(20,33,61,.92)", padding: 10, cornerRadius: 12, displayColors: false, titleFont: {weight: "700"}});
-  Chart.defaults.animation = {duration: 900, easing: "easeOutQuart"};
+  Object.assign(Chart.defaults.animation, {duration: 900, easing: "easeOutQuart"}); // sin reemplazar el objeto: sus otras claves (type) hacen falta para animar degradados
   Chart.register({id: "hubSuave", beforeInit(ch) { const cfg = ch.config, tipo = cfg.type, o = ch.options;
       (cfg.data.datasets || []).forEach(ds => { const t = ds.type || tipo;
         if (t === "bar") { ds.borderWidth = 0; ds.borderRadius ??= 10; ds.borderSkipped = false; ds.maxBarThickness ??= 26; ds.categoryPercentage ??= .7; }
@@ -8246,6 +8132,428 @@ VISTAS.inicio = () => {
 };
 SECC.push(["oportunidades", "Oportunidades", "🏆"]);
 { const g = GRUPOS.find(([n]) => n === "Crecer"); if (g && !g[1].includes("oportunidades")) g[1].splice(g[1].includes("metas") ? g[1].indexOf("metas") + 1 : 0, 0, "oportunidades"); }
+
+/* =========================================================
+   v63: MARCA PERSONAL (une «Redes y marca» y el planeador de contenido)
+   Datos en db.mp (publicaciones, pilares, plantillas…) y en las colecciones banco, metricas, productos y ventas.
+   ========================================================= */
+const MP_S = ["Resumen", "Banco de ideas", "Métricas", "Ventas", "Calendario de contenido", "Producción", "Guiones virales", "Inspiración de diseño", "Pilares", "Recursos"];
+const MP_CAL = "Calendario de contenido";
+const MP_EST = BIB.estados.map(e => e[0]);
+// cada paso termina cuando la pieza pasa a la etapa siguiente: [clave, icono, nombre, posición de su etapa, color]
+const MP_PASOS = [["guion", "✍️", "Escribir guion", 1, "#FFF6CC"], ["grabar", "🎥", "Grabar", 2, "#FFE98A"], ["editar", "✂️", "Editar", 3, "#FFC2D8"], ["publicar", "📲", "Publicar", 4, "#FF8FB8"]];
+const mpPaso = k => MP_PASOS.find(p => p[0] === k);
+const mpC = () => { const M = db.mp ||= {}; ["posts", "misAudios", "misGuiones", "misHashtags", "refs"].forEach(k => M[k] ||= []); ["imp", "ajustes", "favG", "favA"].forEach(k => M[k] ||= {}); return M; };
+const MP_AJ = {nombre: "", usuario: "", bio: "", foto: "", meta: 5, plats: ["ig", "tt", "yt", "li"], feedPlat: "ig", auto: true, tiempos: {guion: {dias: 4, h: "18:00", m: 45}, grabar: {dias: 3, h: "16:00", m: 90}, editar: {dias: 1, h: "18:00", m: 90}}};
+const mpAj = () => { const a = mpC().ajustes; return {...MP_AJ, ...a, tiempos: {...MP_AJ.tiempos, ...(a.tiempos || {})}}; };
+const mpPils = () => mpC().pilares || BIB.pilaresBase;
+const mpPilsEd = () => mpC().pilares ||= BIB.pilaresBase.map(p => ({...p}));
+const mpPil = id => mpPils().find(p => p.id === id);
+const mpColor = id => mpPil(id)?.color || "#E7EAF1";
+const mpTinta = c => oscuro(c) ? "#FFFEF7" : "#14213D";
+function mpPilId(n) { const ps = mpPils(); if (!n) return ps[0]?.id || ""; const l = String(n).toLowerCase(), pal = (/UGC/i.test(n) ? "ugc" : l.split(" ")[0]).replace(/[^\p{L}\d]/gu, "");
+  const tiene = p => p.n.toLowerCase().split(/[^\p{L}\d]+/u).includes(pal);
+  return (ps.find(p => p.id === n || p.n.toLowerCase() === l) || ps.find(tiene) || ps[0] || {}).id || ""; }
+const mpEst = id => BIB.estados.find(e => e[0] === id) || BIB.estados[0];
+const mpI = p => Math.max(0, MP_EST.indexOf(p.estado));
+const mpPlat = id => (BIB.plataformas.find(p => p[0] === id) || [id, id])[1];
+const mpPlantillas = () => [...BIB.guiones, ...mpC().misGuiones.map(g => ({...g, mio: true}))];
+const mpNuevo = (o = {}) => ({id: uid(), titulo: "", pilar: mpPils()[0]?.id || "", formato: "Reel", estado: "idea", fecha: "", hora: "19:00", plats: [mpAj().plats[0] || "ig"], gancho: "", plantilla: "", partes: [], guion: "", caption: "", hashtags: "", cta: "", audio: "", portada: "", notas: "", check: {}, met: {}, plan: {}, creado: Date.now(), mod: Date.now(), ...o});
+const mpEspeciales = d => [...BIB.fechas.filter(f => f[0] === d.slice(5)).map(f => f[1]), ...(BIB.fechasMoviles[d.slice(0, 4)] || []).filter(f => f[0] === d).map(f => f[1])];
+const mpDia = (l, s = 0) => { const n = Math.floor(fecha(hoyReal()) / 864e5) + s; return l[((n % l.length) + l.length) % l.length]; };
+const mpTema = t => ui.mpTema ? t.replace(/\[tema\]/g, ui.mpTema) : t;
+const mpHash = s => { let h = 5381; for (const c of String(s)) h = ((h * 33) ^ c.codePointAt(0)) >>> 0; return h.toString(36); };
+const mpIr = s => { ui.sub.redes = s; animar = true; if (actual !== "redes") { ir("redes"); return false; } scrollTo(0, 0); };
+
+/* ---------- pasar lo que ya había: planeador aparte + Redes y marca ---------- */
+function mpMeter(P) { // P = datos del planeador anterior. Solo suma: nunca pisa algo más nuevo ni revive lo borrado.
+  if (!P || typeof P !== "object") return 0; const M = mpC(); let n = 0; const base = jsonOrd(BIB.pilaresBase);
+  if (Array.isArray(P.pilares) && P.pilares.length && jsonOrd(P.pilares) !== base) { if (!M.pilares) { M.pilares = P.pilares.map(p => ({...p})); n++; }
+    else P.pilares.forEach(p => { if (!M.imp[p.id] && !porId(M.pilares, p.id) && !porId(BIB.pilaresBase, p.id)) { M.pilares.push({...p}); n++; } }); P.pilares.forEach(p => { M.imp[p.id] = 1; }); }
+  (P.posts || []).forEach(p => { if (!p?.id || (p.ejemplo && (p.mod || 0) - (p.creado || 0) < 1000)) return; const {ejemplo, _nuevo, ...q} = p, ex = porId(M.posts, p.id);
+    if (ex) { if ((p.mod || 0) > (ex.mod || 0)) { Object.assign(ex, q); n++; } } else if (!M.imp[p.id]) { M.posts.push({plan: {}, ...q}); n++; } M.imp[p.id] = 1; });
+  Object.entries(P.borrados || {}).forEach(([id, t]) => { const i = M.posts.findIndex(p => p.id === id); if (i >= 0 && t > (M.posts[i].mod || 0)) { M.posts.splice(i, 1); n++; } M.imp[id] = 1; });
+  const pn = id => ((P.pilares || BIB.pilaresBase).find(p => p.id === id) || mpPil(id) || {}).n || "", B = col("banco");
+  const alBanco = (texto, tipo, pilar, creado) => { const id = "mpi-" + mpHash(tipo + "|" + texto); if (!texto || M.imp[id]) return; M.imp[id] = 1; if (B.some(x => x.texto === texto && x.tipo === tipo)) return; B.push({id, texto, tipo, pilar, creado: creado ? iso(new Date(creado)) : hoyReal()}); n++; };
+  (P.ideas || []).forEach(i => alBanco(i.t, "Ideas", pn(i.pilar), i.creado)); (P.misGanchos || []).forEach(g => alBanco(g.t, "Ganchos", ""));
+  ["misAudios", "misGuiones", "misHashtags"].forEach(k => (P[k] || []).forEach(x => { if (!x?.id || M.imp[x.id]) return; M.imp[x.id] = 1; if (!porId(M[k], x.id)) { M[k].push({...x}); n++; } }));
+  (P.favs?.s || []).forEach(id => { M.favG[id] ??= 1; }); (P.favs?.a || []).forEach(id => { M.favA[id] ??= 1; });
+  (P.favs?.g || []).forEach(t => { const i = BIB.ganchos.findIndex(g => g[1] === t); if (i >= 0) (db.favBanco ||= {})["bg" + i] ??= 1; });
+  (P.seguidores || []).forEach(s => { const id = "seg-" + s.id, red = mpPlat(s.plat); if (!s.id || M.imp[id]) return; M.imp[id] = 1; if (col("metricas").some(m => m.red === red && m.fecha === s.fecha)) return; col("metricas").push({id, creado: s.fecha, red, fecha: s.fecha, seguidores: +s.n || 0, visualizaciones: "", alcance: "", interacciones: "", nota: ""}); n++; });
+  const A = P.ajustes || {}; ["nombre", "usuario", "bio", "foto", "meta", "plats", "feedPlat"].forEach(k => { if (A[k] != null && A[k] !== "" && jsonOrd(A[k]) !== jsonOrd(MP_AJ[k]) && M.ajustes[k] == null) { M.ajustes[k] = A[k]; n++; } });
+  if (+A.metaSeg && +A.metaSeg !== 100000 && !db.redesMeta) { db.redesMeta = {seguidores: +A.metaSeg, vistas: 1000000}; n++; }
+  return n;
+}
+const MP_VIEJO = {est: {Idea: "idea", Guion: "guion", "Grabación": "grabar", "Edición": "editar", Programado: "listo", Publicado: "publicado"}, plat: {Instagram: "ig", TikTok: "tt", YouTube: "yt", LinkedIn: "li"}, fmt: {"Video largo": "Video YouTube", Post: "Post foto", Historia: "Stories", "Artículo": "Blog / newsletter"}};
+const mpDeHub = r => mpNuevo({id: r.migrado || "hub-" + r.id, titulo: r.titulo || "", pilar: mpPilId(r.pilar), formato: MP_VIEJO.fmt[r.formato] || r.formato || "Reel", estado: MP_VIEJO.est[r.estado] || "idea", fecha: r.fecha || "", hora: r.hora || "", plats: [MP_VIEJO.plat[r.red] || "ig"], gancho: r.gancho || "", guion: r.guion || "", hashtags: r.hashtags || "", cta: r.cta || "", link: r.link || "", notas: r.nota || "",
+  met: {...(+r.vistas ? {vistas: +r.vistas} : {}), ...(+r.interacciones ? {inter: +r.interacciones} : {})}, creado: r.creado ? +fecha(String(r.creado).slice(0, 10)) || 0 : 0, mod: 0});
+const mpHuerfanas = () => col("contenido").filter(r => r.migrado && !porId(mpC().posts, r.migrado) && !mpC().imp[r.migrado]);
+function mpRecogerHub(todas) { const M = mpC(); let n = 0; const quedan = [];
+  col("contenido").forEach(r => { const id = r.migrado || "hub-" + r.id; if (porId(M.posts, id) || M.imp[id]) { n++; return; } if (r.migrado && !todas) { quedan.push(r); return; } M.posts.push(mpDeHub(r)); M.imp[id] = 1; n++; });
+  if (n) db.c.contenido = quedan; return n; }
+function mpMigrar() {
+  let n = 0; const raw = localStorage.getItem("contenido1");
+  if (raw) { const antes = JSON.stringify(db); let P = null; try { P = JSON.parse(raw); } catch {}
+    if (P) { mpMeter(P); localStorage.removeItem("contenido1");
+      try { localStorage.setItem(CLAVE, JSON.stringify(db)); baseGuardar(raw, "contenido1"); n++; } // copia del planeador anterior en este dispositivo
+      catch (e) { console.warn(e); try { localStorage.setItem(CLAVE, antes); localStorage.setItem("contenido1", raw); } catch {} db = JSON.parse(antes); } } }
+  if (col("contenido").length) n += mpRecogerHub(false);
+  if (n) guardar();
+}
+/* lo que el planeador había guardado en la nube (tabla contenido_datos) */
+let mpNubeHecho = false;
+async function mpNube() { if (mpNubeHecho || !sync.cli || !sync.user || sync.estado !== "lista") return; mpNubeHecho = true;
+  try { const {data, error} = await sync.cli.from("contenido_datos").select("datos, actualizado").eq("user_id", sync.user.id).maybeSingle();
+    if (error || !data || data.actualizado === mpC().nube) return;
+    const n = mpMeter(data.datos) + mpRecogerHub(false); mpC().nube = data.actualizado; guardar();
+    if (n) { if ($modal.hidden && !escribiendo()) pintar(); aviso("Tu planeador ya está en Marca personal ✓"); }
+  } catch { mpNubeHecho = false; } }
+{ const s0 = sincronizar; sincronizar = async (...a) => { const r = await s0(...a); await mpNube(); return r; }; }
+
+/* ---------- tiempo: bloques que se apartan en el calendario general ---------- */
+const mpMin = h => { const [a, b] = String(h || "0:0").split(":").map(Number); return a * 60 + (b || 0); };
+const mpHM = n => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
+const mpDur = m => m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}` : `${m} min`;
+const mpHecho = (p, k) => mpI(p) > mpPaso(k)[3];
+function mpBlo(p, k) { if (k === "publicar") return p.fecha ? {d: p.fecha, h: p.hora || "", m: 30} : null; const x = p.plan?.[k]; return x?.d ? {d: x.d, h: x.h || "", m: +x.m || 60} : null; }
+function mpBloques(desde = "", hasta = "9999") { const o = [];
+  mpC().posts.forEach(p => MP_PASOS.forEach(([k, ic, n, , c]) => { const b = mpBlo(p, k); if (b && b.d >= desde && b.d <= hasta) o.push({p, k, ic, n, c, ...b, hecha: mpHecho(p, k)}); }));
+  return o.sort((a, b) => (a.d + (a.h || "99")).localeCompare(b.d + (b.h || "99"))); }
+// todo lo que ya ocupa un horario ese día: agenda, clases, citas, otros bloques
+function mpOcupado(d, p) { const o = evVis(d, d).filter(e => e.h).map(e => ({a: mpMin(e.h), b: mpMin(e.hf || masHora(e.h)), t: e.t}));
+  eventosExtra().forEach(e => { if (e.allDay || iso(e.start) !== d || (p && e.id.startsWith(`x|planeador|${p.id}|`))) return; o.push({a: mpMin(hora(e.start)), b: iso(e.end) === d ? mpMin(hora(e.end)) : 1440, t: e.title.replace(/^\S+\s/, "")}); });
+  if (p) MP_PASOS.forEach(([k, , n]) => { const b = mpBlo(p, k); if (b?.h && b.d === d && !mpHecho(p, k)) o.push({a: mpMin(b.h), b: mpMin(b.h) + b.m, t: n, k}); });
+  return o; }
+const mpChoque = (p, k, b = mpBlo(p, k)) => { if (!b?.h || mpHecho(p, k)) return null; const a = mpMin(b.h), z = a + b.m; return mpOcupado(b.d, p).find(x => x.k !== k && x.a < z && x.b > a) || null; };
+function mpHueco(p, k, d, h, m, desde, tope) { // primer rato libre desde esa hora; si el día está lleno, prueba el siguiente
+  const ahora = new Date(), min0 = d0 => Math.max(d0 === hoyReal() ? Math.ceil((ahora.getHours() * 60 + ahora.getMinutes() + 15) / 15) * 15 : 0, desde && desde.d === d0 ? desde.z : 0);
+  for (let i = 0, x = d; i < 7 && x <= tope; i++, x = masDias(x, 1)) { const oc = mpOcupado(x, p).filter(y => y.k !== k), pref = mpMin(h), op = [];
+    for (let t = pref; t + m <= 1320; t += 15) op.push(t); for (let t = pref - 15; t >= 480; t -= 15) op.push(t);
+    const t = op.find(t => t >= min0(x) && t + m <= 1320 && !oc.some(y => y.a < t + m && y.b > t)); if (t != null) return {d: x, h: mpHM(t)}; }
+  return {d, h: "", lleno: 1}; }
+function mpApartar(p) { // reparte guion, grabación y edición antes de la fecha de publicación
+  if (!p.fecha || p.fecha < hoyReal()) return 0; const T = mpAj().tiempos; p.plan ||= {}; let prev = null, n = 0;
+  MP_PASOS.slice(0, 3).forEach(([k]) => { if (mpHecho(p, k)) return; const t = T[k]; let b = mpBlo(p, k);
+    if (!b) { let d = masDias(p.fecha, -t.dias); if (d < hoyReal()) d = hoyReal(); if (prev && d < prev.d) d = prev.d; if (d > p.fecha) d = p.fecha;
+      const s = mpHueco(p, k, d, t.h, +t.m, prev, p.fecha); p.plan[k] = {d: s.d, h: s.h, m: +t.m}; b = mpBlo(p, k); n++; }
+    prev = {d: b.d, z: b.h ? mpMin(b.h) + b.m : 0}; });
+  return n; }
+const mpSinTiempo = () => mpC().posts.filter(p => p.fecha >= hoyReal() && !["listo", "publicado"].includes(p.estado) && MP_PASOS.slice(0, 3).some(([k]) => !mpHecho(p, k) && !mpBlo(p, k)));
+function mpMover(p, k, d, h) { // mover un bloque; al mover la publicación, lo pendiente se corre los mismos días
+  p.mod = Date.now(); if (k !== "publicar") { const b = (p.plan ||= {})[k] ||= {m: +mpAj().tiempos[k].m, h: mpAj().tiempos[k].h}; b.d = d; if (h != null) b.h = h; return d && p.fecha && d > p.fecha ? "Ojo: quedó después del día de publicar" : `Movido al ${fCorta(d)}`; }
+  const antes = p.fecha, dif = antes && d ? difDias(antes, d) : 0; let n = 0; p.fecha = d; if (h != null) p.hora = h;
+  if (dif) MP_PASOS.slice(0, 3).forEach(([q]) => { const b = p.plan?.[q]; if (!b?.d || mpHecho(p, q)) return; const x = masDias(b.d, dif); if (x >= hoyReal()) { b.d = x; n++; } });
+  if (!d) return "Quedó sin fecha"; if (!antes && mpAj().auto) n = mpApartar(p); return `Se publica el ${fCorta(d)}${n ? ` · también moví ${n} ${n === 1 ? "bloque" : "bloques"} de trabajo` : ""}`; }
+function mpEtapa(p, e) { const a = p.estado; if (a === e) return; p.estado = e; p.mod = Date.now(); if (e === "publicado") { p.fecha ||= hoyReal(); fiesta(); aviso("¡Publicado! 🎉 Ya está en Métricas para que anotes cómo le fue"); return; }
+  if (mpAj().auto && MP_EST.indexOf(e) > MP_EST.indexOf(a)) mpApartar(p);
+  const sig = MP_PASOS.find(([k]) => !mpHecho(p, k)), b = sig && mpBlo(p, sig[0]); aviso(`Pasó a «${mpEst(e)[1]}»${b ? `. Sigue: ${sig[2].toLowerCase()} el ${fCorta(b.d)}${b.h ? " a las " + b.h : ""}` : ""}`); }
+const mpMarcar = (p, k) => mpEtapa(p, MP_EST[mpPaso(k)[3] + (mpHecho(p, k) ? 0 : 1)]);
+
+/* en la Agenda, Mi mes, Mi día y las tareas */
+{ const ee = eventosExtra; eventosExtra = () => { const ev = ee(); mpBloques().forEach(b => { const ini = b.h ? new Date(`${b.d}T${b.h}`) : fecha(b.d), fin = new Date(ini); if (b.h) fin.setMinutes(fin.getMinutes() + b.m); else fin.setDate(fin.getDate() + 1);
+    const bg = b.hecha ? "#E7EAF1" : b.c; ev.push({id: `x|planeador|${b.p.id}|${b.k}`, title: `${b.ic} ${b.hecha ? "✓ " : ""}${b.k === "publicar" ? "Publicar" : b.n}: ${b.p.titulo || "contenido"}`, start: ini, end: fin, allDay: !b.h, backgroundColor: bg, textColor: PAL.ma, hecha: b.hecha}); });
+    return ev; }; }
+{ const tt = tareasTodas; tareasTodas = () => { const t = tt(); mpBloques().forEach(b => t.push({c: "planeador", id: `${b.p.id}~${b.k}`, t: `${b.k === "publicar" ? "Publicar" : b.n}: ${b.p.titulo || "contenido"}`, d: b.d, h: b.h, hecha: b.hecha, sec: "redes", ic: b.ic, de: "Marca personal"})); return t; }; }
+const mpRefAgenda = () => { const l = document.getElementById("lado-agenda"); if (l) l.outerHTML = ladoAgenda(); };
+{ const th = ACT["tx-hecha"]; ACT["tx-hecha"] = el => { if (el.dataset.c !== "planeador") return th(el); const [id, k] = el.dataset.id.split("~"), p = porId(mpC().posts, id); if (p) mpMarcar(p, k); }; }
+{ const m0 = MONTAR.agenda; MONTAR.agenda = () => { m0(); if (!ec) return; try { const drop = ec.getOption("eventDrop"), res = ec.getOption("eventResize"), es = e => e.id.startsWith("x|planeador|"), de = e => { const [, , id, k] = e.id.split("|"); return [porId(mpC().posts, id), k]; };
+    ec.setOption("eventDrop", info => { if (!es(info.event)) return drop(info); const [p, k] = de(info.event); if (!p) return; const t = mpMover(p, k, iso(info.event.start), info.event.allDay ? "" : hora(info.event.start)); guardar(); setTimeout(pintar, 0); aviso(t); });
+    ec.setOption("eventResize", info => { if (!es(info.event)) return res(info); const [p, k] = de(info.event); if (!p || k === "publicar") { info.revert?.(); return; } p.plan[k].m = Math.max(15, Math.round((info.event.end - info.event.start) / 6e4)); p.mod = Date.now(); guardar(); mpRefAgenda(); aviso(`Apartaste ${mpDur(p.plan[k].m)}`); });
+  } catch (e) { console.warn(e); } }; }
+
+/* ---------- piezas de interfaz ---------- */
+const mpPunto = id => `<span class="punto" style="background:${mpColor(id)}"></span>`;
+const mpEtq = e => `<span class="chip" style="background:${mpEst(e)[2]};color:${mpTinta(mpEst(e)[2])}">${mpEst(e)[1]}</span>`;
+const mpAbre = id => `data-act="reg-abrir" data-c="planeador" data-id="${id}"`;
+const mpFila = b => { const ch = mpChoque(b.p, b.k, b); return `<li class="mp-li ${b.hecha ? "hecha" : ""}"><button class="tx-check ${b.hecha ? "on" : ""}" data-act="mp-marcar" data-id="${b.p.id}" data-k="${b.k}" aria-label="${b.hecha ? "Marcar pendiente" : "Marcar hecho"}: ${b.n}">${b.hecha ? "✓" : ""}</button>
+  <button class="mp-li-t txt" ${mpAbre(b.p.id)}><b>${b.ic} ${b.n}</b><span>${esc(b.p.titulo || "Sin título")}</span>${ch ? `<small class="mp-ojo">⚠️ Se cruza con ${esc(ch.t)}</small>` : ""}</button><small class="der">${b.h ? `${b.h}${b.k === "publicar" ? "" : "–" + mpHM(Math.min(1439, mpMin(b.h) + b.m))}` : "Sin hora"}</small></li>`; };
+const mpBtnNuevo = (t = "+ Nueva publicación", o = {}, cls = "") => `<button class="btn ${cls}" data-act="mp-nuevo" ${Object.entries(o).map(([k, v]) => `data-${k}="${esc(v)}"`).join(" ")}>${t}</button>`;
+function mpBalance() { const a = masDias(hoyReal(), -30), z = masDias(hoyReal(), 30), ps = mpC().posts.filter(p => p.fecha >= a && p.fecha <= z), tot = ps.length;
+  return mpPils().map(x => ({...x, k: ps.filter(p => p.pilar === x.id).length, pct: tot ? Math.round(ps.filter(p => p.pilar === x.id).length / tot * 100) : 0})); }
+const mpBarras = () => `<div class="mp-barras">${mpBalance().map(p => `<div><div class="top"><span>${mpPunto(p.id)} ${esc(p.n)}</span><span>${p.pct}% <small>meta ${p.meta}%</small></span></div><div class="mp-pista"><i style="width:${p.pct}%;background:${p.color}"></i><u style="left:${Math.min(99, p.meta)}%"></u></div></div>`).join("")}</div>`;
+
+/* ---------- la sección ---------- */
+function vRedes() {
+  const s = subDe("redes", MP_S);
+  return subtabs("redes", MP_S).replace('class="subtabs"', 'class="subtabs mp-tabs"') + ({Resumen: mpResumen, "Banco de ideas": mpVBanco, "Métricas": mpVMetricas, Ventas: redesVentas, [MP_CAL]: mpVCal, "Producción": mpVProd, "Guiones virales": mpVGuiones, "Inspiración de diseño": mpVDiseno, Pilares: mpVPilares, Recursos: mpVRecursos})[s]();
+}
+
+function mpResumen() {
+  const h = hoyReal(), l = lunes(h), dias = [...Array(7)].map((_, i) => masDias(l, i)), A = mpAj(), posts = mpC().posts, u = ultimas();
+  const sem = posts.filter(p => p.fecha >= l && p.fecha <= dias[6]), pub = sem.filter(p => p.estado === "publicado").length, B = mpBloques(l, dias[6]);
+  const seg = REDES.reduce((s, r) => s + (+u[r]?.seguidores || 0), 0), vistas = Math.max(col("metricas").reduce((s, m) => s + (+m.visualizaciones || 0), 0), posts.reduce((s, p) => s + (+p.met?.vistas || 0), 0));
+  const metaS = db.redesMeta?.seguidores || 100000, metaV = db.redesMeta?.vistas || 1000000, mes = h.slice(0, 7);
+  const hoyB = B.filter(b => b.d === h), atras = mpBloques(masDias(h, -30), masDias(h, -1)).filter(b => !b.hecha), g = mpDia(BIB.ganchos), idea = mpDia(BIB.ideas, 7);
+  const ventasMes = col("ventas").filter(v => v.fecha?.startsWith(mes)).reduce((s, v) => s + iBase(v), 0);
+  return `<section class="hero hero-redes"><div><h2>Rumbo a ${corto(metaS)} seguidores</h2>
+      <p>${sem.length ? `Esta semana tienes ${sem.length} ${sem.length === 1 ? "publicación" : "publicaciones"}. Publicadas: ${pub}.` : "Esta semana todavía no tiene publicaciones."}</p>
+      <div class="meta-grande"><div class="top"><span>Seguidores</span><span>${cuenta(seg)} / ${corto(metaS)}</span></div><div class="barra-p"><div style="width:${Math.min(100, pct(seg, metaS))}%"></div></div></div>
+      <div class="meta-grande"><div class="top"><span>Visualizaciones</span><span>${cuenta(vistas, "corto")} / ${corto(metaV)}</span></div><div class="barra-p"><div style="width:${Math.min(100, pct(vistas, metaV))}%"></div></div></div>
+      <div class="fila-btn" style="margin-top:14px">${mpBtnNuevo("+ Nueva publicación", {}, "am")}</div></div>
+    <div class="stats">${REDES.map(r => { const m = u[r], p = previas(r)[1], dif = m && p ? (+m.seguidores) - (+p.seguidores) : 0; return `<div class="stat red-${r}"><small>${r}</small><span class="num">${m ? corto(m.seguidores) : "—"}</span><small>${m ? `${dif >= 0 ? "▲" : "▼"} ${corto(Math.abs(dif))} · ${engagement(m)}% inter.` : "Sin datos"}</small></div>`; }).join("")}</div></section>
+  <section class="t s12"><h2>Mi semana de contenido <button class="btn cl mini" data-act="mp-ir" data-id="${MP_CAL}">Ver calendario</button></h2>
+    <div class="semana">${dias.map(d => `<div class="dia-s ${d === h ? "hoy" : ""}"><b>${fecha(d).toLocaleDateString("es", {weekday: "short"})} ${fecha(d).getDate()}</b>${B.filter(b => b.d === d).map(b => `<button class="mp-bl ${b.hecha ? "hecha" : ""}" style="--c:${b.c}" ${mpAbre(b.p.id)}>${b.ic} ${esc(b.p.titulo || "Sin título")}<small>${b.n}${b.h ? " · " + b.h : ""}</small></button>`).join("")}<button class="mp-mas" data-act="mp-nuevo" data-fecha="${d}" aria-label="Añadir publicación el ${fCorta(d)}">+</button></div>`).join("")}</div></section>
+  <section class="t s6 am"><h2>Hoy para mi marca</h2><ul class="lista">${hoyB.map(mpFila).join("") || `<li class="vacio">Hoy no tienes nada apartado</li>`}</ul>${atras.length ? `<h3>Se quedó pendiente</h3><ul class="lista">${atras.slice(0, 4).map(mpFila).join("")}</ul>` : ""}</section>
+  <section class="t s6"><h2>Cómo va la producción <button class="btn cl mini" data-act="mp-ir" data-id="Producción">Abrir</button></h2>${BIB.estados.map(([e, n, c]) => { const k = posts.filter(p => p.estado === e).length; return `<div class="cat-fila"><div class="top"><span>${n}</span><span>${k}</span></div><div class="mp-pista"><i style="width:${pct(k, Math.max(1, posts.length))}%;background:${c === "#FFF6CC" ? "#F2D95C" : c}"></i></div></div>`; }).join("")}</section>
+  <section class="t s6 ro"><h2>Gancho del día</h2><p class="mp-frase">${esc(g[1])}</p><div class="fila-btn"><button class="btn mini" data-act="mp-planear" data-tipo="Ganchos" data-t="${esc(g[1])}">Usar este gancho</button><button class="btn cl mini" data-act="mp-ir" data-id="Banco de ideas">Ver más</button></div></section>
+  <section class="t s6"><h2>Idea del día</h2><p class="mp-frase">${esc(idea[1])}</p><div class="fila-btn"><button class="btn mini" data-act="mp-planear" data-tipo="Ideas" data-t="${esc(idea[1])}">Planear esta idea</button></div></section>
+  <section class="t s6"><h2>Balance de pilares <button class="btn cl mini" data-act="mp-ir" data-id="Pilares">Ver</button></h2>${mpBarras()}</section>
+  <section class="t s6 cr"><h2>Este mes</h2><div class="cifras-mini"><div><small>Publicados</small>${cuenta(posts.filter(p => p.estado === "publicado" && p.fecha?.startsWith(mes)).length)}</div><div><small>Ventas</small>${cuenta(ventasMes, "dinero")}</div>
+      <div><small>Colaboraciones activas</small>${cuenta(col("colabs").filter(c => ["Aceptada", "En producción"].includes(c.estado)).length)}</div><div><small>Por cobrar</small>${cuenta(col("colabs").filter(c => c.pago !== "Pagado" && ["Entregada", "Aceptada", "En producción"].includes(c.estado)).reduce((s, c) => s + tBase(c), 0), "dinero")}</div></div>
+    <details class="mp-det"><summary>Cambiar mis metas</summary><form class="f" data-form="mp-metas"><label class="campo">Seguidores<input type="number" name="s" min="1" value="${metaS}"></label><label class="campo">Visualizaciones<input type="number" name="v" min="1" value="${metaV}"></label><label class="campo">Publicaciones por semana<input type="number" name="p" min="1" max="50" value="${A.meta}"></label><button class="btn" style="align-self:end">Guardar metas</button></form></details></section>`;
+}
+
+/* ---------- Banco de ideas: uno solo ---------- */
+let MP_BANCO = null;
+const mpBanco = () => MP_BANCO ||= [...BIB.ganchos.map((g, i) => ({id: "bg" + i, tipo: "Ganchos", cat: BIB.catGanchos[g[0]], texto: g[1]})), ...BIB.ideas.map((g, i) => ({id: "bi" + i, tipo: "Ideas", cat: BIB.catIdeas[g[0]], texto: g[1]})),
+  ...BIB.ctas.map((g, i) => ({id: "bc" + i, tipo: "CTA", cat: g[0], texto: g[1]})), ...BIB.hashtags.map((g, i) => ({id: "bh" + i, tipo: "Hashtags", cat: g[0], texto: g[1]})), ...banco().map(x => ({...x, cat: x.pilar}))];
+function mpVBanco() {
+  const b = ui.banco; if (!b.mp) { b.mp = 1; b.tipo = "Mis ideas"; b.pilar = "Todos"; } const mias = [...col("banco")].reverse(), favs = db.favBanco || {}, q = sinTilde((b.q || "").toLowerCase()), esM = b.tipo === "Mis ideas", G = ui.mpGen;
+  const base = esM ? mias : [...mias.filter(x => x.tipo === b.tipo), ...mpBanco().filter(x => x.tipo === b.tipo)], cats = [...new Set(base.map(x => x.cat || x.pilar).filter(Boolean))];
+  let res = base.filter(x => (b.pilar === "Todos" || (x.cat || x.pilar) === b.pilar) && (!q || sinTilde(x.texto.toLowerCase()).includes(q)) && (!b.fav || favs[x.id])); if (esM) res = [...res.filter(x => !x.usada), ...res.filter(x => x.usada)];
+  const tipos = [["Mis ideas", mias.length], ...["Ideas", "Ganchos", "CTA", "Hashtags"].map(t => [t, mpBanco().filter(x => x.tipo === t).length])], mio = new Set(mias.map(x => x.id));
+  return `<section class="t s7 am"><h2>Anotar una idea</h2><form class="f" data-form="mp-idea"><textarea name="texto" rows="2" required placeholder="Ej. Lo que aprendí en mi primer mes en Puebla" aria-label="Idea" style="flex:1 1 100%;min-height:70px"></textarea>
+      <select name="tipo" aria-label="Tipo">${["Ideas", "Ganchos", "CTA", "Hashtags"].map(t => `<option>${t}</option>`).join("")}</select><select name="pilar" aria-label="Pilar">${mpPils().map(p => `<option>${esc(p.n)}</option>`).join("")}</select><button class="btn">Guardar</button></form></section>
+  <section class="t s5 ma"><h2>¿Sin inspiración?</h2>${G ? `<dl class="mp-gen"><dt>Tema</dt><dd>${esc(G.idea)}</dd><dt>Gancho</dt><dd>${esc(G.gancho)}</dd><dt>Estructura</dt><dd>${esc(G.guion.n)}</dd><dt>Canción</dt><dd>${esc(G.audio[0])}, ${esc(G.audio[1])}</dd></dl><div class="fila-btn"><button class="btn mini" data-act="mp-gen-usar">Planear esto</button><button class="btn mini" data-act="mp-gen">Otra</button></div>` : `<p>Te mezclo un tema, un gancho, una estructura de guion y una canción.</p><button class="btn" style="margin-top:12px" data-act="mp-gen">Dame una idea</button>`}</section>
+  <section class="t s12"><div class="filtros mp-fil">${tipos.map(([t, n]) => `<button class="${b.tipo === t ? "on" : ""}" data-act="mp-banco-tipo" data-id="${t}">${t} · ${num(n)}</button>`).join("")}</div>
+    <div class="mp-busca"><input type="search" id="banco-q" value="${esc(b.q)}" placeholder="Buscar…" aria-label="Buscar en el banco"><select data-mp-cat aria-label="Categoría"><option value="Todos">Todas las categorías</option>${cats.map(c => `<option ${c === b.pilar ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
+      ${b.tipo === "Ganchos" ? `<input data-mp-tema value="${esc(ui.mpTema || "")}" placeholder="Tu tema, para rellenar [tema]" aria-label="Tu tema">` : ""}<button class="btn cl mini ${b.fav ? "mp-on" : ""}" data-act="banco" data-k="fav" aria-pressed="${!!b.fav}">★ Favoritos</button></div>
+    <div class="banco">${res.slice(0, b.n).map(x => { const t = mpTema(x.texto), mia = mio.has(x.id); return `<div class="idea ${x.usada ? "mp-usada" : ""}"><p>${esc(t)}</p><div class="fila-btn">${chip(esM ? `${x.tipo}${x.pilar ? " · " + x.pilar : ""}` : x.cat || x.pilar)}${mia && !esM ? chip("Mía", "am") : ""}${x.usada ? chip("✓ Planeada", "am") : ""}
+      <button class="ib ${favs[x.id] ? "on" : ""}" data-act="fav" data-id="${x.id}" aria-label="Favorito">★</button><button class="ib" data-act="copiar-txt" data-t="${esc(t)}" aria-label="Copiar">⧉</button>${mia ? `<button class="ib" data-act="reg-abrir" data-c="banco" data-id="${x.id}" aria-label="Editar">✎</button>` : `<button class="ib" data-act="mp-a-mias" data-id="${x.id}">Guardar</button>`}${["Ideas", "Ganchos"].includes(x.tipo) ? `<button class="ib usar" data-act="mp-planear" data-id="${x.id}" data-t="${esc(t)}" data-tipo="${x.tipo}" data-p="${esc(x.pilar || "")}">Planear</button>` : ""}</div></div>`; }).join("") || `<p class="vacio">${esM && !mias.length ? "Anota tu primera idea arriba o guarda las que te gusten del banco." : "Nada con ese filtro."}</p>`}</div>
+    ${res.length > b.n ? `<button class="btn cl" style="margin-top:14px" data-act="banco-mas">Ver más (${num(res.length - b.n)})</button>` : ""}</section>`;
+}
+
+/* ---------- Métricas ---------- */
+const mpInter = p => { const m = p.met || {}, b = +m.alc || +m.vistas; return b ? ((+m.likes || 0) + (+m.com || 0) + (+m.guar || 0) + (+m.comp || 0) + (+m.inter || 0)) / b * 100 : 0; };
+const MP_MET = [["vistas", "Vistas"], ["alc", "Alcance"], ["likes", "Me gusta"], ["com", "Comentarios"], ["guar", "Guardados"], ["comp", "Compartidos"], ["seg", "Seguidores"]];
+function mpVMetricas() {
+  const dias = ui.mpMet || 30, desde = masDias(hoyReal(), -dias), pubs = mpC().posts.filter(p => p.estado === "publicado").sort((a, b) => (b.fecha || "").localeCompare(a.fecha || "")), R = pubs.filter(p => (p.fecha || "") >= desde), s = k => R.reduce((t, p) => t + (+p.met?.[k] || 0), 0);
+  const ms = [...col("metricas")].sort((a, b) => b.fecha.localeCompare(a.fecha)), u = ultimas(), con = R.filter(p => mpInter(p)), eng = con.length ? con.reduce((t, p) => t + mpInter(p), 0) / con.length : 0, top = R.filter(p => +p.met?.vistas).sort((a, b) => b.met.vistas - a.met.vistas).slice(0, 5);
+  const prom = f => { const o = {}; R.filter(p => +p.met?.vistas).forEach(p => { const k = f(p) || "Sin pilar"; (o[k] ||= []).push(+p.met.vistas); }); const l = Object.entries(o).map(([k, v]) => [k, v.reduce((a, b) => a + b, 0) / v.length, v.length]).sort((a, b) => b[1] - a[1]), mx = l[0]?.[1] || 1;
+    return l.map(([k, v, n]) => `<div class="cat-fila"><div class="top"><span>${esc(k)}</span><span>${corto(Math.round(v))} <small>· ${n}</small></span></div><div class="mp-pista"><i style="width:${v / mx * 100}%;background:var(--ro)"></i></div></div>`).join("") || `<p class="vacio">Anota las vistas de tus publicaciones para comparar.</p>`; };
+  return `<div class="filtros">${[7, 30, 90, 365].map(d => `<button class="${dias === d ? "on" : ""}" data-act="mp-met" data-id="${d}">${d === 365 ? "1 año" : d + " días"}</button>`).join("")}</div>
+  <div class="cifras mp-cif"><div class="cifra"><small><b>Vistas</b></small>${cuenta(s("vistas"), "corto")}</div><div class="cifra"><small><b>Interacción media</b></small><span class="num">${eng.toFixed(1).replace(".", ",")}%</span></div><div class="cifra"><small><b>Guardados</b></small>${cuenta(s("guar"))}</div><div class="cifra"><small><b>Publicaciones</b></small>${cuenta(R.length)}</div></div>
+  <section class="t s12"><h2>Cómo le fue a cada publicación</h2><p class="sub">Aquí llega sola cada pieza cuando la terminas en Producción. Escribe los números y se guardan al salir de la casilla.</p><div class="scroll"><table class="tabla mp-tabla"><thead><tr><th>Publicación</th>${MP_MET.map(m => `<th>${m[1]}</th>`).join("")}<th>Interacción</th></tr></thead>
+    <tbody>${pubs.slice(0, ui.mpMetN || 15).map(p => `<tr><td><button class="mp-enl" ${mpAbre(p.id)}><b>${esc(p.titulo || "Sin título")}</b><small>${p.fecha ? fCorta(p.fecha) : ""} · ${esc(p.formato)}</small></button></td>${MP_MET.map(([k, n]) => `<td><input type="number" min="0" inputmode="numeric" data-mp-m="${k}" data-id="${p.id}" value="${p.met?.[k] ?? ""}" aria-label="${n}"></td>`).join("")}<td class="n" data-mp-i="${p.id}">${mpInter(p).toFixed(1).replace(".", ",")}%</td></tr>`).join("") || `<tr><td colspan="9" class="vacio">Todavía no hay publicaciones terminadas.</td></tr>`}</tbody></table></div>${pubs.length > (ui.mpMetN || 15) ? `<button class="btn cl mini" style="margin-top:10px" data-act="mp-met-mas">Ver más</button>` : ""}</section>
+  <section class="t s12"><h2>Lo que mejor funcionó</h2><ul class="lista">${top.map((p, i) => `<li><span class="chip am">${i + 1}</span><button class="mp-li-t txt" ${mpAbre(p.id)}><b>${esc(p.titulo)}</b><span>${corto(p.met.vistas)} vistas · ${mpInter(p).toFixed(1).replace(".", ",")}% de interacción</span></button><button class="btn cl mini" data-act="mp-repetir" data-id="${p.id}">Hacer otra parecida</button></li>`).join("") || `<li class="vacio">Con las vistas de tus publicaciones te digo cuáles repetir.</li>`}</ul></section>
+  <section class="t s6"><h2>Vistas promedio por formato</h2>${prom(p => p.formato)}</section><section class="t s6"><h2>Vistas promedio por pilar</h2>${prom(p => mpPil(p.pilar)?.n)}</section>
+  <section class="t s12 cr"><h2>Mis redes ${btnNuevo("metricas", "+ Registrar métricas")}</h2><p class="sub">Copia una vez por semana los datos de las estadísticas de cada red.</p></section>
+  ${REDES.map(r => { const m = u[r]; return `<section class="t s3 red-card red-${r}"><h2>${r}</h2>${m ? `<p class="num grande">${corto(m.seguidores)}</p><p>seguidores · ${engagement(m)}% interacción</p><p class="sub">${corto(m.visualizaciones)} vistas · ${fCorta(m.fecha)}</p>` : `<p class="vacio">Sin registros</p>`}</section>`; }).join("")}
+  <section class="t s6"><h2>Crecimiento de seguidores</h2><div class="fig"><canvas id="ch-seg"></canvas></div></section><section class="t s6"><h2>Interacción por red</h2><div class="fig"><canvas id="ch-eng"></canvas></div></section>
+  <section class="t s12"><h2>Historial de mis redes</h2><div class="scroll"><table class="tabla"><thead><tr><th>Fecha</th><th>Red</th><th>Seguidores</th><th>Vistas</th><th>Alcance</th><th>Interacciones</th><th></th></tr></thead><tbody>${ms.map(m => `<tr><td>${fCorta(m.fecha)}</td><td>${esc(m.red)}</td><td class="n">${num(m.seguidores)}</td><td class="n">${num(m.visualizaciones)}</td><td class="n">${num(m.alcance)}</td><td class="n">${num(m.interacciones)}</td><td><button class="x" data-act="reg-abrir" data-c="metricas" data-id="${m.id}" aria-label="Editar">✎</button></td></tr>`).join("") || `<tr><td colspan="7" class="vacio">Sin registros todavía</td></tr>`}</tbody></table></div></section>`;
+}
+
+/* ---------- Calendario de contenido ---------- */
+const mpTarj = b => `<div class="mp-bl ${b.hecha ? "hecha" : ""}" style="--c:${b.c}" data-id="${b.p.id}" data-k="${b.k}" ${mpAbre(b.p.id)} role="button" tabindex="0" title="${esc(b.n + ": " + (b.p.titulo || ""))}"><i>${b.ic}</i><span>${esc(b.p.titulo || "Sin título")}</span>${b.h ? `<small>${b.h}</small>` : ""}</div>`;
+function mpVCal() {
+  const modo = ui.mpCal || "Mes", off = ui.mpOff || [], sel = ui.mpDia ||= hoyReal(), st = mpSinTiempo(), hu = mpHuerfanas();
+  const cab = `<div class="filtros"><div class="seg">${["Mes", "Semana", "Feed"].map(m => `<button class="${modo === m ? "on" : ""}" data-act="mp-cal" data-id="${m}">${m}</button>`).join("")}</div>${mpBtnNuevo("+ Nueva publicación", {fecha: sel >= hoyReal() ? sel : ""})}</div>
+    ${hu.length ? `<section class="t s12 am mp-banda"><p>Hay ${hu.length} ${hu.length === 1 ? "pieza antigua" : "piezas antiguas"} de Redes y marca que no ${hu.length === 1 ? "está" : "están"} en este calendario.</p><button class="btn mini" data-act="mp-huerfanas">Traerlas</button></section>` : ""}
+    ${st.length ? `<section class="t s12 am mp-banda"><p><b>${st.length} ${st.length === 1 ? "publicación no tiene" : "publicaciones no tienen"} tiempo apartado</b> para guion, grabación o edición.</p><button class="btn mini" data-act="mp-apartar-todas">Apartar el tiempo en mi agenda</button></section>` : ""}`;
+  if (modo === "Feed") return cab + mpVFeed();
+  const ym = ui.mpMes ||= sel.slice(0, 7), lun = lunes(sel), [Y, M] = ym.split("-").map(Number), ini = modo === "Mes" ? lunes(`${ym}-01`) : lun, fin = modo === "Mes" ? masDias(lunes(iso(new Date(Y, M, 0))), 6) : masDias(lun, 6);
+  const B = mpBloques(ini, fin).filter(b => !off.includes(b.k)), dias = []; for (let d = ini; d <= fin; d = masDias(d, 1)) dias.push(d);
+  const tit = modo === "Mes" ? new Date(Y, M - 1, 1).toLocaleDateString("es", {month: "long", year: "numeric"}) : `${fCorta(ini)} al ${fCorta(fin)}`;
+  const nav = `<div class="mm-cab"><button class="btn cl mini" data-act="mp-nav" data-id="-1" aria-label="Anterior">‹</button><h2 class="mp-cap">${tit}</h2><button class="btn cl mini" data-act="mp-nav" data-id="1" aria-label="Siguiente">›</button><button class="btn mini" data-act="mp-nav" data-id="0">Hoy</button></div>
+    <div class="mm-filtros">${MP_PASOS.map(([k, ic, n, , c]) => `<button class="mm-f ${off.includes(k) ? "off" : ""}" style="--bg:${c};--tx:#14213D" data-act="mp-off" data-id="${k}" aria-pressed="${!off.includes(k)}">${ic} ${n}</button>`).join("")}</div>`;
+  const rej = modo === "Mes" ? `<div class="mp-mes">${["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].map(d => `<span class="mm-dn">${d}</span>`).join("")}${dias.map(d => `<div class="mp-d ${d.slice(0, 7) !== ym ? "fuera" : ""} ${d === hoyReal() ? "hoy" : ""} ${d === sel ? "sel" : ""}" data-act="mp-dia" data-id="${d}" role="button" tabindex="0" aria-label="${fLarga(d)}"><span class="mm-n">${+d.slice(8)}</span>${mpEspeciales(d).map(e => `<em>${esc(e)}</em>`).join("")}<div class="mp-dz" data-fecha="${d}">${B.filter(b => b.d === d).map(mpTarj).join("")}</div></div>`).join("")}</div>`
+    : `<div class="mp-sem">${dias.map(d => `<div class="mp-d ${d === hoyReal() ? "hoy" : ""} ${d === sel ? "sel" : ""}" data-act="mp-dia" data-id="${d}" role="button" tabindex="0"><b>${fecha(d).toLocaleDateString("es", {weekday: "short"})} ${+d.slice(8)}</b>${mpEspeciales(d).map(e => `<em>${esc(e)}</em>`).join("")}<div class="mp-dz" data-fecha="${d}">${B.filter(b => b.d === d).map(mpTarj).join("")}</div></div>`).join("")}</div>`;
+  const delDia = mpBloques(sel, sel), otras = itemsCal(sel, sel).filter(x => x.tipo !== "Contenido" && x.tipo !== "Ciclo"), sin = mpC().posts.filter(p => !p.fecha && p.estado !== "publicado"), T = mpAj().tiempos;
+  return cab + `<section class="t s8 mp-cal">${nav}${rej}<p class="sub" style="margin-top:10px">Arrastra un bloque a otro día para moverlo. También se mueve en tu Agenda.</p></section>
+  <section class="t s4 am"><h2 class="mp-cap">${fLarga(sel)}</h2><ul class="lista">${delDia.map(mpFila).join("") || `<li class="vacio">Nada de contenido este día</li>`}</ul>${otras.length ? `<h3>Lo demás de mi agenda</h3><ul class="lista">${otras.map(x => `<li class="${x.hecha ? "hecha" : ""}"><small class="hora mp-h">${x.h || "Día"}</small><span class="txt">${esc(x.t)}</span></li>`).join("")}</ul>` : ""}
+    <div class="fila-btn" style="margin-top:12px">${mpBtnNuevo("+ Publicar este día", {fecha: sel}, "mini")}</div></section>
+  <section class="t s12"><h2>Sin fecha <span class="chip">${sin.length}</span></h2><div class="mp-dz mp-sin" data-fecha="">${sin.map(p => mpTarj({p, k: "publicar", ic: "💡", n: mpEst(p.estado)[1], c: mpEst(p.estado)[2], h: "", hecha: false})).join("")}</div>${sin.length ? `<p class="sub">Arrástralas a un día para decidir cuándo salen.</p>` : `<p class="vacio">Todas tus publicaciones tienen fecha.</p>`}</section>
+  <section class="t s12 cr"><h2>Cuánto tiempo me toma</h2><p class="sub">Con esto aparto los ratos libres de tu Agenda antes de cada publicación.</p><form class="mp-tiempos" data-form="mp-tiempos">${MP_PASOS.slice(0, 3).map(([k, ic, n]) => `<fieldset><legend>${ic} ${n}</legend><label class="campo">Días antes<input type="number" name="${k}_dias" min="0" max="30" value="${T[k].dias}"></label><label class="campo">Minutos<input type="number" name="${k}_m" min="15" max="480" step="15" value="${T[k].m}"></label><label class="campo">Hora ideal<input type="time" name="${k}_h" value="${T[k].h}"></label></fieldset>`).join("")}
+    <label class="campo-check"><input type="checkbox" class="check" name="auto" ${mpAj().auto ? "checked" : ""}> Apartar el tiempo solo, cada vez que pongo fecha a una publicación</label><button class="btn">Guardar</button></form></section>`;
+}
+function mpVFeed() {
+  const a = mpAj(), plat = a.feedPlat, vert = ["tt", "yt"].includes(plat), ps = mpC().posts.filter(p => p.plats?.includes(plat) && !/Stories|Live/.test(p.formato)).sort((x, y) => ((y.fecha || "9999") + (y.hora || "")).localeCompare((x.fecha || "9999") + (x.hora || "")));
+  const seg = ultimas()[mpPlat(plat)]?.seguidores || 0;
+  return `<section class="t s12"><div class="filtros">${a.plats.map(p => `<button class="${p === plat ? "on" : ""}" data-act="mp-feed" data-id="${p}">${esc(mpPlat(p))}</button>`).join("")}</div>
+    <div class="mp-perfil"><div class="mp-ava" ${a.foto ? `style="background-image:url(${a.foto})"` : ""}>${a.foto ? "" : esc((a.nombre || db.ajustes.nombre || "S")[0])}</div><div><b>${a.usuario ? "@" + esc(a.usuario.replace(/^@/, "")) : esc(a.nombre || "Mi perfil")}</b><p class="sub">${ps.length} publicaciones · ${corto(seg)} seguidores</p><p style="white-space:pre-line">${esc(a.bio)}</p></div></div>
+    <div class="mp-grid ${vert ? "vert" : ""}" id="mp-grid">${ps.map(p => `<button class="mp-tile" data-id="${p.id}" ${mpAbre(p.id)} style="${p.portada ? `background-image:url(${p.portada})` : `background:${mpColor(p.pilar)};color:${mpTinta(mpColor(p.pilar))}`}"><small>${p.estado === "publicado" ? "✓" : p.fecha ? fCorta(p.fecha) : "Sin fecha"}</small><span>${esc(p.titulo || "Sin título")}</span></button>`).join("")}<button class="mp-tile vacia" data-act="mp-nuevo" data-plat="${plat}">+ Añadir</button></div>
+    <p class="sub" style="text-align:center;margin-top:12px">Así se verá tu perfil. Sube la portada en cada publicación y arrastra para cambiar el orden: se intercambian las fechas.</p>
+    <details class="mp-det"><summary>Editar mi perfil y mis redes</summary><form class="f" data-form="mp-perfil"><label class="campo">Nombre<input name="nombre" value="${esc(a.nombre)}"></label><label class="campo">Usuario<input name="usuario" value="${esc(a.usuario)}" placeholder="@usuario"></label><label class="campo" style="flex-basis:100%">Bio<textarea name="bio" rows="3" style="min-height:80px">${esc(a.bio)}</textarea></label>
+      <fieldset class="mp-plats"><legend>Mis redes</legend>${BIB.plataformas.map(([k, n]) => `<label class="chip"><input type="checkbox" name="plats" value="${k}" ${a.plats.includes(k) ? "checked" : ""}>${n}</label>`).join("")}</fieldset><label class="btn cl">Cambiar foto<input type="file" accept="image/*" data-mp-foto="perfil" hidden></label><button class="btn">Guardar</button></form></details></section>`;
+}
+
+/* ---------- Producción ---------- */
+function mpVProd() {
+  const f = ui.mpPlat || "", A = mpAj();
+  return `<div class="filtros"><button class="${!f ? "on" : ""}" data-act="mp-plat" data-id="">Todas</button>${A.plats.map(p => `<button class="${f === p ? "on" : ""}" data-act="mp-plat" data-id="${p}">${esc(mpPlat(p))}</button>`).join("")}<span class="sub">Al terminar un paso, la pieza avanza sola y se marca en tu calendario.</span></div>
+  <div class="s12x"><div class="tablero-x mp-kan">${BIB.estados.map(([e, n, c], i) => { const ps = mpC().posts.filter(p => (p.estado || "idea") === e && (!f || p.plats?.includes(f))).sort((a, b) => e === "publicado" ? (b.fecha || "").localeCompare(a.fecha || "") : (a.fecha || "9").localeCompare(b.fecha || "9")), L = e === "publicado" ? ps.slice(0, 12) : ps;
+    return `<div class="colx" style="--k:${c}"><h3><span>${n}</span><span class="chip">${ps.length}</span></h3><div class="mp-kz" data-e="${e}">${L.map(p => { const paso = MP_PASOS.find(x => !mpHecho(p, x[0])), act = MP_PASOS.find(x => x[3] === i), b = paso && mpBlo(p, act ? act[0] : paso[0]), ch = b && act && mpChoque(p, act[0]), tarde = b && b.d < hoyReal();
+      return `<div class="ficha mp-fi" data-id="${p.id}" style="border-left:7px solid ${mpColor(p.pilar)}"><button class="mp-fi-t" ${mpAbre(p.id)}><b>${esc(p.titulo || "Sin título")}</b><small>${esc(p.formato)} · ${(p.plats || []).map(x => PLAT_N[x] || x).join(", ")}</small></button>
+        ${e === "publicado" ? `<small>📲 ${p.fecha ? fCorta(p.fecha) : ""}${p.met?.vistas ? ` · ${corto(p.met.vistas)} vistas` : ""}</small>${p.met?.vistas ? "" : `<button class="btn cl mini" data-act="mp-ir" data-id="Métricas">Anotar métricas</button>`}`
+        : e === "idea" ? `<small>${p.fecha ? "📲 Sale el " + fCorta(p.fecha) : "Sin fecha"}</small><button class="btn cl mini" data-act="mp-etapa" data-id="${p.id}" data-e="guion">Empezar guion</button>`
+        : `<small class="${tarde ? "mp-ojo" : ""}">${act[1]} ${b ? `${tarde ? "Era el " : ""}${fCorta(b.d)}${b.h ? ", " + b.h : ""}` : "Sin día apartado"}</small>${ch ? `<small class="mp-ojo">⚠️ Se cruza con ${esc(ch.t)}</small>` : ""}<button class="btn mini mp-listo" data-act="mp-marcar" data-id="${p.id}" data-k="${act[0]}">✓ ${({guion: "Guion listo", grabar: "Ya grabé", editar: "Ya edité", publicar: "Ya publiqué"})[act[0]]}</button>`}</div>`; }).join("")}</div>
+      ${e === "publicado" ? "" : `<button class="mas-x" data-act="mp-nuevo" data-estado="${e}">+ Añadir</button>`}</div>`; }).join("")}</div></div>`;
+}
+
+/* ---------- Guiones virales ---------- */
+function mpVGuiones() {
+  const F = M => /Carrusel|LinkedIn/.test(M) ? "Carrusel y texto" : /YouTube$/.test(M) ? "YouTube" : /UGC/.test(M) ? "UGC" : "Video corto", f = ui.mpGf || "Todos", fav = mpC().favG, L = mpPlantillas(), ls = L.filter(g => f === "Todos" || (f === "★ Favoritos" ? fav[g.id] : f === "Míos" ? g.mio : F(g.f) === f)), G = ui.mpG && L.find(g => g.id === ui.mpG);
+  return `<div class="filtros">${["Todos", "Video corto", "Carrusel y texto", "UGC", "YouTube", "★ Favoritos", "Míos"].map(x => `<button class="${f === x ? "on" : ""}" data-act="mp-gf" data-id="${x}">${x}</button>`).join("")}</div>
+  ${G ? `<section class="t s12 am" id="mp-guion"><h2>${esc(G.n)} <button class="x" data-act="mp-gver" data-id="" aria-label="Cerrar">✕</button></h2><p>${esc(G.por)}</p><ol class="mp-partes">${G.p.map(x => `<li><b>${esc(x[0])}</b>${x[1] ? `<span>${esc(x[1])}</span>` : ""}${x[2] ? `<i>«${esc(x[2])}»</i>` : ""}</li>`).join("")}</ol><div class="fila-btn"><button class="btn" data-act="mp-gusar" data-id="${G.id}">Escribir con esta estructura</button>${G.mio ? `<button class="btn cl mini" data-act="mp-borrar" data-c="misGuiones" data-id="${G.id}">Borrar plantilla</button>` : ""}</div></section>` : ""}
+  <section class="t s12"><h2>${ls.length} ${ls.length === 1 ? "estructura" : "estructuras"} de guion</h2><div class="mp-lib">${ls.map(g => `<article class="mp-tar"><small>${esc(g.f)} · ${esc(g.d)}</small><b>${esc(g.n)}</b><p>${g.p.map(x => esc(x[0])).join(", ")}</p><div class="fila-btn"><button class="btn mini" data-act="mp-gusar" data-id="${g.id}">Usar</button><button class="btn cl mini" data-act="mp-gver" data-id="${g.id}">Ver ejemplo</button><button class="ib ${fav[g.id] ? "on" : ""}" data-act="mp-fav" data-k="favG" data-id="${g.id}" aria-label="Favorito">★</button></div></article>`).join("") || `<p class="vacio">Nada con ese filtro.</p>`}</div></section>
+  <section class="t s12 cr"><h2>Crear mi propia estructura</h2><form class="f" data-form="mp-guion"><label class="campo">Nombre<input name="n" required placeholder="Ej. Mi formato de tips de IA"></label><label class="campo">Formato<input name="f" value="Reel"></label><label class="campo">Duración<input name="d" value="30 s"></label><label class="campo" style="flex-basis:100%">Partes, una por línea<textarea name="p" rows="4" required placeholder="Gancho: la frase que detiene el scroll&#10;Desarrollo: 3 puntos&#10;Cierre: guarda el video"></textarea></label><button class="btn">Guardar</button></form></section>`;
+}
+
+/* ---------- Inspiración de diseño ---------- */
+function mpVDiseno() {
+  const v = ui.mpIns || "Ejemplos reales", pal = BIB.paletas[ui.mpPal] || BIB.paletas.mios, cat = ui.mpDc || "Todas", cats = ["Todas", ...new Set(BIB.disenos.map(x => x[2]))], fuente = (n, h) => `<a href="${esc(h)}" target="_blank" rel="noopener">${esc(n)} ↗</a>`;
+  const tabs = `<div class="filtros"><div class="seg">${["Ejemplos reales", "Plantillas", "Mis referencias"].map(x => `<button class="${v === x ? "on" : ""}" data-act="mp-ins" data-id="${x}">${x}</button>`).join("")}</div></div>`;
+  if (v === "Mis referencias") { const R = [...mpC().refs].reverse();
+    return tabs + `<section class="t s12 am"><h2>Guardar una referencia</h2><form class="f" data-form="mp-ref"><label class="campo">Enlace del post<input type="url" name="url" placeholder="https://www.instagram.com/p/…"></label><label class="campo">Qué me gusta<input name="nota" required placeholder="Ej. La portada con texto gigante"></label><label class="campo">Captura<input type="file" name="foto" accept="image/*"></label><button class="btn">Guardar</button></form></section>
+    <div class="mp-refs">${R.map(r => `<article class="mp-ref">${r.img ? `<img src="${esc(r.img)}" alt="${esc(r.nota)}" loading="lazy">` : ""}<div><b>${esc(r.nota)}</b><div class="fila-btn">${/^https?:\/\//.test(r.url || "") ? `<a class="btn cl mini" href="${esc(r.url)}" target="_blank" rel="noopener">Ver post ↗</a>` : ""}<button class="btn mini" data-act="mp-planear" data-tipo="Ideas" data-t="${esc(r.nota)}" data-notas="${esc("Referencia: " + (r.url || r.nota))}">Usar</button><button class="x" data-act="mp-borrar" data-c="refs" data-id="${r.id}" aria-label="Borrar referencia">✕</button></div></div></article>`).join("") || `<section class="t s12"><p class="vacio">Guarda aquí capturas y enlaces de publicaciones que te gusten.</p></section>`}</div>`; }
+  if (v === "Plantillas") return tabs + `<section class="t s12"><h2>Diseños para recrear en Canva</h2><div class="filtros mp-fil">${Object.entries(BIB.paletas).map(([k, p]) => `<button class="${k === (ui.mpPal || "mios") ? "on" : ""}" data-act="mp-pal" data-id="${k}"><span class="dz-sw" style="background:linear-gradient(90deg,${p.v.slice(0, 4).join(",")})"></span>${p.n}</button>`).join("")}</div>
+      <select data-mp-dc aria-label="Tipo de diseño" style="max-width:280px">${cats.map(c => `<option ${c === cat ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></section>
+    <div class="mp-dis" style="--a:${pal.v[0]};--b:${pal.v[1]};--c:${pal.v[2]};--d:${pal.v[3]};--e:${pal.v[4]}">${BIB.disenos.filter(x => cat === "Todas" || x[2] === cat).map(([, n, c, f, html, por, tips]) => `<article class="mp-dit"><div class="dz-marco">${html}</div><div class="mp-dt"><small>${esc(c === f ? c : `${c} · ${f}`)}</small><b>${esc(n)}</b><p>${esc(por)}</p><ul>${tips.map(t => `<li>${esc(t)}</li>`).join("")}</ul><button class="btn mini" data-act="mp-planear" data-tipo="Ideas" data-t="${esc(n)}" data-formato="${esc(f)}" data-notas="${esc("Diseño: " + n + "\n" + tips.map(t => "• " + t).join("\n"))}">Usar en una publicación</button></div></article>`).join("")}</div>`;
+  return tabs + `<section class="t s12"><h2>Lo que funciona, con datos</h2><div class="mp-datos">${BIB.datosDiseno.map(([n, q, c, f, h]) => `<article><b class="num">${esc(n)}</b><p>${esc(q)}</p><p class="mp-hazlo">${esc(c)}</p><small>${fuente(f, h)}</small></article>`).join("")}</div></section>
+  <div class="mp-ejs">${BIB.ejemplos.map(([ic, n, que, tu, t, f, b, src, h]) => `<article class="t mp-ej"><small>${ic} ${esc(f)}</small><h2>${esc(n)}</h2><p>${esc(que)}</p><p class="mp-hazlo"><b>Tu versión:</b> ${esc(tu)}</p><div class="fila-btn"><button class="btn mini" data-act="mp-planear" data-tipo="Ideas" data-t="${esc(t)}" data-formato="${esc(f)}" data-notas="${esc(`Inspirado en: ${que}\n${tu}`)}">Usar</button><a class="btn cl mini" href="https://www.pinterest.com/search/pins/?q=${encodeURIComponent(b)}" target="_blank" rel="noopener">Pinterest ↗</a><a class="btn cl mini" href="https://www.tiktok.com/search?q=${encodeURIComponent(b)}" target="_blank" rel="noopener">TikTok ↗</a></div><small>${fuente(src, h)}</small></article>`).join("")}</div>`;
+}
+
+/* ---------- Pilares ---------- */
+function mpVPilares() {
+  const P = mpPils(), suma = P.reduce((s, p) => s + (+p.meta || 0), 0);
+  return `<section class="t s7"><h2>Mis pilares <button class="btn cl mini" data-act="mp-pil-nuevo">+ Pilar</button></h2><p class="sub">Los 3 a 5 temas que repites para que te recuerden. Las metas suman ${suma}%${suma === 100 ? "" : "; lo ideal es 100%"}.</p>
+    ${P.map(p => `<form class="mp-pil" data-form="mp-pilar" data-id="${p.id}" style="--c:${p.color}"><input type="color" name="color" value="${p.color}" aria-label="Color"><div><input name="n" value="${esc(p.n)}" aria-label="Nombre" required><input name="desc" value="${esc(p.desc || "")}" placeholder="De qué trata" aria-label="De qué trata"></div><label class="campo">Meta %<input type="number" name="meta" min="0" max="100" value="${p.meta}"></label><div class="mp-pil-b"><button class="btn mini">Guardar</button><button type="button" class="x" data-act="mp-pil-borrar" data-id="${p.id}" aria-label="Borrar ${esc(p.n)}">✕</button></div></form>`).join("")}</section>
+  <section class="t s5 am"><h2>Balance real</h2><p class="sub">Publicaciones de los últimos y los próximos 30 días. La raya marca tu meta.</p>${mpBarras()}</section>
+  ${P.map(p => { const ps = mpC().posts.filter(x => x.pilar === p.id).sort((a, b) => (b.fecha || "").localeCompare(a.fecha || "")), id = col("banco").filter(x => !x.usada && x.pilar === p.n); return `<section class="t s6"><h2><span>${mpPunto(p.id)} ${esc(p.n)}</span>${mpBtnNuevo("+", {pilar: p.id}, "cl mini")}</h2><p class="sub">${ps.length} ${ps.length === 1 ? "publicación" : "publicaciones"} · ${id.length} ${id.length === 1 ? "idea guardada" : "ideas guardadas"}</p><ul class="lista">${ps.slice(0, 4).map(x => `<li><button class="mp-li-t txt" ${mpAbre(x.id)}><b>${esc(x.titulo || "Sin título")}</b></button>${mpEtq(x.estado)}</li>`).join("")}${id.slice(0, 3).map(x => `<li><span class="txt">💡 ${esc(x.texto)}</span><button class="btn cl mini" data-act="mp-planear" data-id="${x.id}" data-tipo="${x.tipo}" data-t="${esc(x.texto)}" data-p="${esc(x.pilar)}">Planear</button></li>`).join("") || (ps.length ? "" : `<li class="vacio">Todavía no hay nada en este pilar</li>`)}</ul></section>`; }).join("")}`;
+}
+
+/* ---------- Recursos ---------- */
+function mpVRecursos() {
+  const S = ["Canciones", "Plantillas de caption", "Llamados a la acción", "Hashtags", "Checklist", "Medidas", "Fechas especiales"], t = S.includes(ui.mpRec) ? ui.mpRec : S[0], M = mpC(), cop = x => `<button class="btn cl mini" data-act="copiar-txt" data-t="${esc(x)}">Copiar</button>`; let c = "";
+  if (t === "Canciones") { const f = ui.mpMood || "", q = sinTilde((ui.mpAq || "").toLowerCase()), key = a => a.n + "|" + a.a, L = [...M.misAudios.map(a => ({...a, mio: 1})), ...BIB.audios.map(a => ({n: a[0], a: a[1], mood: a[2], uso: a[3]}))].filter(a => (!f || (f === "fav" ? M.favA[key(a)] : a.mood === f)) && (!q || sinTilde(`${a.n} ${a.a} ${a.uso || ""}`.toLowerCase()).includes(q)));
+    c = `<h2>Canciones que no pasan de moda</h2><p class="sub">${esc(BIB.notaAudios)}</p><div class="mp-busca"><input type="search" id="mp-aq" value="${esc(ui.mpAq || "")}" placeholder="Canción, artista o uso" aria-label="Buscar canción"><select data-mp-mood aria-label="Ánimo"><option value="">Todos los ánimos</option><option value="fav" ${f === "fav" ? "selected" : ""}>★ Favoritas</option>${Object.entries(BIB.moods).map(([k, n]) => `<option value="${k}" ${f === k ? "selected" : ""}>${n}</option>`).join("")}</select></div>
+      <div class="mp-lib">${L.map(a => { const s = encodeURIComponent(a.n + " " + a.a); return `<article class="mp-tar"><small>${esc(BIB.moods[a.mood] || "")}</small><b>${esc(a.n)}</b><p>${esc(a.a || "")}${a.uso ? " · " + esc(a.uso) : ""}</p><div class="fila-btn"><a class="btn cl mini" href="https://open.spotify.com/search/${s}" target="_blank" rel="noopener">Spotify ↗</a><a class="btn cl mini" href="https://www.tiktok.com/search?q=${s}" target="_blank" rel="noopener">TikTok ↗</a><button class="ib ${M.favA[key(a)] ? "on" : ""}" data-act="mp-fav" data-k="favA" data-id="${esc(key(a))}" aria-label="Favorita">★</button>${a.mio ? `<button class="x" data-act="mp-borrar" data-c="misAudios" data-id="${a.id}" aria-label="Borrar">✕</button>` : ""}</div></article>`; }).join("") || `<p class="vacio">Nada con ese filtro.</p>`}</div>
+      <h3>Añadir la mía</h3><form class="f" data-form="mp-audio"><input name="n" required placeholder="Canción o audio" aria-label="Canción"><input name="a" placeholder="Artista" aria-label="Artista"><select name="mood" aria-label="Ánimo">${Object.entries(BIB.moods).map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select><input name="uso" placeholder="Para qué sirve" aria-label="Uso"><button class="btn">Añadir</button></form>`; }
+  if (t === "Llamados a la acción") c = `<h2>${t}</h2><div class="mp-lib">${BIB.ctas.map(x => `<article class="mp-tar"><small>${esc(x[0])}</small><b>${esc(x[1])}</b><div class="fila-btn">${cop(x[1])}</div></article>`).join("")}</div>`;
+  if (t === "Plantillas de caption") c = `<h2>${t}</h2><div class="mp-lib">${BIB.captions.map(x => `<article class="mp-tar"><b>${esc(x.n)}</b><p style="white-space:pre-line">${esc(x.t)}</p><div class="fila-btn">${cop(x.t)}</div></article>`).join("")}</div>`;
+  if (t === "Hashtags") c = `<h2>Hashtags</h2><p class="sub">${esc(BIB.notaHashtags)}</p><div class="mp-lib">${[...M.misHashtags.map(h => [h.n, h.tags, h.id]), ...BIB.hashtags].map(x => `<article class="mp-tar"><b>${esc(x[0])}</b><p>${esc(x[1])}</p><div class="fila-btn">${cop(x[1])}${x[2] ? `<button class="x" data-act="mp-borrar" data-c="misHashtags" data-id="${x[2]}" aria-label="Borrar">✕</button>` : ""}</div></article>`).join("")}</div><h3>Mi propio grupo</h3><form class="f" data-form="mp-hash"><input name="n" required placeholder="Nombre" aria-label="Nombre"><input name="tags" required placeholder="#uno #dos #tres" aria-label="Hashtags"><button class="btn">Guardar</button></form>`;
+  if (t === "Checklist") c = `<h2>Antes de publicar</h2><p class="sub">Esta lista también está dentro de cada publicación.</p><ol class="mp-ol">${BIB.checklist.map(x => `<li>${esc(x)}</li>`).join("")}</ol><h3>Horarios</h3><p>${esc(BIB.horarios)}</p>`;
+  if (t === "Medidas") c = `<h2>Medidas por red</h2><ul class="lista">${BIB.specs.map(x => `<li><span class="txt"><b>${esc(x[0])}</b><br>${esc(x[1])}</span></li>`).join("")}</ul>`;
+  if (t === "Fechas especiales") { const a = +hoyReal().slice(0, 4), L = [...[a, a + 1].flatMap(y => BIB.fechas.map(f => [`${y}-${f[0]}`, f[1]])), ...Object.values(BIB.fechasMoviles).flat()].filter(f => f[0] >= hoyReal()).sort((x, y) => x[0].localeCompare(y[0])).slice(0, 24); c = `<h2>${t}</h2><p class="sub">Planéalas con 2 o 3 semanas. También salen en tu calendario de contenido.</p><ul class="lista">${L.map(f => `<li><span class="chip">${fCorta(f[0])}</span><span class="txt">${esc(f[1])}</span>${mpBtnNuevo("Planear", {fecha: f[0], titulo: "Post para " + f[1]}, "cl mini")}</li>`).join("")}</ul>`; }
+  return `<div class="filtros">${S.map(x => `<button class="${t === x ? "on" : ""}" data-act="mp-rec" data-id="${x}">${x}</button>`).join("")}</div><section class="t s12">${c}</section>`;
+}
+
+/* ---------- ficha de la publicación ---------- */
+const mpForm = () => document.querySelector('[data-form="mp-post"]');
+function mpLee(f, p) { const fd = new FormData(f); ["titulo", "fecha", "hora", "estado", "formato", "pilar", "gancho", "plantilla", "guion", "caption", "cta", "audio", "hashtags", "notas", "link"].forEach(k => { if (fd.has(k)) p[k] = String(fd.get(k)).trim(); });
+  p.plats = fd.getAll("plats"); const pl = mpPlantillas().find(g => g.id === p.plantilla); if (pl) p.partes = pl.p.map((_, i) => fd.has("parte" + i) ? fd.get("parte" + i) : p.partes?.[i] || "");
+  p.plan ||= {}; MP_PASOS.slice(0, 3).forEach(([k]) => { if (fd.has(k + "_d")) { if (fd.get(k + "_d")) p.plan[k] = {d: fd.get(k + "_d"), h: fd.get(k + "_h"), m: +fd.get(k + "_m") || 60}; else delete p.plan[k]; } });
+  p.check = {}; BIB.checklist.forEach((_, i) => { if (fd.get("check" + i)) p.check[i] = 1; }); p.met ||= {}; MP_MET.forEach(([k]) => { const v = fd.get("met_" + k); if (v) p.met[k] = +v; else delete p.met[k]; }); return p; }
+function mpModal(o) {
+  if (!o.ed) { const p = porId(mpC().posts, o.id); if (!p) return ""; o.ed = JSON.parse(JSON.stringify(p)); o.ab = ["agenda"]; if (p.estado === "guion") o.ab.push("guion"); if (p.estado === "publicado") o.ab = ["met"]; }
+  const f = mpForm(); if (f && f.dataset.id === o.ed.id) { mpLee(f, o.ed); o.ab = [...f.querySelectorAll("details[open]")].map(d => d.dataset.k); }
+  const p = o.ed, x = `<button type="button" class="x" data-act="${o.pick ? "mp-volver" : "cerrar"}" aria-label="${o.pick ? "Volver" : "Cerrar"}">✕</button>`, nuevo = !porId(mpC().posts, p.id), ab = k => o.ab?.includes(k) ? "open" : "";
+  if (o.pick === "gancho") { const q = sinTilde((o.q || "").toLowerCase()), fav = db.favBanco || {}, L = [...col("banco").filter(g => g.tipo === "Ganchos"), ...mpBanco().filter(g => g.tipo === "Ganchos")].filter(g => !q || sinTilde(g.texto.toLowerCase()).includes(q)).sort((a, b) => (fav[b.id] || 0) - (fav[a.id] || 0)).slice(0, 60); return `<h2><span>Elige un gancho</span>${x}</h2><input type="search" id="mp-gq" value="${esc(o.q || "")}" placeholder="Buscar gancho" aria-label="Buscar gancho"><ul class="lista" style="margin-top:10px">${L.map(g => { const t = p.titulo ? g.texto.replace(/\[tema\]/g, p.titulo.toLowerCase()) : g.texto; return `<li><button class="mp-li-t txt" data-act="mp-poner" data-k="gancho" data-t="${esc(t)}">${fav[g.id] ? "★ " : ""}${esc(t)}</button></li>`; }).join("")}</ul>`; }
+  if (o.pick === "caption") return `<h2><span>Plantilla de caption</span>${x}</h2><ul class="lista">${BIB.captions.map(c => `<li><button class="mp-li-t txt" data-act="mp-poner" data-k="caption" data-t="${esc(c.t)}"><b>${esc(c.n)}</b><span style="white-space:pre-line">${esc(c.t.slice(0, 130))}…</span></button></li>`).join("")}</ul>`;
+  const pl = mpPlantillas().find(g => g.id === p.plantilla), sel = (n, l, op, v) => `<label class="campo">${l}<select name="${n}" ${n === "plantilla" ? "data-mp-plant" : ""}>${op.map(([k, t]) => `<option value="${esc(k)}" ${k === v ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>`, T = mpAj().tiempos;
+  return `<h2><span>${nuevo ? "Nueva publicación" : esc(p.titulo || "Publicación")}</span>${x}</h2>
+  <form class="mp-ed" data-form="mp-post" data-id="${p.id}"><label class="campo">Título o tema<input name="titulo" value="${esc(p.titulo)}" required placeholder="De qué trata"></label>
+    <div class="mp-g">${sel("estado", "Etapa", BIB.estados.map(e => [e[0], e[1]]), p.estado)}${sel("formato", "Formato", [...new Set([...BIB.formatos, p.formato])].map(f => [f, f]), p.formato)}${sel("pilar", "Pilar", mpPils().map(q => [q.id, q.n]), p.pilar)}</div>
+    <fieldset class="mp-plats"><legend>Dónde sale</legend>${BIB.plataformas.map(([k, n]) => `<label class="chip"><input type="checkbox" name="plats" value="${k}" ${p.plats?.includes(k) ? "checked" : ""}>${n}</label>`).join("")}</fieldset>
+    <details data-k="agenda" ${ab("agenda")}><summary>📅 Fechas y tiempo en mi agenda</summary>
+      <div class="mp-pl"><b>📲 Publicar</b><input type="date" name="fecha" value="${p.fecha}" aria-label="Día de publicación"><input type="time" name="hora" value="${p.hora || ""}" aria-label="Hora de publicación"><span></span></div>
+      ${MP_PASOS.slice(0, 3).map(([k, ic, n]) => { const b = p.plan?.[k] || {}, ch = mpChoque(p, k), hecho = mpHecho(p, k); return `<div class="mp-pl ${hecho ? "hecha" : ""}"><b>${ic} ${n}${hecho ? " ✓" : ""}</b><input type="date" name="${k}_d" value="${b.d || ""}" aria-label="Día para ${n.toLowerCase()}"><input type="time" name="${k}_h" value="${b.h || ""}" aria-label="Hora para ${n.toLowerCase()}"><label><input type="number" name="${k}_m" min="15" max="600" step="15" value="${b.m || T[k].m}" aria-label="Minutos para ${n.toLowerCase()}"> min</label>${ch ? `<small class="mp-ojo">⚠️ Se cruza con ${esc(ch.t)}</small>` : ""}</div>`; }).join("")}
+      <button type="button" class="btn am mini" data-act="mp-apartar">Buscar ratos libres por mí</button></details>
+    <details data-k="guion" ${ab("guion")}><summary>✍️ Gancho y guion</summary><label class="campo">Gancho<input name="gancho" value="${esc(p.gancho)}" placeholder="La frase que detiene el scroll"></label><button type="button" class="btn cl mini" data-act="mp-pick" data-id="gancho">Elegir del banco</button>
+      ${sel("plantilla", "Estructura", [["", "Guion libre"], ...mpPlantillas().map(g => [g.id, g.n])], p.plantilla || "")}${pl ? pl.p.map((q, i) => `<label class="campo">${i + 1}. ${esc(q[0])}<small>${esc(q[1])}${q[2] ? ` Ej. ${esc(q[2])}` : ""}</small><textarea name="parte${i}" rows="2">${esc(p.partes?.[i] || "")}</textarea></label>`).join("") : ""}
+      <label class="campo">${pl ? "Notas del guion" : "Guion"}<textarea name="guion" rows="${pl ? 2 : 6}">${esc(p.guion)}</textarea></label><button type="button" class="btn ro mini" data-act="mp-tele">🎤 Teleprompter</button></details>
+    <details data-k="cap" ${ab("cap")}><summary>📝 Caption, canción y hashtags</summary><label class="campo">Caption<textarea name="caption" rows="5">${esc(p.caption)}</textarea></label><div class="fila-btn"><button type="button" class="btn cl mini" data-act="mp-pick" data-id="caption">Usar plantilla</button><button type="button" class="btn cl mini" data-act="mp-copiar">Copiar caption y hashtags</button></div>
+      <label class="campo">Llamado a la acción<input name="cta" value="${esc(p.cta)}" list="mp-l1"></label><datalist id="mp-l1">${BIB.ctas.map(c => `<option value="${esc(c[1])}">`).join("")}</datalist><label class="campo">Canción<input name="audio" value="${esc(p.audio)}" list="mp-l2"></label><datalist id="mp-l2">${[...mpC().misAudios.map(a => `${a.n} · ${a.a}`), ...BIB.audios.map(a => `${a[0]} · ${a[1]}`)].map(a => `<option value="${esc(a)}">`).join("")}</datalist>
+      <label class="campo">Hashtags<input name="hashtags" value="${esc(p.hashtags)}" list="mp-l3"></label><datalist id="mp-l3">${[...mpC().misHashtags.map(h => h.tags), ...BIB.hashtags.map(h => h[1])].map(h => `<option value="${esc(h)}">`).join("")}</datalist></details>
+    <details data-k="port" ${ab("port")}><summary>🖼️ Portada y notas</summary><div class="fila-btn">${p.portada ? `<img class="mp-port" src="${esc(p.portada)}" alt="Portada">` : ""}<label class="btn cl mini">${p.portada ? "Cambiar portada" : "Subir portada"}<input type="file" accept="image/*" data-mp-foto="post" hidden></label>${p.portada ? `<button type="button" class="btn cl mini" data-act="mp-sinport">Quitar</button>` : ""}</div><label class="campo">Notas<textarea name="notas" rows="3">${esc(p.notas)}</textarea></label></details>
+    <details data-k="check" ${ab("check")}><summary>✅ Antes de publicar (${Object.keys(p.check || {}).length}/${BIB.checklist.length})</summary>${BIB.checklist.map((c, i) => `<label class="campo-check"><input type="checkbox" class="check" name="check${i}" ${p.check?.[i] ? "checked" : ""}> ${esc(c)}</label>`).join("")}</details>
+    <details data-k="met" ${ab("met")}><summary>📊 Métricas</summary><div class="mp-g">${MP_MET.map(([k, n]) => `<label class="campo">${n}<input type="number" min="0" inputmode="numeric" name="met_${k}" value="${p.met?.[k] ?? ""}"></label>`).join("")}</div><label class="campo">Enlace<input name="link" value="${esc(p.link || "")}" placeholder="https://"></label></details>
+    <div class="mp-pie">${nuevo ? "" : `<button type="button" class="btn peligro mini" data-act="mp-post-borrar" data-id="${p.id}">Borrar</button><button type="button" class="btn cl mini" data-act="mp-duplicar">Duplicar</button>`}<button class="btn am">Guardar</button></div></form>`;
+}
+{ const mr = modalReg; modalReg = o => o?.c === "planeador" ? mpModal(o) : mr(o); }
+function mpRepinta() { const h = $modal.querySelector(".hoja"), y = h.scrollTop, a = document.activeElement?.id; $mc.innerHTML = ""; $mc.innerHTML = modalReg(regAbierto); h.scrollTop = regAbierto.pick ? 0 : y; if (a) { const i = document.getElementById(a); if (i?.matches("input")) { i.focus(); i.setSelectionRange?.(i.value.length, i.value.length); } } return false; }
+const mpLeeYa = () => { const f = mpForm(); if (f) { mpLee(f, regAbierto.ed); regAbierto.ab = [...f.querySelectorAll("details[open]")].map(d => d.dataset.k); } return regAbierto.ed; };
+const mpAbrirNueva = o => { if (o.fecha && o.fecha < hoyReal() && o.estado !== "publicado") aviso("Ese día ya pasó"); const ed = mpNuevo(o); regAbierto = {c: "planeador", id: ed.id, ed, ab: ["agenda", ...(ed.plantilla ? ["guion"] : [])]}; };
+const mpBorra = (k, id) => { const l = mpC()[k], i = l.findIndex(x => x.id === id); if (i >= 0) { l.splice(i, 1); mpC().imp[id] = 1; } };
+
+Object.assign(ACT, {
+  "mp-ir": el => mpIr(el.dataset.id),
+  "mp-marcar": el => { const p = porId(mpC().posts, el.dataset.id); if (p) mpMarcar(p, el.dataset.k); },
+  "mp-etapa": el => { const p = porId(mpC().posts, el.dataset.id); if (p) mpEtapa(p, el.dataset.e); },
+  "mp-nuevo": el => { const d = el.dataset; mpAbrirNueva({fecha: d.fecha || "", estado: d.estado || "idea", titulo: d.titulo || "", ...(d.pilar ? {pilar: d.pilar} : {}), ...(d.plat ? {plats: [d.plat]} : {})}); },
+  "mp-planear": el => { const d = el.dataset, g = d.tipo === "Ganchos"; mpAbrirNueva({titulo: g ? "" : d.t, gancho: g ? d.t : "", ...(d.p ? {pilar: mpPilId(d.p)} : {}), ...(d.formato ? {formato: d.formato, plats: d.formato === "Post LinkedIn" ? ["li"] : ["ig"]} : {}), notas: d.notas || "", ...(d.id && porId(col("banco"), d.id) ? {deIdea: d.id} : {})}); if (g) regAbierto.ab.push("guion"); },
+  "mp-repetir": el => { const p = porId(mpC().posts, el.dataset.id); mpAbrirNueva({titulo: p.titulo + " (parte 2)", pilar: p.pilar, formato: p.formato, plats: [...(p.plats || [])], gancho: p.gancho, plantilla: p.plantilla || "", partes: (p.partes || []).map(() => ""), hashtags: p.hashtags, cta: p.cta}); },
+  "mp-gen": () => { const r = l => l[Math.floor(Math.random() * l.length)], idea = r([...BIB.ideas.map(i => i[1]), ...col("banco").filter(b => b.tipo === "Ideas" && !b.usada).map(b => b.texto)]); ui.mpGen = {idea, gancho: r(BIB.ganchos)[1].replace(/\[tema\]/g, idea.toLowerCase()), guion: r(mpPlantillas()), audio: r(BIB.audios)}; },
+  "mp-gen-usar": () => { const G = ui.mpGen; mpAbrirNueva({titulo: G.idea, gancho: G.gancho, plantilla: G.guion.id, partes: G.guion.p.map(() => ""), audio: `${G.audio[0]} · ${G.audio[1]}`}); },
+  "mp-banco-tipo": el => { Object.assign(ui.banco, {tipo: el.dataset.id, pilar: "Todos", n: 60}); },
+  "mp-a-mias": el => { const x = mpBanco().find(b => b.id === el.dataset.id); if (!x) return; if (col("banco").some(b => b.texto === x.texto)) return void aviso("Ya la tenías guardada"); col("banco").push({id: uid(), creado: hoyReal(), texto: mpTema(x.texto), tipo: x.tipo, pilar: mpPil(mpPilId(x.pilar || x.cat))?.n || ""}); aviso("Guardada en Mis ideas"); },
+  "mp-met": el => { ui.mpMet = +el.dataset.id; }, "mp-met-mas": () => { ui.mpMetN = (ui.mpMetN || 15) + 30; },
+  "mp-cal": el => { ui.mpCal = el.dataset.id; }, "mp-dia": el => { ui.mpDia = el.dataset.id; }, "mp-off": el => { const o = ui.mpOff ||= [], k = el.dataset.id; ui.mpOff = o.includes(k) ? o.filter(x => x !== k) : [...o, k]; },
+  "mp-nav": el => { const n = +el.dataset.id; if (!n) { ui.mpDia = hoyReal(); ui.mpMes = hoyReal().slice(0, 7); } else if (ui.mpCal === "Semana") { ui.mpDia = masDias(ui.mpDia, 7 * n); ui.mpMes = ui.mpDia.slice(0, 7); } else { const [y, m] = ui.mpMes.split("-").map(Number); ui.mpMes = iso(new Date(y, m - 1 + n, 1)).slice(0, 7); } },
+  "mp-apartar-todas": () => { const l = mpSinTiempo().sort((a, b) => a.fecha.localeCompare(b.fecha)); let n = 0; l.forEach(p => { const k = mpApartar(p); if (k) { p.mod = Date.now(); n += k; } }); aviso(`Aparté ${n} ratos en tu Agenda ✓`); },
+  "mp-huerfanas": () => { const n = mpRecogerHub(true); aviso(`Listo: ${n} en tu calendario`); },
+  "mp-feed": el => { mpC().ajustes.feedPlat = el.dataset.id; }, "mp-plat": el => { ui.mpPlat = el.dataset.id; },
+  "mp-gf": el => { ui.mpGf = el.dataset.id; }, "mp-gver": el => { ui.mpG = el.dataset.id; if (ui.mpG) setTimeout(() => document.getElementById("mp-guion")?.scrollIntoView({block: "center", behavior: "smooth"}), 60); },
+  "mp-gusar": el => { const g = mpPlantillas().find(x => x.id === el.dataset.id); mpAbrirNueva({plantilla: g.id, partes: g.p.map(() => ""), formato: /Carrusel/.test(g.f) && !/Reel/.test(g.f) ? "Carrusel" : /LinkedIn/.test(g.f) ? "Post LinkedIn" : /YouTube$/.test(g.f) ? "Video YouTube" : /UGC/.test(g.f) ? "Video UGC" : "Reel"}); },
+  "mp-fav": el => { const f = mpC()[el.dataset.k], i = el.dataset.id; f[i] = f[i] ? 0 : 1; },
+  "mp-borrar": el => doble(el, "¿Borrar?", () => { mpBorra(el.dataset.c, el.dataset.id); if (ui.mpG === el.dataset.id) ui.mpG = ""; guardar(); pintar(); }),
+  "mp-ins": el => { ui.mpIns = el.dataset.id; }, "mp-pal": el => { ui.mpPal = el.dataset.id; }, "mp-rec": el => { ui.mpRec = el.dataset.id; },
+  "mp-pil-nuevo": () => { mpPilsEd().push({id: uid(), n: "Nuevo pilar", color: "#FFC2D8", meta: 10, desc: ""}); },
+  "mp-pil-borrar": el => doble(el, "¿Borrar?", () => { const l = mpPilsEd(), i = l.findIndex(p => p.id === el.dataset.id); if (i >= 0) l.splice(i, 1); mpC().imp[el.dataset.id] = 1; guardar(); pintar(); }),
+  "mp-pick": el => { mpLeeYa(); regAbierto.pick = el.dataset.id; regAbierto.q = ""; return mpRepinta(); }, "mp-volver": () => { regAbierto.pick = null; return mpRepinta(); },
+  "mp-poner": el => { regAbierto.ed[el.dataset.k] = el.dataset.t; regAbierto.pick = null; return mpRepinta(); },
+  "mp-sinport": () => { mpLeeYa().portada = ""; return mpRepinta(); },
+  "mp-apartar": () => { const p = mpLeeYa(); if (!p.fecha) { aviso("Primero elige el día de publicación"); return false; } if (p.fecha < hoyReal()) { aviso("Ese día ya pasó"); return false; } MP_PASOS.slice(0, 3).forEach(([k]) => { if (!mpHecho(p, k)) delete p.plan[k]; }); const n = mpApartar(p); mpRepinta(); aviso(n ? "Encontré ratos libres. Guarda para apartarlos" : "No queda nada por apartar"); return false; },
+  "mp-copiar": () => { const p = mpLeeYa(); navigator.clipboard?.writeText([p.caption, p.cta, p.hashtags].filter(Boolean).join("\n\n")).then(() => aviso("Copiado ✓"), () => aviso("No se pudo copiar")); return false; },
+  "mp-tele": () => { const p = mpLeeYa(); ipTeleprompter(null, {t: p.titulo, guion: [p.gancho, ...(p.plantilla ? p.partes || [] : []), p.guion, p.cta].filter(x => x?.trim()).join("\n\n")}); return false; },
+  "mp-duplicar": () => { const p = mpLeeYa(), {id, creado, mod, met, check, plan, fecha: _f, link, ...q} = JSON.parse(JSON.stringify(p)); mpForm()?.remove(); mpAbrirNueva({...q, titulo: p.titulo + " (copia)", estado: "idea"}); },
+  "mp-post-borrar": el => doble(el, "¿Seguro? Toca otra vez", () => { mpBorra("posts", el.dataset.id); regAbierto = null; $modal.hidden = true; $mc.innerHTML = ""; guardar(); pintar(); }),
+  "usar-idea": el => ACT["mp-planear"](el)
+});
+{ const rn = ACT["reg-nuevo"]; ACT["reg-nuevo"] = el => el.dataset.c === "contenido" ? ACT["mp-nuevo"](el) : rn(el); }
+Object.assign(FORM, {
+  "mp-metas": d => { db.redesMeta = {seguidores: +d.s || 100000, vistas: +d.v || 1000000}; mpC().ajustes.meta = +d.p || 5; aviso("Metas guardadas"); },
+  "mp-idea": d => { col("banco").push({id: uid(), creado: hoyReal(), texto: d.texto.trim(), tipo: d.tipo, pilar: d.pilar}); Object.assign(ui.banco, {tipo: "Mis ideas", pilar: "Todos", q: "", fav: false}); aviso("Idea guardada"); },
+  "mp-tiempos": d => { const T = {}; MP_PASOS.slice(0, 3).forEach(([k]) => { T[k] = {dias: Math.max(0, +d[k + "_dias"] || 0), m: Math.max(15, +d[k + "_m"] || 60), h: d[k + "_h"] || "18:00"}; }); Object.assign(mpC().ajustes, {tiempos: T, auto: !!d.auto}); aviso("Guardado ✓"); },
+  "mp-perfil": (d, f) => { const pl = new FormData(f).getAll("plats"); Object.assign(mpC().ajustes, {nombre: d.nombre.trim(), usuario: d.usuario.trim(), bio: d.bio, ...(pl.length ? {plats: pl} : {})}); if (pl.length && !pl.includes(mpAj().feedPlat)) mpC().ajustes.feedPlat = pl[0]; aviso("Guardado ✓"); },
+  "mp-guion": d => { const p = lineas(d.p).map(l => { const [a, ...r] = l.split(":"); return [a.trim(), r.join(":").trim(), ""]; }), id = "m" + uid(); mpC().misGuiones.push({id, n: d.n.trim(), f: d.f, d: d.d, por: "Mi propia estructura.", p}); ui.mpGf = "Míos"; ui.mpG = id; aviso("Estructura guardada"); },
+  "mp-audio": d => { mpC().misAudios.push({id: uid(), n: d.n.trim(), a: d.a.trim(), mood: d.mood, uso: d.uso.trim()}); aviso("Añadida"); },
+  "mp-hash": d => { mpC().misHashtags.push({id: uid(), n: d.n.trim(), tags: d.tags.trim()}); aviso("Guardado"); },
+  "mp-ref": d => { const r = {id: uid(), url: d.url.trim(), nota: d.nota.trim(), img: "", creado: hoyReal()}; mpC().refs.push(r); if (d.foto?.size) reducirImg(d.foto, 480, .7).then(s => { if (!s) return aviso("No pude leer esa imagen"); r.img = s; guardar(); pintar(); }); aviso("Referencia guardada"); },
+  "mp-pilar": (d, f) => { const p = porId(mpPilsEd(), f.dataset.id); if (!p) return; const antes = p.n; Object.assign(p, {n: d.n.trim(), desc: d.desc.trim(), color: d.color, meta: +d.meta || 0}); if (antes !== p.n) col("banco").forEach(b => { if (b.pilar === antes) b.pilar = p.n; }); aviso("Pilar guardado"); },
+  "mp-post": f0 => { const p = mpLeeYa(), M = mpC(), i = M.posts.findIndex(x => x.id === p.id), antes = i >= 0 ? M.posts[i] : null; p.mod = Date.now(); if (p.estado === "publicado" && !p.fecha) p.fecha = hoyReal();
+    let n = 0; if (p.fecha && antes && antes.fecha && antes.fecha !== p.fecha && jsonOrd(p.plan) === jsonOrd(antes.plan || {})) { const nueva = p.fecha; p.fecha = antes.fecha; mpMover(p, "publicar", nueva); }
+    if (mpAj().auto && !["listo", "publicado"].includes(p.estado) && antes?.fecha !== p.fecha) n = mpApartar(p);
+    if (p.deIdea) { const b = porId(col("banco"), p.deIdea); if (b) b.usada = p.id; delete p.deIdea; }
+    if (i >= 0) M.posts[i] = p; else M.posts.push(p); regAbierto = null; $modal.hidden = true; $mc.innerHTML = "";
+    if (p.estado === "publicado" && antes?.estado !== "publicado") { fiesta(); aviso("¡Publicado! 🎉 Ya está en Métricas"); } else aviso(n ? `Guardado. Aparté ${n} ${n === 1 ? "rato" : "ratos"} en tu Agenda ✓` : "Guardado ✓"); }
+});
+document.addEventListener("change", e => { const t = e.target, d = t.dataset || {};
+  if (d.mpM) { const p = porId(mpC().posts, d.id); if (!p) return; p.met ||= {}; if (t.value === "") delete p.met[d.mpM]; else p.met[d.mpM] = +t.value; p.mod = Date.now(); guardar(); const c = document.querySelector(`[data-mp-i="${CSS.escape(p.id)}"]`); if (c) c.textContent = mpInter(p).toFixed(1).replace(".", ",") + "%"; }
+  else if (d.mpCat != null) { ui.banco.pilar = t.value; ui.banco.n = 60; pintar(); } else if (d.mpDc != null) { ui.mpDc = t.value; pintar(); } else if (d.mpMood != null) { ui.mpMood = t.value; pintar(); }
+  else if (d.mpPlant != null) { const p = mpLeeYa(), g = mpPlantillas().find(x => x.id === t.value); p.partes = g ? g.p.map((_, i) => p.partes?.[i] || "") : []; mpRepinta(); }
+  else if (d.mpFoto && t.files[0]) { const post = d.mpFoto === "post"; if (post) mpLeeYa(); const o = regAbierto; reducirImg(t.files[0], post ? 480 : 220, .72).then(s => { if (!s) return aviso("No pude leer esa imagen"); if (post) { if (regAbierto !== o) return; mpLeeYa().portada = s; mpRepinta(); } else { mpC().ajustes.foto = s; guardar(); pintar(); } }); } });
+let mpTq; document.addEventListener("input", e => { const t = e.target;
+  if (t.id === "mp-aq") buscar("mp-aq", () => { ui.mpAq = t.value; });
+  else if (t.dataset?.mpTema != null) { t.id ||= "mp-tema"; clearTimeout(mpTq); mpTq = setTimeout(() => { ui.mpTema = t.value; pintar(); }, 500); }
+  else if (t.id === "mp-gq" && regAbierto?.pick) { clearTimeout(mpTq); mpTq = setTimeout(() => { if (!regAbierto?.pick) return; regAbierto.q = t.value; mpRepinta(); }, 220); } });
+document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.('.mp-bl[role="button"],.mp-d')) { e.preventDefault(); e.target.click(); } });
+
+MONTAR.redes = () => {
+  const on = document.querySelector(".mp-tabs .on"), nav = on?.parentElement; if (nav) nav.scrollLeft = on.offsetLeft - nav.clientWidth / 2 + on.offsetWidth / 2;
+  if (!window.Sortable) return; const op = {animation: 160, ghostClass: "fantasma", delay: 180, delayOnTouchOnly: true};
+  document.querySelectorAll(".mp-dz").forEach(z => Sortable.create(z, {...op, group: "mp-cal", sort: false, onEnd: ev => { if (ev.to === ev.from) return; const p = porId(mpC().posts, ev.item.dataset.id), k = ev.item.dataset.k, d = ev.to.dataset.fecha; if (p) { if (!d && k !== "publicar") delete p.plan[k]; else aviso(mpMover(p, k, d)); if (d) ui.mpDia = d; p.mod = Date.now(); guardar(); } setTimeout(pintar, 0); }}));
+  document.querySelectorAll(".mp-kz").forEach(z => Sortable.create(z, {...op, group: "mp-kan", sort: false, onEnd: ev => { if (ev.to === ev.from) return; const p = porId(mpC().posts, ev.item.dataset.id); if (p) { mpEtapa(p, ev.to.dataset.e); guardar(); } setTimeout(pintar, 0); }}));
+  const g = document.getElementById("mp-grid"); if (g) Sortable.create(g, {...op, filter: ".vacia", onEnd: () => { const ps = [...g.querySelectorAll(".mp-tile[data-id]")].map(t => porId(mpC().posts, t.dataset.id)).filter(Boolean), F = ps.map(p => [p.fecha, p.hora]).sort((a, b) => ((b[0] || "9999") + (b[1] || "")).localeCompare((a[0] || "9999") + (a[1] || ""))); let n = 0;
+    ps.forEach((p, i) => { if (p.fecha !== F[i][0] || p.hora !== F[i][1]) { mpMover(p, "publicar", F[i][0], F[i][1]); n++; } }); if (n) { guardar(); aviso("Orden y fechas actualizados"); } setTimeout(pintar, 0); }});
+};
+CIFRAS.redes = () => { const l = lunes(hoyReal()), n = mpC().posts.filter(p => p.estado === "publicado" && p.fecha >= l && p.fecha <= masDias(l, 6)).length, m = +mpAj().meta || 5, h = mpBloques(hoyReal(), hoyReal()).filter(b => !b.hecha).length; return {pre: "Esta semana publicaste", n, u: `de ${m}`, p: n / m, a: h ? `${h} ${h === 1 ? "pendiente" : "pendientes"} hoy` : "Nada pendiente hoy", b: n >= m ? "¡Meta cumplida! ✨" : `Te faltan ${m - n}`}; };
+DEF.banco.campos.find(c => c.n === "pilar").o = () => [...new Set([...mpPils().map(p => p.n), ...col("banco").map(b => b.pilar || "")])];
+{ const s = SECC.find(x => x[0] === "redes"); s[1] = "Marca personal"; s[2] = "🌟"; SEC_N.redes = "🌟 Marca personal"; }
+{ const i0 = ir; ir = (id, ...x) => { if (id === "contenido") { ui.sub.redes = MP_CAL; id = "redes"; } return i0(id, ...x); }; }
+addEventListener("hashchange", () => { if (location.hash === "#contenido") ir("contenido"); });
+if (location.hash === "#contenido") { ui.sub.redes = MP_CAL; history.replaceState(null, "", "#redes"); } else if (localStorage.getItem("hub:vista") === "contenido") { try { localStorage.setItem("hub:vista", "redes"); } catch {} }
+try { mpMigrar(); } catch (e) { console.warn(e); }
 
 { const h = decodeURIComponent(location.hash.slice(1)), g = localStorage.getItem("hub:vista"); actual = h in VISTAS ? h : g in VISTAS ? g : "inicio"; }
 pintar();

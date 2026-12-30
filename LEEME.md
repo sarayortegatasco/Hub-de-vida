@@ -30,7 +30,9 @@ Está dentro de Hub en «Mi día → Mi equipo IA» y también suelta en https:/
 Cada agente ve una parte de tu Hub y tiene su lista de encargos; «Enviar» copia el encargo con ese contexto y abre su chat para pegarlo.
 El equipo y los encargos se guardan en tu Hub (`db.equipo`) y se sincronizan con Supabase como todo lo demás. Usa Three.js (`lib/three/`, licencia MIT).
 
-## Planeador de Contenido (`/contenido/`)
-App aparte e instalable en https://sarayortegatasco.github.io/Hub-de-vida/contenido/ (mismo Supabase y misma cuenta que Hub de Vida).
-Para sincronizar, pega una sola vez `contenido/supabase-contenido.sql` en Supabase → SQL Editor → Run.
-Biblioteca (ganchos, guiones, ideas, canciones, CTAs…) en `contenido/datos.js`.
+## Marca personal (sección del Hub)
+El planeador de contenido ya no es una app aparte: vive en la sección Marca personal del Hub.
+Las publicaciones están en `db.mp.posts`; las ideas y ganchos propios en `db.c.banco`; los seguidores en `db.c.metricas`.
+La biblioteca (ganchos, guiones, ideas, canciones, diseños) está en `lib/marca-datos.js`.
+Al abrir, el Hub importa una sola vez lo que hubiera en `contenido1` (este dispositivo) y en la tabla `contenido_datos` (Supabase).
+La carpeta `contenido/` solo redirige.
