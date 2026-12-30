@@ -1,0 +1,30 @@
+name: App de iPhone
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compilar:
+    runs-on: macos-26
+    timeout-minutes: 30
+    defaults: {run: {working-directory: ios}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen generate
+      - name: Pruebas en simulador
+        run: |
+          set -o pipefail
+          ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcodebuild test -project Monitor.xcodeproj -scheme Monitor -destination "id=$ID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO | grep -E "error:|warning: .*swift|Test Case|TEST|Executed"
+          xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/Monitor.app && xcrun simctl launch "$ID" app.hubdevida.monitor && sleep 6 && xcrun simctl io "$ID" screenshot build/inicio.png
+      - name: App sin firmar para iPhone
+        run: |
+          set -o pipefail
+          xcodebuild build -project Monitor.xcodeproj -scheme Monitor -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO | grep -E "error:|BUILD"
+          mkdir -p build/Payload && cp -R build/Build/Products/Release-iphoneos/Monitor.app build/Payload/ && (cd build && zip -qr Monitor.ipa Payload)
+          ls -la build/Monitor.ipa build/Payload/Monitor.app/PlugIns
+      - uses: actions/upload-artifact@v4
+        with: {name: monitor-ios, path: "ios/build/Monitor.ipa\nios/build/inicio.png"}

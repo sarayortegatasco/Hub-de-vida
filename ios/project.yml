@@ -1,0 +1,63 @@
+name: Monitor
+options:
+  bundleIdPrefix: app.hubdevida
+  deploymentTarget: {iOS: "16.0"}
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Monitor:
+    type: application
+    platform: iOS
+    sources: [App]
+    dependencies:
+      - target: Transmision
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.hubdevida.monitor
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1"
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Monitor
+        CFBundleDevelopmentRegion: es
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        ITSAppUsesNonExemptEncryption: false
+        NSLocalNetworkUsageDescription: Para mostrar tu pantalla en tu iPad dentro de tu Wi-Fi.
+        NSAppTransportSecurity: {NSAllowsLocalNetworking: true}
+  Transmision:
+    type: app-extension
+    platform: iOS
+    sources: [Transmision, Compartido]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.hubdevida.monitor.transmision
+    info:
+      path: Transmision/Info.plist
+      properties:
+        CFBundleDisplayName: Monitor
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.broadcast-services-upload
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).SampleHandler
+          RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
+  Pruebas:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Pruebas, Compartido]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Monitor:
+    build:
+      targets: {Monitor: all, Pruebas: [test]}
+    test:
+      targets: [Pruebas]

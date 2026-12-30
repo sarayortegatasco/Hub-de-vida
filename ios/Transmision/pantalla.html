@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Monitor</title>
+<meta name="theme-color" content="#080d1a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+:root{--am:#FFE98A;--ro:#FF8FB8;--ma:#14213D;--cr:#FFFEF7}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:#080d1a;color:var(--cr);font-family:system-ui,sans-serif;overflow:hidden}
+#marco{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+canvas{display:block;width:100%;height:100%}
+#guia{position:absolute;inset:0;pointer-events:none}
+#guia::before{content:"";position:absolute;left:50%;top:0;bottom:0;border-left:2px solid var(--am);margin-left:-1px}
+#guia::after{content:"";position:absolute;top:33.3%;left:0;right:0;border-top:1px solid var(--cr);opacity:.6}
+#msj{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(26rem,86%);background:rgba(20,33,61,.94);border-radius:20px;padding:1.4rem;text-align:center;font-size:1.2rem;font-weight:600;line-height:1.4}
+input{display:block;width:100%;margin:1rem 0;padding:.8rem;font:inherit;font-size:1.8rem;letter-spacing:.2em;text-align:center;border:2px solid #3b4c78;border-radius:14px;background:#0d1730;color:var(--am)}
+button{font:inherit;font-weight:700;border:0;border-radius:16px;min-height:3rem;padding:.7rem 1.1rem;background:rgba(20,33,61,.88);color:var(--cr);touch-action:manipulation}
+form button{background:var(--ro);color:var(--ma);width:100%}
+:focus-visible{outline:3px solid var(--am);outline-offset:3px}
+footer{position:absolute;right:calc(1rem + env(safe-area-inset-right));bottom:calc(1rem + env(safe-area-inset-bottom));display:flex;gap:.5rem}
+</style>
+</head>
+<body>
+<div id="marco"><canvas id="c"></canvas><div id="guia"></div></div>
+<div id="msj" role="status">Conectando con tu iPhone…</div>
+<footer><button id="bGuia">Guía</button><button id="bGirar">Girar</button><button id="bEspejo">Espejo</button></footer>
+<script>
+const $ = i => document.getElementById(i), c = $("c"), g = c.getContext("2d", {alpha: false}), msj = $("msj");
+const lee = k => { try { return localStorage.getItem(k); } catch { return null; } }, pon = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+let codigo = /^#\d{6}$/.test(location.hash) ? location.hash.slice(1) : lee("codigo") || "";
+let giro = +(lee("giro") || 0), espejo = lee("espejo") === "1", n = 0, img = null;
+const v = Math.random().toString(36).slice(2), espera = ms => new Promise(r => setTimeout(r, ms));
+function di(t) { if (msj.dataset.t !== t) { msj.dataset.t = t; msj.textContent = t; } msj.hidden = !t; }
+function pinta() {
+  if (!img) return;
+  const de = giro % 2, w = de ? img.height : img.width, h = de ? img.width : img.height;
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  g.setTransform(1, 0, 0, 1, 0, 0); g.translate(w / 2, h / 2); if (espejo) g.scale(-1, 1); g.rotate(giro * Math.PI / 2);
+  g.drawImage(img, -img.width / 2, -img.height / 2);
+  const e = Math.min(innerWidth / w, innerHeight / h); $("marco").style.width = w * e + "px"; $("marco").style.height = h * e + "px";
+}
+function pideCodigo(malo) {
+  return new Promise(ok => {
+    msj.dataset.t = "codigo"; msj.hidden = false;
+    msj.innerHTML = `<form><label>${malo ? "Ese código no es. Míralo otra vez en tu iPhone." : "Escribe el código que muestra tu iPhone"}<input inputmode="numeric" maxlength="6" autocomplete="off"></label><button>Ver</button></form>`;
+    msj.querySelector("form").onsubmit = e => { e.preventDefault(); const t = msj.querySelector("input").value.trim(); if (/^\d{6}$/.test(t)) { codigo = t; di("Conectando con tu iPhone…"); ok(); } };
+  });
+}
+async function ver() {
+  for (;;) {
+    if (!codigo) await pideCodigo();
+    if (document.hidden) { await espera(300); continue; }
+    const corte = new AbortController(), t = setTimeout(() => corte.abort(), 6000);
+    try {
+      const r = await fetch(`/cuadro?c=${codigo}&n=${n}&v=${v}`, {signal: corte.signal, cache: "no-store"});
+      if (r.status === 403) { codigo = ""; clearTimeout(t); await pideCodigo(true); continue; }
+      if (r.status === 429) { di("Demasiados intentos. Espera un minuto."); await espera(5000); continue; }
+      if (r.status === 200) {
+        const b = await createImageBitmap(await r.blob());
+        img?.close?.(); img = b; n = r.headers.get("X-N"); pinta(); di(""); pon("codigo", codigo);
+      } else if (r.status === 204 && img) di("");
+    } catch { n = 0; di("Buscando tu iPhone. Abre Monitor allá y toca Conectar."); await espera(1000); }
+    clearTimeout(t);
+  }
+}
+$("bGuia").onclick = () => { $("guia").hidden = !$("guia").hidden; pon("guia", $("guia").hidden ? "0" : "1"); };
+$("bGirar").onclick = () => { giro = (giro + 1) % 4; pon("giro", giro); pinta(); };
+$("bEspejo").onclick = () => { espejo = !espejo; pon("espejo", espejo ? "1" : "0"); pinta(); };
+$("guia").hidden = lee("guia") === "0"; addEventListener("resize", pinta); ver();
+</script>
+</body>
+</html>
