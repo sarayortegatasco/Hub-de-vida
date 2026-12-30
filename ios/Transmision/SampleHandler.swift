@@ -13,7 +13,7 @@ final class SampleHandler: RPBroadcastSampleHandler {
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
         guard let url = Bundle.main.url(forResource: "pantalla", withExtension: "html"), let pagina = try? Data(contentsOf: url) else { return fallar() }
         let s = Servidor(codigo: Self.codigo(), pagina: pagina)
-        do { try s.iniciar { [weak self] _ in self?.fallar() } } catch { return fallar() }
+        s.iniciar { [weak self] _ in self?.fallar() }
         servidor = s
     }
 

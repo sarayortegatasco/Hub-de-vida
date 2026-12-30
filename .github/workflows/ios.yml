@@ -22,6 +22,17 @@ jobs:
           ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
           xcodebuild test -project Monitor.xcodeproj -scheme Monitor -destination "id=$ID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO | grep -E "error:|warning: .*swift|Test Case|TEST|Executed"
           xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/Monitor.app && xcrun simctl launch "$ID" app.hubdevida.monitor && sleep 6 && xcrun simctl io "$ID" screenshot build/inicio.png
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: "pantalla-${{ matrix.mac }}", path: ios/build/inicio.png, if-no-files-found: ignore}
+  iphone:
+    strategy: {fail-fast: false, matrix: {mac: [macos-26, macos-15-intel]}}
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 30
+    defaults: {run: {working-directory: ios}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && xcodegen generate
       - name: App sin firmar para iPhone
         run: |
           set -o pipefail
@@ -29,4 +40,4 @@ jobs:
           mkdir -p build/Payload && cp -R build/Build/Products/Release-iphoneos/Monitor.app build/Payload/ && (cd build && zip -qr Monitor.ipa Payload)
           ls -la build/Monitor.ipa build/Payload/Monitor.app/PlugIns
       - uses: actions/upload-artifact@v4
-        with: {name: "monitor-ios-${{ matrix.mac }}", path: "ios/build/Monitor.ipa\nios/build/inicio.png"}
+        with: {name: "monitor-ipa-${{ matrix.mac }}", path: ios/build/Monitor.ipa}

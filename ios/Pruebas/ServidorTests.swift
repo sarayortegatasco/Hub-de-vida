@@ -4,9 +4,14 @@ final class ServidorTests: XCTestCase {
     private var s: Servidor!
     private let base = "http://127.0.0.1:18080"
 
-    override func setUpWithError() throws {
+    override func setUp() async throws {
         s = Servidor(codigo: "123456", pagina: Data("<h1>hola</h1>".utf8))
-        try s.iniciar(puerto: 18080) { XCTFail("\($0)") }
+        s.iniciar(puerto: 18080) { XCTFail("\($0)") }
+        try await esperar()
+    }
+    private func esperar() async throws {
+        for _ in 0..<40 { if (try? await pedir("/")) != nil { return }; try await Task.sleep(nanoseconds: 250_000_000) }
+        XCTFail("El servidor no abrió")
     }
     override func tearDown() { s.detener() }
 
@@ -36,5 +41,15 @@ final class ServidorTests: XCTestCase {
     func testCodigoMaloSeBloquea() async throws {
         for _ in 0..<10 { let (_, r) = try await pedir("/cuadro?c=000000"); XCTAssertEqual(r.statusCode, 403) }
         let (_, r) = try await pedir("/cuadro?c=123456"); XCTAssertEqual(r.statusCode, 429)
+    }
+
+    func testDesconectarYConectarEnseguida() async throws {
+        _ = try await pedir("/")
+        s.detener()
+        s = Servidor(codigo: "123456", pagina: Data("otra".utf8))
+        s.iniciar(puerto: 18080) { XCTFail("\($0)") }
+        try await esperar()
+        let (d, _) = try await pedir("/")
+        XCTAssertEqual(String(decoding: d, as: UTF8.self), "otra")
     }
 }

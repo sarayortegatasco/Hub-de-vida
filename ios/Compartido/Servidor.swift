@@ -11,6 +11,7 @@ final class Servidor {
     let codigo: String
     private let pagina: Data
     private let cola = DispatchQueue(label: "monitor.servidor")
+    private var activo = false
     private var oyente: NWListener?
     private var conexiones: [ObjectIdentifier: NWConnection] = [:]
     private var esperas: [ObjectIdentifier: Espera] = [:]
@@ -22,15 +23,8 @@ final class Servidor {
 
     init(codigo: String, pagina: Data) { self.codigo = codigo; self.pagina = pagina }
 
-    func iniciar(puerto: UInt16 = Servidor.puerto, alFallar: @escaping (Error) -> Void) throws {
-        let p = NWParameters.tcp
-        p.allowLocalEndpointReuse = true
-        (p.defaultProtocolStack.transportProtocol as? NWProtocolTCP.Options)?.noDelay = true
-        let o = try NWListener(using: p, on: NWEndpoint.Port(rawValue: puerto)!)
-        o.stateUpdateHandler = { if case .failed(let e) = $0 { alFallar(e) } }
-        o.newConnectionHandler = { [weak self] in self?.recibir($0) }
-        o.start(queue: cola)
-        oyente = o
+    func iniciar(puerto: UInt16 = Servidor.puerto, alFallar: @escaping (Error) -> Void) {
+        cola.sync { activo = true; abrir(puerto, intentos: 20, alFallar) }
         let r = DispatchSource.makeTimerSource(queue: cola)
         r.schedule(deadline: .now() + 1, repeating: 1)
         r.setEventHandler { [weak self] in self?.revisar() }
@@ -38,11 +32,31 @@ final class Servidor {
         reloj = r
     }
 
+    /// Si se desconecta y conecta enseguida, iOS puede tardar en soltar el puerto: se reintenta unos segundos.
+    private func abrir(_ puerto: UInt16, intentos: Int, _ alFallar: @escaping (Error) -> Void) {
+        guard activo else { return }
+        let p = NWParameters.tcp
+        p.allowLocalEndpointReuse = true
+        (p.defaultProtocolStack.transportProtocol as? NWProtocolTCP.Options)?.noDelay = true
+        let o: NWListener
+        do { o = try NWListener(using: p, on: NWEndpoint.Port(rawValue: puerto)!) } catch { return alFallar(error) }
+        o.stateUpdateHandler = { [weak self, weak o] estado in
+            guard let self, case .failed(let e) = estado else { return }
+            o?.cancel()
+            guard intentos > 1, case .posix(.EADDRINUSE) = e else { return alFallar(e) }
+            self.cola.asyncAfter(deadline: .now() + 0.5) { self.abrir(puerto, intentos: intentos - 1, alFallar) }
+        }
+        o.newConnectionHandler = { [weak self] in self?.recibir($0) }
+        o.start(queue: cola)
+        oyente = o
+    }
+
     func detener() {
         cola.sync {
+            activo = false
             reloj?.cancel(); reloj = nil
             oyente?.cancel(); oyente = nil
-            conexiones.values.forEach { $0.cancel() }
+            conexiones.values.forEach { $0.forceCancel() }
             conexiones.removeAll(); esperas.removeAll()
         }
     }
