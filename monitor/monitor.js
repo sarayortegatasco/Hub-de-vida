@@ -160,10 +160,12 @@ async function pintarVideos(caja) {
 }
 
 // ---------- iPhone: cámara ----------
-let sesion = "", prompter = false, canal = null, flujo = null, visores = new Map(), pausada = false, grab = null, cuentaT = null, cuentaN = 0, latido, pidiendo = null;
+let sesion = "", prompter = false, ventana = false, // ventana: el PC pasa al iPad la pantalla duplicada del iPhone
+   canal = null, flujo = null, visores = new Map(), pausada = false, grab = null, cuentaT = null, cuentaN = 0, latido, pidiendo = null;
 const pistaV = () => flujo?.getVideoTracks()[0];
 const camaraViva = () => pistaV()?.readyState === "live" && !pistaV().muted;
 async function pedirCamara() {
+  if (ventana) return navigator.mediaDevices.getDisplayMedia({video: {frameRate: {ideal: 30}}, audio: false});
   const k4 = LS.get("calidad") === "4k";
   const v = {facingMode: prompter ? "user" : LS.get("lente") || "environment", width: {ideal: k4 ? 3840 : 1920}, height: {ideal: k4 ? 2160 : 1080}, frameRate: {ideal: 30}};
   const a = {echoCancellation: false, noiseSuppression: false, autoGainControl: true};
@@ -183,14 +185,14 @@ async function tomarCamara() {
     flujo = s;
     const v = pistaV(); v.contentHint = "motion";
     v.onmute = v.onunmute = difundir;
-    v.onended = () => { if (corriendo && flujo === s) { pararGrabacion(); difundir(); if (!document.hidden) recuperar(); } };
+    v.onended = () => { if (corriendo && flujo === s) { if (ventana) return desconectar(); pararGrabacion(); difundir(); if (!document.hidden) recuperar(); } };
     video.srcObject = s; video.play().catch(() => {});
     for (const x of visores.values()) { await x.envio.replaceTrack(v).catch(() => {}); ajustarEnvio(x); }
     difundir();
   })().finally(() => pidiendo = null);
 }
 async function recuperar() {
-  if (!corriendo || rol !== "camara") return;
+  if (ventana || !corriendo || rol !== "camara") return;
   if (pistaV()?.readyState !== "live") { try { await tomarCamara(); } catch { mensaje("Otra app está usando la cámara. Ciérrala y vuelve aquí."); return; } }
   video.play().catch(() => {}); canal?.revisar(); canal?.enviar({t: "aqui", sesion}); difundir();
 }
@@ -201,12 +203,12 @@ function ajustarEnvio(x) {
   p.degradationPreference = "maintain-framerate";
   x.envio.setParameters(p).catch(() => {});
 }
-const situacion = () => ({t: "estado", viva: camaraViva() && !pausada, rec: !!grab, seg: grab ? (performance.now() - grab.t0) / 1000 : 0, cuenta: cuentaN});
+const situacion = () => ({t: "estado", ventana, viva: camaraViva() && !pausada, rec: !!grab, seg: grab ? (performance.now() - grab.t0) / 1000 : 0, cuenta: cuentaN});
 function difundir() {
   if (rol !== "camara" || !corriendo) return;
   const s = situacion(), n = [...visores.values()].filter(x => x.pc.connectionState === "connected").length;
   for (const x of visores.values()) if (x.dc.readyState === "open") x.dc.send(JSON.stringify(s));
-  estado(!flujo ? "Abriendo cámara…" : !camaraViva() ? "Cámara en pausa" : n ? (n === 1 ? "1 pantalla te está viendo" : n + " pantallas te están viendo") : prompter ? "Teleprompter" : "Esperando tu iPad o PC", n && s.viva);
+  estado(!flujo ? (ventana ? "Elige la ventana…" : "Abriendo cámara…") : !camaraViva() ? "Imagen en pausa" : n ? (n === 1 ? "1 pantalla te está viendo" : n + " pantallas te están viendo") : prompter ? "Teleprompter" : ventana ? "Esperando tu iPad" : "Esperando tu iPad o PC", n && s.viva);
   if (camaraViva()) mensaje("");
   pintarGrabacion(s.rec, s.seg, s.cuenta);
 }
@@ -245,6 +247,7 @@ const TIPOS = ["video/mp4;codecs=avc1.640033,mp4a.40.2", "video/mp4;codecs=avc1.
 function alternarGrabacion(espera = 0) {
   if (grab) return pararGrabacion();
   if (cuentaN) { clearInterval(cuentaT); cuentaN = 0; return difundir(); }
+  if (ventana) return;
   if (!camaraViva()) return aviso("La cámara está en pausa.");
   espera = Math.min(10, Math.max(0, Math.round(Number(espera)) || 0));
   if (!espera) return grabar();
@@ -323,16 +326,17 @@ const texto = (() => {
 async function iniciarCamara() {
   estado("Abriendo cámara…"); sesion = azar();
   document.body.classList.toggle("leyendo", prompter);
-  $("marco").classList.toggle("espejo", prompter || LS.get("lente") === "user"); // solo en pantalla: el video queda al derecho
+  $("marco").classList.toggle("espejo", prompter || (!ventana && LS.get("lente") === "user")); // solo en pantalla: el video queda al derecho
   if (prompter) texto.abrir();
   $("controles").replaceChildren(
-    Object.assign(boton("Grabar", "rec", () => alternarGrabacion(prompter ? 3 : 0)), {id: "btnRec"}),
-    ...(prompter ? texto.botones() : [boton("Oscurecer", "", () => $("oscuro").hidden = false), botonGuia()]),
+    ...(ventana ? [] : [Object.assign(boton("Grabar", "rec", () => alternarGrabacion(prompter ? 3 : 0)), {id: "btnRec"})]),
+    ...(ventana ? [] : prompter ? texto.botones() : [boton("Oscurecer", "", () => $("oscuro").hidden = false), botonGuia()]),
     boton("Desconectar", "salir", desconectar));
   try { await tomarCamara(); }
   catch (e) {
+    const deVentana = ventana;
     await desconectar();
-    return aviso(e.name === "NotAllowedError" ? "Falta el permiso de cámara. En el iPhone: Ajustes → Apps → Safari → Cámara → Permitir." : "No pude abrir la cámara. Cierra otras apps que la usen.");
+    return aviso(deVentana ? "No se eligió ninguna ventana." : e.name === "NotAllowedError" ? "Falta el permiso de cámara. En el iPhone: Ajustes → Apps → Safari → Cámara → Permitir." : "No pude abrir la cámara. Cierra otras apps que la usen.");
   }
   if (!corriendo) return;
   const mio = turno;
@@ -357,7 +361,7 @@ async function oirVisor(m) {
       if ("jitterBufferTarget" in e.receiver) e.receiver.jitterBufferTarget = 0; // lo más inmediato posible
       video.srcObject = new MediaStream([e.track]); video.play().catch(() => {});
     };
-    pc.ondatachannel = e => { dcV = e.channel; dcV.onmessage = x => { camEstado = JSON.parse(x.data); pintarGrabacion(camEstado.rec, camEstado.seg, camEstado.cuenta); vigilar(); }; };
+    pc.ondatachannel = e => { dcV = e.channel; dcV.onmessage = x => { camEstado = JSON.parse(x.data); verEspejo(); pintarGrabacion(camEstado.rec, camEstado.seg, camEstado.cuenta); vigilar(); }; };
     pc.onconnectionstatechange = () => { if (pcV !== pc) return; if (pc.connectionState === "failed") reiniciarVista(); else { if (pc.connectionState === "connected") ultimoCuadro = performance.now(); vigilar(); } };
     try {
       await pc.setRemoteDescription({type: "offer", sdp: m.sdp});
@@ -369,7 +373,7 @@ async function oirVisor(m) {
 function vigilar() {
   if (!corriendo || rol !== "visor") return;
   const vivo = pcV?.connectionState === "connected";
-  if (vivo && camEstado && !camEstado.viva) { estado("iPhone en pausa"); mensaje("El iPhone salió de la app o recibió una llamada. Vuelve a abrir Monitor en el iPhone."); }
+  if (vivo && camEstado && !camEstado.viva) { estado("iPhone en pausa"); mensaje(camEstado.ventana ? "La ventana está en pausa en el PC. Vuelve a abrirla." : "El iPhone salió de la app o recibió una llamada. Vuelve a abrir Monitor en el iPhone."); }
   else if (vivo && video.videoWidth && performance.now() - ultimoCuadro < 3000) { estado("En vivo", true); mensaje(""); }
   else { estado(cuadros >= 0 ? "Reconectando…" : "Buscando tu iPhone…"); if (!$("mensaje").textContent) mensaje("Buscando tu iPhone. Abre Monitor allá y toca Conectar."); }
   $("btnRec").disabled = !(vivo && camEstado?.viva);
@@ -386,17 +390,20 @@ async function pulsar() {
   else if (!pc) saludar();
   vigilar();
 }
+const conEspejo = () => LS.get("espejo") !== "no";
+// La pantalla duplicada del iPhone trae sus propios botones y letras: esa no se voltea.
+const verEspejo = () => { $("marco").classList.toggle("espejo", conEspejo() && !camEstado?.ventana); $("btnRec").hidden = $("btnEspera").hidden = $("btnEspejo").hidden = !!camEstado?.ventana; };
 async function iniciarVisor() {
   const b = Object.assign(boton("Grabar", "rec", () => { if (dcV?.readyState === "open") dcV.send(JSON.stringify({t: "rec", espera: +(LS.get("espera") ?? 3)})); }), {id: "btnRec", disabled: true});
   const txtE = () => { const e = LS.get("espera") ?? "3"; return e === "0" ? "Sin espera" : "Espera " + e + " s"; };
   const bE = boton(txtE(), "", () => { const o = ["0", "3", "10"]; LS.set("espera", o[(o.indexOf(LS.get("espera") ?? "3") + 1) % 3]); bE.textContent = txtE(); });
-  const esp = () => LS.get("espejo") !== "no";
-  const txtM = () => esp() ? "Espejo: sí" : "Espejo: no";
-  const bM = boton(txtM(), "", () => { LS.set("espejo", esp() ? "no" : "si"); bM.textContent = txtM(); $("marco").classList.toggle("espejo", esp()); });
-  $("marco").classList.toggle("espejo", esp());
+  const txtM = () => conEspejo() ? "Espejo: sí" : "Espejo: no";
+  const bM = boton(txtM(), "", () => { LS.set("espejo", conEspejo() ? "no" : "si"); bM.textContent = txtM(); verEspejo(); });
+  bE.id = "btnEspera"; bM.id = "btnEspejo";
   const pc = [b, bE, botonGuia(), bM];
   if (document.fullscreenEnabled && !matchMedia("(display-mode: standalone)").matches) pc.push(boton("Pantalla completa", "", () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {})));
   $("controles").replaceChildren(...pc, boton("Desconectar", "salir", desconectar));
+  camEstado = null; verEspejo();
   intentoV = azar(); desde = performance.now(); cuadros = -1; vigilar();
   const mio = turno;
   const c = await abrirCanal(codigo, oirVisor, ok => { if (ok && !pcV) saludar(); });
@@ -405,7 +412,7 @@ async function iniciarVisor() {
 }
 
 // ---------- Conectar / desconectar ----------
-function conectar(leyendo) { prompter = leyendo === true; corriendo = true; turno++; abrirEscena(); (rol === "camara" ? iniciarCamara() : iniciarVisor()).catch(() => { desconectar(); aviso("No pude conectar. Revisa tu internet."); }); }
+function conectar(modo) { prompter = modo === "leer"; ventana = modo === "ventana"; if (ventana) rol = "camara"; corriendo = true; turno++; abrirEscena(); (rol === "camara" ? iniciarCamara() : iniciarVisor()).catch(() => { desconectar(); aviso("No pude conectar. Revisa tu internet."); }); }
 async function desconectar() {
   if (!corriendo) return;
   corriendo = false; turno++;
@@ -423,7 +430,8 @@ async function desconectar() {
 }
 document.addEventListener("visibilitychange", () => {
   if (!corriendo) return;
-  pausada = document.hidden;
+  pausada = document.hidden && !ventana;
+  if (ventana) return document.hidden ? undefined : despierta();
   if (rol === "camara") { if (document.hidden) { clearInterval(cuentaT); cuentaN = 0; pararGrabacion(); difundir(); } else recuperar(); }
   else if (!document.hidden) { canal?.revisar(); video.play().catch(() => {}); pulsar(); }
   if (!document.hidden) despierta();
@@ -466,9 +474,12 @@ function pintarInicio() {
       el("p", {className: "suave", textContent: "Abre Monitor en el iPhone y escribe aquí el código que muestra. Solo la primera vez."}), i, boton("Vincular", "principal", vincular), cambiar);
   }
   p.replaceChildren(el("h1", {textContent: "Tu pantalla en vivo"}), ...instalar, boton("Conectar", "principal", conectar),
-    el("details", {}, el("summary", {textContent: "¿Vas a grabar con Cámara o TikTok?"}),
-      el("p", {className: "suave", textContent: "El iPhone no deja que dos apps usen la cámara a la vez, así que ahí se duplica la pantalla. En tu PC con Windows instala uxplay-windows (gratis) y ábrelo. En el iPhone: Centro de control → Duplicar pantalla → elige tu PC. Los dos en el mismo Wi-Fi."}),
-      el("a", {href: "https://github.com/leapbtw/uxplay-windows/releases/latest", target: "_blank", rel: "noopener", textContent: "Descargar uxplay-windows"})),
+    el("details", {}, el("summary", {textContent: "Grabar con la app Cámara o TikTok"}),
+      el("p", {className: "suave", textContent: "Se duplica la pantalla del iPhone en tu PC con Windows, sin límite de tiempo. Instala uxplay-windows (gratis) y ábrelo. En el iPhone: Centro de control → Duplicar pantalla → elige tu PC. Los dos en el mismo Wi-Fi."}),
+      el("a", {href: "https://github.com/leapbtw/uxplay-windows/releases/latest", target: "_blank", rel: "noopener", textContent: "Descargar uxplay-windows"}),
+      ...(navigator.mediaDevices?.getDisplayMedia && navigator.maxTouchPoints < 2 || new URLSearchParams(location.search).has("ventana") ? [
+        el("p", {className: "suave", textContent: "¿Quieres verlo en el iPad? Toca aquí en el PC, elige la ventana donde se ve tu iPhone, y en el iPad toca Conectar."}),
+        boton("Pasar al iPad", "segundo", () => conectar("ventana"))] : [])),
     el("div", {className: "fila"}, el("button", {type: "button", className: "enlace", textContent: "Vincular otro iPhone", onclick: () => { LS.del("codigo"); pintarInicio(); }}), cambiar));
 }
 function pintarGuion() {
@@ -476,7 +487,7 @@ function pintarGuion() {
   t.setAttribute("aria-label", "Tu texto");
   $("inicio").replaceChildren(el("h1", {textContent: "Teleprompter"}),
     el("p", {className: "suave", textContent: "Usa la cámara frontal. El texto empieza a subir cuando grabas; tócalo para pausarlo. En el video no sale el texto."}), t,
-    boton("Abrir cámara", "principal", () => t.value.trim() ? conectar(true) : aviso("Escribe o pega tu texto primero.")),
+    boton("Abrir cámara", "principal", () => t.value.trim() ? conectar("leer") : aviso("Escribe o pega tu texto primero.")),
     el("button", {type: "button", className: "enlace", textContent: "Volver", onclick: pintarInicio}));
 }
 pintarInicio();

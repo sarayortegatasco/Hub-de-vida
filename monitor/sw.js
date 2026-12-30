@@ -1,5 +1,5 @@
 // Red primero (para recibir mejoras), caché si no hay conexión.
-const CACHE = "monitor-v1";
+const CACHE = "monitor-v2";
 const FILES = ["./", "monitor.css", "monitor.js", "manifest.webmanifest", "icons/icon-180.png", "icons/icon-192.png", "../config.js", "../lib/supabase.js", "../alma/fonts/dm-sans.woff2"];
 self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); });
 self.addEventListener("activate", e => e.waitUntil(
