@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Monitor en vivo</title>
+<meta name="theme-color" content="#14213D">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Monitor">
+<link rel="stylesheet" href="monitor.css">
+</head>
+<body>
+<main id="inicio" class="panel" hidden></main>
+<section id="escena" hidden>
+  <div id="marco"><video id="video" playsinline muted autoplay></video>
+    <svg id="guias" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+  <div id="lectura" hidden><div id="hoja"></div></div>
+  <div id="cuenta" aria-live="assertive"></div>
+  <div id="mensaje" role="status"></div>
+  <header id="barra"><span id="estado" role="status"></span><span id="reloj" hidden></span></header>
+  <footer id="controles"></footer>
+</section>
+<button id="oscuro" hidden>Toca para volver a ver la pantalla</button>
+<div id="aviso" role="alert" hidden></div>
+<script src="../config.js"></script>
+<script src="../lib/supabase.js"></script>
+<script src="monitor.js"></script>
+</body>
+</html>
