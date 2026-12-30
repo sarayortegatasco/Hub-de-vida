@@ -3814,7 +3814,7 @@ function montarGrafo() {
     calor *= .985;
   };
   const anim = () => { for (let k = 0; k < 2; k++) paso(); dibujar(); if (calor > .02 || arr) raf = requestAnimationFrame(anim); else { raf = 0; guardarPos(); } };
-  const guardarPos = () => { grafo.pos = Object.fromEntries(nodos.map(n => [n.id, {x: n.x, y: n.y}])); };
+  const guardarPos = () => { if (!grafo) return; grafo.pos = Object.fromEntries(nodos.map(n => [n.id, {x: n.x, y: n.y}])); };
   const despertar = () => { calor = Math.max(calor, .5); if (!raf) raf = requestAnimationFrame(anim); };
   const aSvg = e => { const r = svg.getBoundingClientRect(), s = Math.min(r.width / W, r.height / H), ox = (r.width - W * s) / 2, oy = (r.height - H * s) / 2; return {x: ((e.clientX - r.left - ox) / s - vista.x) / vista.k, y: ((e.clientY - r.top - oy) / s - vista.y) / vista.k, s}; };
   let pan = null, movio = false;
