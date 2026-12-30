@@ -8,7 +8,9 @@ permissions:
   contents: read
 jobs:
   compilar:
-    runs-on: macos-26
+    # Dos tipos de Mac: si GitHub tiene fila en uno, sirve el otro.
+    strategy: {fail-fast: false, matrix: {mac: [macos-26, macos-15-intel]}}
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 30
     defaults: {run: {working-directory: ios}}
     steps:
@@ -27,4 +29,4 @@ jobs:
           mkdir -p build/Payload && cp -R build/Build/Products/Release-iphoneos/Monitor.app build/Payload/ && (cd build && zip -qr Monitor.ipa Payload)
           ls -la build/Monitor.ipa build/Payload/Monitor.app/PlugIns
       - uses: actions/upload-artifact@v4
-        with: {name: monitor-ios, path: "ios/build/Monitor.ipa\nios/build/inicio.png"}
+        with: {name: "monitor-ios-${{ matrix.mac }}", path: "ios/build/Monitor.ipa\nios/build/inicio.png"}
