@@ -20,7 +20,7 @@ const masDias = (d, n) => { const x = new Date(d + "T12:00"); x.setDate(x.getDat
 const fCorta = d => d ? new Date(d + "T12:00").toLocaleDateString("es-CO", {day: "numeric", month: "short"}) : "";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const posts = () => (leer("contenido1", {}) || {}).posts || [];
+const posts = () => ((hub && hub.mp) || {}).posts || []; // las publicaciones viven en el Hub, sección Marca personal
 
 const COLORES = ["#FF8FB8", "#FFC94D", "#7FB8F0", "#86CFA3", "#B996FF", "#FF9F80", "#C2185B", "#3E8E9E"];
 const AGENTES_BASE = [
@@ -63,7 +63,7 @@ function tareas() {
   (hub.tablero || []).forEach(x => add({t: x.t, d: x.f, hecha: x.col === 2, ic: "💼", k: "negocio", sec: "negocio"}));
   col("colabs").forEach(x => x.entrega && add({t: `Entrega para ${x.marca}`, d: x.entrega, hecha: ["Entregada", "Pagada"].includes(x.estado), ic: "📦", k: "marca", sec: "colabs"}));
   (hub.eventos || []).forEach(e => add({t: e.t, d: e.d, h: e.h, hecha: false, ic: "📅", k: "agenda", sec: "agenda"}));
-  posts().forEach(p => p.fecha && add({t: `Publicar: ${p.titulo || "contenido"}`, d: p.fecha, h: p.hora, hecha: p.estado === "publicado", ic: "🎬", k: "marca", sec: "contenido"}));
+  posts().forEach(p => p.fecha && add({t: `Publicar: ${p.titulo || "contenido"}`, d: p.fecha, h: p.hora, hecha: p.estado === "publicado", ic: "🎬", k: "marca", sec: "redes"}));
   return t;
 }
 const orden = (a, b) => (a.d || "9") < (b.d || "9") ? -1 : (a.d || "9") > (b.d || "9") ? 1 : (a.h || "") < (b.h || "") ? -1 : 1;
@@ -77,12 +77,12 @@ function verHub(a) {
       items: [...dia.map(item), ...pr.map(x => ({t: "⭐ " + x.t, s: "prioridad de la semana", sec: "inicio"}))].slice(0, 8), ir: "agenda"};
   }
   if (a.ve === "apps") return {chips: ["3 apps conectadas"], items: [
-    {t: "🏠 Hub de Vida", s: "tu vida en un solo lugar", href: "../"}, {t: "🎬 Planeador de contenido", s: `${posts().length} piezas`, href: "../contenido/"}, {t: "✂️ Editor de reels", s: "notas por segundo y versiones", href: "../editor/"}], ir: "ajustes"};
+    {t: "🏠 Hub de Vida", s: "tu vida en un solo lugar", href: "../"}, {t: "🌟 Marca personal", s: `${posts().length} piezas`, href: "../#redes"}, {t: "✂️ Editor de reels", s: "notas por segundo y versiones", href: "../editor/"}], ir: "ajustes"};
   if (a.ve === "marca") {
     const ps = posts().filter(p => p.fecha && p.fecha >= H && p.fecha <= sem && p.estado !== "publicado").sort((x, y) => x.fecha < y.fecha ? -1 : 1);
     const cs = col("colabs").filter(c => !["Pagada", "Rechazada", "Perdida"].includes(c.estado));
-    return {chips: [`${ps.length} por publicar esta semana`, `${cs.length} marcas en curso`], ir: "contenido",
-      items: [...ps.map(p => ({t: `🎬 ${p.titulo || "Contenido"}`, s: [fCorta(p.fecha), p.hora, p.formato].filter(Boolean).join(" · "), sec: "contenido"})),
+    return {chips: [`${ps.length} por publicar esta semana`, `${cs.length} marcas en curso`], ir: "redes",
+      items: [...ps.map(p => ({t: `🎬 ${p.titulo || "Contenido"}`, s: [fCorta(p.fecha), p.hora, p.formato].filter(Boolean).join(" · "), sec: "redes"})),
         ...cs.map(c => ({t: `🤝 ${c.marca || "Marca"}`, s: c.estado || "", sec: "colabs"}))].slice(0, 8)};
   }
   if (a.ve === "agencia") {
@@ -200,7 +200,7 @@ document.addEventListener("submit", e => {
   }
 });
 addEventListener("keydown", e => { if (e.key === "Escape" && !$panel.hidden) cerrar(); });
-addEventListener("storage", e => { if (e.key === HUB_K || e.key === "contenido1") { hub = leer(HUB_K, {}) || {}; actualizarMundo(); repintar(); } });
+addEventListener("storage", e => { if (e.key === HUB_K) { hub = leer(HUB_K, {}) || {}; actualizarMundo(); repintar(); } });
 
 /* =========================================================
    EL MUNDO 3D
