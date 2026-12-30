@@ -16,7 +16,7 @@ if (!db) { // primera vez en este navegador: partir de lo que el Hub ya tenga aq
 db = Object.assign(VACIO(), db);
 
 const guardarLocal = () => { try { localStorage.setItem(CLAVE, JSON.stringify(db)); return true; } catch { aviso("No hay espacio en este dispositivo: quita alguna foto"); return false; } };
-const guardar = () => { cambios++; guardarLocal(); ponMeta({sucio: true}); if (sync.user) { clearTimeout(sync.t); sync.t = setTimeout(() => sincronizar(), 2000); } };
+const guardar = () => { cambios++; guardarLocal(); ponMeta({sucio: true}); if (sync.user) { clearTimeout(sync.t); sync.t = setTimeout(() => sincronizar(), 900); } };
 
 const sync = {cli: null, user: null, estado: "apagada", msg: "", t: null, ocupado: false};
 const metaSync = () => leerJ(META_K, {});
@@ -55,34 +55,42 @@ async function iniciarSync() {
     if (!window.supabase) await new Promise((ok, mal) => { const s = document.createElement("script"); s.src = "../lib/supabase.js"; s.onload = ok; s.onerror = mal; document.head.append(s); });
     sync.cli = supabase.createClient(url, key, {auth: {persistSession: true, autoRefreshToken: true, storageKey: "hub-auth"}});
     const {data} = await sync.cli.auth.getSession(); sync.user = data.session?.user || null; sync.estado = sync.user ? "lista" : "sin-sesion";
-    sync.cli.auth.onAuthStateChange((_e, s) => { const antes = sync.user; sync.user = s?.user || null; if (sync.user && !antes) setTimeout(() => sincronizar(), 0); if (!sync.user) sync.estado = "sin-sesion"; });
-    if (sync.user) await sincronizar(); else repintarSuave();
+    sync.cli.auth.onAuthStateChange((_e, s) => { const antes = sync.user; sync.user = s?.user || null; ENLACE.conectar(sync.cli, sync.user, llegoAviso); if (sync.user && !antes) setTimeout(() => sincronizar(), 0); if (!sync.user) sync.estado = "sin-sesion"; });
+    ENLACE.conectar(sync.cli, sync.user, llegoAviso); if (sync.user) await sincronizar(); else repintarSuave();
   } catch (e) { sync.estado = "error"; sync.msg = traducir(e?.message || "Failed to fetch"); repintarSuave(); }
 }
 const SELECT = "actualizado, moneda:datos->ajustes->>moneda, nombre:datos->ajustes->>nombre, alma:datos->alma, " + COLS.map(k => `${k}:datos->c->${k}`).join(", ");
 function tomarCtx(m, n) { ctx = {moneda: m || "COP", nombre: n || ""}; try { localStorage.setItem("alma:ctx", JSON.stringify(ctx)); } catch {} }
 
 async function sincronizar(manual) {
-  if (!sync.cli || !sync.user || sync.ocupado || !navigator.onLine) return;
-  if (!manual && enCampo()) { clearTimeout(sync.t); sync.t = setTimeout(() => sincronizar(), 3000); return; }
-  sync.ocupado = true; sync.estado = "sincronizando"; pintarSync();
+  if (!sync.cli || !sync.user || !navigator.onLine) return;
+  if (sync.ocupado) { sync.otra = true; return; }
+  sync.ocupado = true; sync.otra = false; const previo = sync.estado;
   try {
-    const uid = sync.user.id, T = () => sync.cli.from("hub_datos");
-    const {data: f, error} = await T().select(SELECT).eq("user_id", uid).maybeSingle(); if (error) throw error;
-    const m = metaSync(); let base = await kvLeer("base"), sucio = !!m.sucio;
-    if (f) { tomarCtx(f.moneda, f.nombre);
+    const uid = sync.user.id, T = () => sync.cli.from("hub_datos"); let m = metaSync(), nada = false;
+    if (!m.sucio && !manual && m.rev) { // pregunta ligera: ¿cambió algo en la cuenta?
+      const {data: v, error} = await T().select("actualizado").eq("user_id", uid).maybeSingle(); if (error) throw error; nada = v?.actualizado === m.rev && !metaSync().sucio; }
+    if (!nada) {
+      sync.estado = "sincronizando"; pintarSync();
+      const {data: f, error} = await T().select(SELECT).eq("user_id", uid).maybeSingle(); if (error) throw error;
+      let base = await kvLeer("base"); const prev = await kvLeer("prev"), rem = f && parteDe({alma: f.alma, c: f}); m = metaSync(); let sucio = !!m.sucio; const nuevo = f && f.actualizado !== m.rev;
+      if (f) tomarCtx(f.moneda, f.nombre);
       // si justo después de guardar otro dispositivo escribió encima con la versión anterior, volver a poner lo mío
-      const prev = await kvLeer("prev"), rem = parteDe({alma: f.alma, c: f});
-      if (!sucio && base && prev && f.actualizado !== m.rev && Date.now() - prev.t < 120000 && !igual(prev.parte, base) && igual(rem, prev.parte)) { base = prev.parte; sucio = true; } }
-    if (!sucio) {
-      if (f && f.actualizado !== m.rev) { await copiaSegura("antes de traer cambios"); const v = cambios, rem = parteDe({alma: f.alma, c: f});
-        if (cambios === v) { const cambia = !igual(rem, db); db = copia(rem); guardarLocal(); await kvPoner("base", copia(rem)); ponMeta({rev: f.actualizado}); if (cambia) repintarSuave(); } }
-    } else await subir(uid, T, base);
-    ponMeta({ultima: new Date().toISOString()}); sync.estado = "lista"; sync.msg = ""; if (manual) aviso("Todo al día ✓");
-  } catch (e) { sync.estado = "error"; sync.msg = traducir(e.message || e.code || ""); console.warn(e); if (manual) aviso(sync.msg); }
-  sync.ocupado = false; pintarSync();
-  if (metaSync().sucio && sync.estado === "lista") { clearTimeout(sync.t); sync.t = setTimeout(() => sincronizar(), 2500); }
+      if (!sucio && base && prev && nuevo && Date.now() - prev.t < 120000 && !igual(prev.parte, base) && igual(rem, prev.parte)) { base = prev.parte; sucio = true; }
+      if (!sucio && nuevo) { const v = cambios, cambia = !igual(rem, db); if (cambia) await copiaSegura("antes de traer cambios");
+        if (cambios !== v || metaSync().sucio) sucio = true; // se tocó algo mientras tanto: unir en vez de reemplazar
+        else { db = copia(rem); guardarLocal(); if (cambia) repintarSuave(); await kvPoner("base", copia(rem)); ponMeta({rev: f.actualizado}); } }
+      if (sucio) await subir(uid, T, base);
+    }
+    ponMeta({ultima: new Date().toISOString()}); sync.estado = "lista"; sync.msg = ""; if (manual === true) aviso("Todo al día ✓");
+  } catch (e) { sync.estado = "error"; sync.msg = traducir(e.message || e.code || ""); console.warn(e); if (manual === true) aviso(sync.msg); }
+  sync.ocupado = false; if (sync.estado !== previo || manual) pintarSync();
+  if (sync.estado === "lista" && (sync.otra || metaSync().sucio)) { clearTimeout(sync.t); sync.t = setTimeout(() => sincronizar(), sync.otra ? 60 : 900); }
 }
+const llegoAviso = rev => { if (!rev || rev !== metaSync().rev) sincronizar(); };
+// dos ventanas de esta app abiertas a la vez: lo que cambia una, lo toma la otra al momento
+addEventListener("storage", e => { if (e.key !== CLAVE || !e.newValue) return;
+  try { const n = JSON.parse(e.newValue); db = Object.assign(VACIO(), !e.oldValue || JSON.stringify(db) === e.oldValue ? n : unir(JSON.parse(e.oldValue), n, db)); repintarSuave(); } catch (err) { console.warn(err); } });
 // en un dispositivo nuevo, los textos y planes iniciales no deben mezclarse con los que ya editaste
 function sinIniciales(p) { const A = p.alma || {}; if (igual(A.marca, ALMA_MARCA)) delete A.marca; if (igual(A.planes, ALMA_PLANES)) delete A.planes; if (igual(A.meta, META_INI)) delete A.meta; return p; }
 async function subir(uid, T, base) {
@@ -97,9 +105,9 @@ async function subir(uid, T, base) {
       const r = f ? await T().update({datos: nuevo.datos, actualizado: ahora}).eq("user_id", uid).eq("actualizado", f.actualizado).select("actualizado") : await T().insert(nuevo).select("actualizado");
       if (r.error) throw r.error;
       if (!r.data?.length) continue; // alguien guardó entre medias: leer otra vez y volver a unir
-      rev = r.data[0].actualizado; await kvPoner("prev", {t: Date.now(), parte: rem});
+      rev = r.data[0].actualizado; ENLACE.avisar(rev); await kvPoner("prev", {t: Date.now(), parte: rem});
     }
-    const cambia = !igual(junto, loc); db = cambios === v ? copia(junto) : unir(loc, junto, db); guardarLocal(); await kvPoner("base", copia(junto)); ponMeta({rev, sucio: cambios !== v}); if (cambia) repintarSuave();
+    const cambia = !igual(junto, loc); db = cambios === v ? copia(junto) : unir(loc, junto, db); guardarLocal(); if (cambia) repintarSuave(); await kvPoner("base", copia(junto)); ponMeta({rev, sucio: cambios !== v});
     return;
   }
   throw new Error("Otro dispositivo está guardando. Lo intento de nuevo en un momento.");
@@ -111,5 +119,7 @@ function traducir(m = "") {
   return m || "No se pudo sincronizar";
 }
 addEventListener("online", () => sincronizar());
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") sincronizar(); });
-setInterval(() => { if (document.visibilityState === "visible") sincronizar(); }, 30000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") sincronizar(); else if (metaSync().sucio) sincronizar("salir"); });
+addEventListener("focus", () => sincronizar());
+addEventListener("pageshow", () => sincronizar());
+setInterval(() => { if (document.visibilityState === "visible") sincronizar(); }, 10000);

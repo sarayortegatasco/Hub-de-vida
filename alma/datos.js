@@ -25,11 +25,5 @@ const ALMA_MARCA = {
   colores: "Crema #FFFEF7, rosa #FF8FB8, vino #7B1E3A, marino #14213D y amarillo #FFE98A",
   contacto: ""
 };
-const ALMA_LANZ = [
-  ["Fundamentos", ["Aprobar misión, visión, valores y cliente ideal", "Definir planes y precios finales", "Diseñar logo y manual de marca de Alma Studio", "Registrar dominio y correo profesional", "Crear Instagram, TikTok y LinkedIn de la agencia", "Armar portafolio con tus casos UGC y de marca", "Plantilla de propuesta comercial", "Plantilla de contrato de servicios", "Formulario de brief para clientes nuevos"]],
-  ["Legal y dinero", ["Asesoría con contador: RUT, régimen y facturación", "Cuenta para cobros internacionales (PayPal, Wise o similar)", "Definir políticas de pago (anticipo, fechas, mora)", "Separar finanzas de la agencia y personales"]],
-  ["Primeros clientes", ["Lista de 30 prospectos ideales", "Ofrecer 3 cupos piloto con precio de lanzamiento", "Conseguir 3 testimonios", "Publicar el primer caso de éxito", "Pedir referidos a cada cliente feliz"]],
-  ["Crecer", ["Publicar contenido de la agencia 3 veces por semana", "Alianzas con fotógrafos, diseñadores y desarrolladores", "Documentar procesos para delegar", "Sumar un freelancer o practicante", "Llegar a la meta de ingreso mensual"]]
-];
 const ALMA_ONB = ["Contrato firmado", "Anticipo o primer pago recibido", "Brief completado", "Accesos a redes y Meta Business", "Reunión de arranque", "Auditoría inicial", "Estrategia y calendario del primer mes aprobados", "Grupo de comunicación creado"];
 const META_INI = {mrr: 3000, mon: "USD", clientes: 6};

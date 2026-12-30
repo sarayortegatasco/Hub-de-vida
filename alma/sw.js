@@ -1,6 +1,6 @@
 // Red primero (para recibir mejoras), caché si no hay conexión.
-const CACHE = "alma-v1";
-const FILES = ["./", "index.html", "styles.css", "app.js", "dibujos.js", "datos.js", "sync.js", "manifest.webmanifest", "lib/Sortable.min.js", "../config.js", "../lib/supabase.js",
+const CACHE = "alma-v2";
+const FILES = ["./", "index.html", "styles.css", "app.js", "dibujos.js", "datos.js", "ruta.js", "sync.js", "../lib/enlace.js", "manifest.webmanifest", "lib/Sortable.min.js", "../config.js", "../lib/supabase.js",
   "fonts/dm-sans.woff2", "fonts/instrument-serif.woff2", "fonts/instrument-serif-italic.woff2", "icons/icon-64.png", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
 self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); });
 self.addEventListener("activate", e => e.waitUntil(
