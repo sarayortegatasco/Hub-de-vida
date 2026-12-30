@@ -1909,3 +1909,12 @@ body:has(#modal:not([hidden])) #aviso{top:calc(12px + env(safe-area-inset-top));
 @media (min-width:861px) and (max-width:1100px){.t.s7,.t.s5{grid-column:1/-1}}
 .mp-ejs>.t{grid-column:auto}.mp-sem .mp-bl{display:block;overflow-wrap:anywhere}.mp-sem .mp-bl span{display:inline;margin-left:4px}.mp-sem .mp-bl small{display:block;margin-top:2px}
 @media (max-width:860px){.mp-sem{grid-template-columns:minmax(0,1fr)}.mp-sem .mp-d{min-height:0}}
+
+/* ===== v64 Hoja de ruta de Alma Studio editable ===== */
+.ruta-al h2 .btn{margin-left:auto}.ruta-al.ed .lanz{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.ruta-fn{display:flex;gap:8px;align-items:center}.ruta-fn input{font-weight:800;flex:1;min-width:0}.ruta-fb{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.ruta-fb [disabled]{opacity:.3}
+.ruta-al.ed .lista{min-height:44px}.ruta-al.ed .lista li{align-items:flex-start;gap:6px}.ruta-al.ed .lista li .check{margin-top:10px}
+.ruta-al.ed textarea{min-height:44px;resize:none;overflow:hidden;border-color:transparent;background:rgba(255,254,247,.6);line-height:1.35;flex:1;min-width:0}.ruta-al.ed textarea:focus{border-color:var(--ma);background:var(--cr)}
+.lanz-f.nueva{border-style:dashed;display:grid;gap:10px;align-content:start}
+.ruta-des{display:flex;gap:12px;align-items:center;justify-content:space-between;background:var(--am2);border-radius:12px;padding:8px 12px;margin-bottom:12px}
+.ruta-al .lanz{margin:12px 0}

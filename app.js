@@ -658,7 +658,7 @@ const MONTAR = {
    V3: marca personal, colaboraciones, agencia, libro, lecturas,
    salud, cursos y viajes + motor genérico de colecciones
    ========================================================= */
-const col = c => (db.c ||= {}, db.c[c] ||= []);
+const col = c => c === "almacont" ? ((db.alma ||= {}).contenido ||= []) : (db.c ||= {}, db.c[c] ||= []); // almacont = contenido de la app de Alma Studio
 let regAbierto = null, masAbierto = false, animar = false;
 ui.sub = ui.sub || {}; ui.filtro = ui.filtro || {}; ui.banco = {tipo: "Ganchos", pilar: "Todos", q: "", fav: false, n: 60};
 const REDES = ["Instagram", "TikTok", "YouTube", "LinkedIn"];
@@ -1284,7 +1284,8 @@ const metaSync = () => { try { return JSON.parse(localStorage.getItem(SYNC_K) ||
 const ponMeta = m => { try { localStorage.setItem(SYNC_K, JSON.stringify({...metaSync(), ...m})); } catch {} };
 const confSync = () => { let c = {}; try { c = JSON.parse(localStorage.getItem(CONF_K) || "{}"); } catch {} const g = window.HUB_CONFIG || {};
   return {url: c.url || g.supabaseUrl || "", key: c.key || g.supabaseKey || ""}; };
-function marcarCambio() { ponMeta({sucio: true}); if (sync.user) { clearTimeout(sync.t); sync.t = setTimeout(() => sincronizar(), 2500); } }
+let cambiosDb = 0;
+function marcarCambio() { cambiosDb++; ponMeta({sucio: true}); if (sync.user) { clearTimeout(sync.t); sync.t = setTimeout(() => sincronizar(), 900); } }
 function fusionar(rem, loc) {
   const conId = a => a.every(x => x && typeof x === "object" && "id" in x);
   if (Array.isArray(rem) && Array.isArray(loc)) { if (conId(rem) && conId(loc)) { const m = new Map(rem.map(x => [x.id, x])); loc.forEach(x => m.set(x.id, x)); return [...m.values()]; } return loc; }
@@ -1295,15 +1296,16 @@ function cargarLib() {
   if (window.supabase) return Promise.resolve();
   return new Promise((ok, mal) => { const s = document.createElement("script"); s.src = "lib/supabase.js"; s.onload = ok; s.onerror = mal; document.head.append(s); });
 }
+const llegoAviso = rev => { if (!rev || rev !== metaSync().rev) sincronizar(); };
 async function iniciarSync() {
   const {url, key} = confSync(); if (!url || !key) { sync.estado = "sin-config"; return; }
   try {
     await cargarLib();
     sync.cli = supabase.createClient(url, key, {auth: {persistSession: true, autoRefreshToken: true, storageKey: "hub-auth"}});
     const {data} = await sync.cli.auth.getSession(); sync.user = data.session?.user || null;
-    sync.cli.auth.onAuthStateChange((_e, s) => { const antes = sync.user; sync.user = s?.user || null; if (sync.user && !antes) sincronizar(); if (actual === "ajustes") pintar(); });
+    sync.cli.auth.onAuthStateChange((_e, s) => { const antes = sync.user; sync.user = s?.user || null; ENLACE.conectar(sync.cli, sync.user, llegoAviso); if (sync.user && !antes) sincronizar(); if (actual === "ajustes") pintar(); });
     sync.estado = sync.user ? "lista" : "sin-sesion";
-    if (sync.user) sincronizar();
+    ENLACE.conectar(sync.cli, sync.user, llegoAviso); if (sync.user) sincronizar();
   } catch (e) { sync.estado = "error"; sync.msg = "No se pudo conectar con Supabase"; console.warn(e); }
   if (actual === "ajustes") pintar();
 }
@@ -1335,34 +1337,55 @@ function fusionar3(base, rem, loc) {
   if (esObj(rem) && esObj(loc)) { const b = esObj(base) ? base : {}, o = {}; for (const k of new Set([...Object.keys(rem), ...Object.keys(loc)])) { const v = k in loc ? (k in rem ? fusionar3(b[k], rem[k], loc[k]) : (k in b && igualJ(loc[k], b[k]) ? undefined : loc[k])) : (k in b && igualJ(rem[k], b[k]) ? undefined : rem[k]); if (v !== undefined) o[k] = v; } return o; }
   return loc; }
 async function sincronizar(manual) {
-  if (!sync.cli || !sync.user || sync.ocupado || !navigator.onLine) return;
+  if (!sync.cli || !sync.user || !navigator.onLine) return;
+  if (sync.ocupado) { sync.otra = true; return; }
   if (!manual && escribiendo()) { clearTimeout(sync.t); sync.t = setTimeout(() => sincronizar(), 3000); return; } // no traer cambios mientras escribe
-  sync.ocupado = true; const previo = sync.estado; sync.estado = "sincronizando"; pintarSync();
+  sync.ocupado = true; sync.otra = false; const previo = sync.estado, uidS = sync.user.id, T = () => sync.cli.from("hub_datos");
   try {
-    const m = metaSync();
-    const {data: fila, error} = await sync.cli.from("hub_datos").select("datos, actualizado").eq("user_id", sync.user.id).maybeSingle();
-    if (error) throw error;
-    let subir = !!m.sucio || !fila;
-    if (fila && fila.actualizado !== m.rev) {
-      const remoto = fila.datos || {}, antes = JSON.stringify(db);
-      if (m.sucio) { const bj = await baseLeer(), base = bj ? JSON.parse(bj) : null; await seguroAntes(antes, "antes de unir con otro dispositivo");
-        db = Object.assign(VACIO(), base ? fusionar3(base, remoto, JSON.parse(antes)) : fusionarSinBase(remoto, JSON.parse(antes))); subir = true; }
-      else { await seguroAntes(antes, "antes de traer cambios de otro dispositivo"); db = Object.assign(VACIO(), remoto); try { localStorage.setItem(CLAVE, JSON.stringify(db)); } catch {} ponMeta({rev: fila.actualizado}); await baseGuardar(JSON.stringify(remoto)); }
-      if ($modal.hidden && !escribiendo()) pintar();
+    for (let i = 0; ; i++) {
+      // 1. pregunta ligera: ¿cambió algo en la cuenta?
+      const {data: ver, error: e0} = await T().select("actualizado").eq("user_id", uidS).maybeSingle(); if (e0) throw e0;
+      let m = metaSync(), sucio = !!m.sucio, rev = ver?.actualizado, bj = null;
+      if (ver && rev === m.rev && !sucio) break;
+      if (sync.estado !== "sincronizando") { sync.estado = "sincronizando"; pintarSync(); }
+      bj = await baseLeer(); let enCuenta = ver && rev === m.rev && bj ? JSON.parse(bj) : null;
+      if (ver && !enCuenta) {
+        // 2. alguien más guardó: traerlo y unirlo con lo de aquí
+        const {data: fila, error} = await T().select("datos, actualizado").eq("user_id", uidS).maybeSingle(); if (error) throw error; if (!fila) throw new Error("No se encontraron tus datos en la cuenta");
+        const v0 = cambiosDb; enCuenta = fila.datos || {}; rev = fila.actualizado;
+        if (rev !== m.rev) {
+          await seguroAntes(JSON.stringify(db), sucio ? "antes de unir con otro dispositivo" : "antes de traer cambios de otro dispositivo");
+          sucio = sucio || cambiosDb !== v0 || !!metaSync().sucio; // lo que se tocó mientras llegaba la respuesta también cuenta
+          const antes = JSON.stringify(db), traido = JSON.parse(JSON.stringify(enCuenta));
+          db = Object.assign(VACIO(), !sucio ? traido : bj ? fusionar3(JSON.parse(bj), traido, JSON.parse(antes)) : fusionarSinBase(traido, JSON.parse(antes)));
+          guardaLS(); if (!igualJ(JSON.parse(antes), db)) pintarLlegado();
+          if (!sucio) { await baseGuardar(JSON.stringify(enCuenta)); ponMeta({rev}); }
+        }
+      }
+      if (ver && !sucio && !metaSync().sucio) { if (!bj) await baseGuardar(JSON.stringify(enCuenta)); break; }
+      // 3. subir lo de aquí, solo si nadie guardó entre medias
+      const v = cambiosDb, foto = JSON.stringify(db); let nuevaRev = rev;
+      if (!ver || !igualJ(JSON.parse(foto), enCuenta)) {
+        const datos = {datos: JSON.parse(foto), actualizado: new Date().toISOString()};
+        const r = ver && i < 5 ? await T().update(datos).eq("user_id", uidS).eq("actualizado", rev).select("actualizado") : await T().upsert({user_id: uidS, ...datos}).select("actualizado");
+        if (r.error) throw r.error; if (!r.data?.length) continue; nuevaRev = r.data[0].actualizado;
+      }
+      guardaLS(); await baseGuardar(foto); ponMeta({rev: nuevaRev, sucio: cambiosDb !== v}); if (nuevaRev !== rev) ENLACE.avisar(nuevaRev);
+      break;
     }
-    if (subir) {
-      const ahora = new Date().toISOString();
-      const {error: e2} = await sync.cli.from("hub_datos").upsert({user_id: sync.user.id, datos: db, actualizado: ahora});
-      if (e2) throw e2;
-      try { localStorage.setItem(CLAVE, JSON.stringify(db)); } catch {}
-      ponMeta({rev: ahora, sucio: false}); await baseGuardar(JSON.stringify(db));
-    } else if (fila && !(await baseLeer())) await baseGuardar(JSON.stringify(fila.datos || {}));
     ponMeta({ultima: new Date().toISOString()}); sync.estado = "lista"; sync.msg = "";
-    if (actual === "inicio" && previo !== "lista" && $modal.hidden) pintar();
-    if (manual) aviso("Sincronizado ✓");
+    if (actual === "inicio" && previo !== "lista" && previo !== "sincronizando" && $modal.hidden && !escribiendo()) pintar();
+    if (manual === true) aviso("Sincronizado ✓");
   } catch (e) { sync.estado = "error"; sync.msg = traducir(e.message || e.code || "Error al sincronizar"); console.warn(e); }
-  sync.ocupado = false; pintarSync();
+  sync.ocupado = false; if (sync.estado !== previo || manual) pintarSync();
+  if (sync.estado === "lista" && (sync.otra || metaSync().sucio)) { clearTimeout(sync.t); sync.t = setTimeout(() => sincronizar(), sync.otra ? 60 : 900); }
 }
+// Dos pestañas del Hub abiertas a la vez comparten lo guardado: si una cambia algo, la otra lo toma al momento
+// repintar por cambios que llegan de fuera: nunca en medio de un arrastre ni encima de lo que se escribe
+function pintarLlegado() { clearTimeout(pintarLlegado.t); if (document.querySelector(".sortable-chosen,.sortable-ghost") || escribiendo()) { pintarLlegado.t = setTimeout(pintarLlegado, 700); return; } if ($modal.hidden) pintar(); }
+const guardaLS = () => { try { localStorage.setItem(CLAVE, JSON.stringify(db)); } catch {} };
+addEventListener("storage", e => { if (e.key !== CLAVE || !e.newValue) return;
+  try { const mio = JSON.stringify(db), n = JSON.parse(e.newValue); db = Object.assign(VACIO(), mio === e.oldValue || !e.oldValue ? n : fusionar3(JSON.parse(e.oldValue), n, JSON.parse(mio))); pintarLlegado(); } catch (err) { console.warn(err); } });
 function traducir(m = "") {
   if (/Invalid login/i.test(m)) return "Email o contraseña incorrectos";
   if (/not confirmed/i.test(m)) return "Tu email aún no está confirmado. Pega en Supabase el arreglo que te pasé (supabase-arreglo.sql) o desactiva «Confirm email».";
@@ -1421,8 +1444,9 @@ Object.assign(FORM, {
 });
 document.addEventListener("click", e => { const b = e.target.closest("[data-form=sync-login] button[name=modo]"); if (b) b.form.dataset.modo = b.value; }, true);
 addEventListener("online", () => sincronizar());
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") sincronizar(); });
-setInterval(() => { if (document.visibilityState === "visible") sincronizar(); }, 30000);
+// al salir de la app se sube lo pendiente; al volver se revisa; y con la app a la vista, cada 10 s (solo pregunta si hubo cambios)
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") sincronizar(); else if (metaSync().sucio) sincronizar("salir"); });
+setInterval(() => { if (document.visibilityState === "visible") sincronizar(); }, 10000);
 addEventListener("pageshow", () => sincronizar());
 addEventListener("focus", () => sincronizar());
 
@@ -3440,12 +3464,6 @@ const ALMA_MARCA = {
   colores: "Crema #FFFEF7, rosa #FF8FB8, vino #7B1E3A, marino #14213D y amarillo #FFE98A",
   contacto: ""
 };
-const ALMA_LANZ = [
-  ["Fundamentos", ["Aprobar misión, visión, valores y cliente ideal", "Definir planes y precios finales", "Diseñar logo y manual de marca de Alma Studio", "Registrar dominio y correo profesional", "Crear Instagram, TikTok y LinkedIn de la agencia", "Armar portafolio con tus casos UGC y de marca", "Plantilla de propuesta comercial", "Plantilla de contrato de servicios", "Formulario de brief para clientes nuevos"]],
-  ["Legal y dinero", ["Asesoría con contador: RUT, régimen y facturación", "Cuenta para cobros internacionales (PayPal, Wise o similar)", "Definir políticas de pago (anticipo, fechas, mora)", "Separar finanzas de la agencia y personales"]],
-  ["Primeros clientes", ["Lista de 30 prospectos ideales", "Ofrecer 3 cupos piloto con precio de lanzamiento", "Conseguir 3 testimonios", "Publicar el primer caso de éxito", "Pedir referidos a cada cliente feliz"]],
-  ["Crecer", ["Publicar contenido de la agencia 3 veces por semana", "Alianzas con fotógrafos, diseñadores y desarrolladores", "Documentar procesos para delegar", "Sumar un freelancer o practicante", "Llegar a la meta de ingreso mensual"]]
-];
 const ALMA_ONB = ["Contrato firmado", "Anticipo o primer pago recibido", "Brief completado", "Accesos a redes y Meta Business", "Reunión de arranque", "Auditoría inicial", "Estrategia y calendario del primer mes aprobados", "Grupo de comunicación creado"];
 const almaC = () => { const A = db.alma ||= {}; A.marca ||= {...ALMA_MARCA}; A.planes ||= ALMA_PLANES.map(p => ({...p})); A.lanz ||= {}; A.meta ||= {mrr: 3000, mon: "USD", clientes: 6}; return A; };
 const planDe = id => almaC().planes.find(p => p.id === id);
@@ -3463,6 +3481,8 @@ Object.assign(DEF, {
     F("tipo", "Tipo", "sel", {o: ["Contenido", "Diseño", "Reunión", "Reporte", "Publicidad", "Administrativo", "Ventas", "Otro"]}), F("hecha", "Hecha", "check")]},
   almapagos: {uno: "cobro", tit: "concepto", campos: [F("concepto", "Concepto", "text", {req: 1, full: 1}), F("cliente", "Cliente", "sel", {o: () => ["", ...col("agencia").map(c => c.cliente)]}), F("m", "Monto", "num", {req: 1}),
     F("mon", "Moneda", "sel", {o: () => monOpc()}), F("fecha", "Fecha de cobro", "date"), F("estado", "Estado", "sel", {o: ["Pendiente", "Pagado"]})]},
+  almacont: {uno: "pieza de Alma", tit: "t", campos: [F("t", "Título", "text", {req: 1, full: 1}), F("cliente", "Cliente", "sel", {o: () => ["", ...col("agencia").map(c => c.cliente)]}), F("formato", "Formato", "sel", {o: ["Reel", "Carrusel", "Historia", "Publicación", "Video UGC", "Anuncio"]}),
+    F("etapa", "Etapa", "sel", {o: ["Idea", "Guion", "Producción", "Aprobación", "Programado", "Publicado"]}), F("fecha", "Se publica", "date"), F("gancho", "Gancho", "text", {full: 1}), F("guion", "Guion o texto", "area", {full: 1}), F("nota", "Notas y enlaces", "area", {full: 1})]},
   almaherr: {uno: "herramienta", tit: "n", campos: [F("n", "Herramienta", "text", {req: 1}), F("m", "Costo", "num"), F("mon", "Moneda", "sel", {o: () => monOpc()}), F("ciclo", "Cada", "sel", {o: ["Mes", "Año"]}), F("para", "Para qué la uso", "text", {full: 1})]}
 });
 const cliDe = n => col("agencia").find(c => c.cliente === n);
@@ -3473,8 +3493,8 @@ function almaStats() {
   const pagos = col("almapagos"), pend = pagos.filter(p => p.estado !== "Pagado"), venc = pend.filter(p => p.fecha && p.fecha < hoy());
   const herr = col("almaherr").reduce((s, h) => s + conv(+h.m || 0, h.mon) / (h.ciclo === "Año" ? 12 : 1), 0);
   const mes = hoy().slice(0, 7), cobradoMes = pagos.filter(p => p.estado === "Pagado" && (p.fecha || "").startsWith(mes)).reduce((s, p) => s + conv(p.m, p.mon), 0);
-  const lz = ALMA_LANZ.flatMap(([f, ts]) => ts.map((t, i) => `${f}|${i}`)), lzOk = lz.filter(k => A.lanz[k]).length;
-  return {cs, act, mrr, pipe, pend, venc, herr, cobradoMes, lz: lz.length, lzOk, metaMrr: conv(A.meta.mrr, A.meta.mon)};
+  const R = RUTA.resumen(A);
+  return {cs, act, mrr, pipe, pend, venc, herr, cobradoMes, lz: R.total, lzOk: R.ok, lzSig: R.sig, lzF: R.F, metaMrr: conv(A.meta.mrr, A.meta.mon)};
 }
 function vAlma() {
   const S = ["Resumen", "Clientes", "Tareas", "Planes y precios", "Cobros", "Marca", "Lanzamiento"], s = subDe("agencia", S), A = almaC(), st = almaStats();
@@ -3487,12 +3507,14 @@ function vAlma() {
   if (s === "Resumen") {
     const tareas = col("almatareas").filter(t => !t.hecha).sort((a, b) => (a.fecha || "9").localeCompare(b.fecha || "9")).slice(0, 8);
     const seg = st.cs.filter(x => x.seguimiento && !["Terminado"].includes(x.estado) && x.seguimiento <= masDias(hoy(), 3)).sort((a, b) => a.seguimiento.localeCompare(b.seguimiento));
-    c = `<section class="t s4 am"><h2>🚀 Lanzamiento</h2><p class="num" style="font-family:Fredoka;font-size:2.2rem">${pct(st.lzOk, st.lz)}%</p><div class="barra-p"><div style="width:${pct(st.lzOk, st.lz)}%"></div></div><p class="sub">${st.lzOk} de ${st.lz} pasos. Siguiente: ${esc(ALMA_LANZ.flatMap(([f, ts]) => ts.map((t, i) => [f + "|" + i, t])).find(([k]) => !A.lanz[k])?.[1] || "¡todo listo! 🎉")}</p><button class="btn mini" data-act="sub" data-s="agencia" data-id="Lanzamiento">Ver hoja de ruta</button></section>
+    c = `<section class="t s4 am"><h2>🚀 Lanzamiento</h2><p class="num" style="font-family:Fredoka;font-size:2.2rem">${pct(st.lzOk, st.lz)}%</p><div class="barra-p"><div style="width:${pct(st.lzOk, st.lz)}%"></div></div><p class="sub">${st.lzOk} de ${st.lz} pasos. Siguiente: ${esc(st.lzSig?.t || (st.lz ? "¡todo listo! 🎉" : "añade tu primer paso"))}</p><button class="btn mini" data-act="sub" data-s="agencia" data-id="Lanzamiento">Ver hoja de ruta</button></section>
       <section class="t s4 ro"><h2>📞 Seguimientos</h2><ul class="lista">${seg.map(x => `<li><span class="chip ${x.seguimiento < hoy() ? "vi" : ""}">${x.seguimiento < hoy() ? "Atrasado" : fCorta(x.seguimiento)}</span><button class="txt enlace-n" data-act="alma-cli" data-id="${x.id}"><b>${esc(x.cliente)}</b><br><span class="sub">${esc(x.siguiente || x.estado)}</span></button></li>`).join("") || `<li class="vacio">Sin seguimientos para estos días</li>`}</ul></section>
       <section class="t s4"><h2>💸 Cobros pendientes</h2><ul class="lista">${st.pend.slice(0, 6).map(p => `<li><span class="chip ${p.fecha && p.fecha < hoy() ? "vi" : ""}">${p.fecha ? fCorta(p.fecha) : "—"}</span><span class="txt">${esc(p.concepto)}<br><span class="sub">${esc(p.cliente || "")}</span></span><span class="der">${dinero(p.m, p.mon)}</span>${check("alma-pagado", p.id, false)}</li>`).join("") || `<li class="vacio">Nada pendiente</li>`}</ul></section>
       <section class="t s7"><h2>✅ Próximas tareas ${btnNuevo("almatareas", "+ Tarea", "mini")}</h2><ul class="lista">${tareas.map(filaAlmaT).join("") || `<li class="vacio">Sin tareas pendientes</li>`}</ul></section>
       <section class="t s5"><h2>Embudo de clientes</h2>${ALMA_ETAPAS.map(e => { const n = st.cs.filter(x => x.estado === e).length; return `<div class="cat-fila"><div class="top"><span>${e}</span><span>${n}</span></div><div class="barra-p"><div style="width:${pct(n, st.cs.length || 1)}%"></div></div></div>`; }).join("")}
         <p class="sub" style="margin-top:8px">Tasa de cierre: ${pct(st.cs.filter(x => ["Activo", "En pausa", "Terminado"].includes(x.estado)).length, st.cs.length)}% · Costos de herramientas: ${dinero(st.herr)}/mes · Margen estimado: ${dinero(st.mrr - st.herr)}/mes</p></section>
+      <section class="t s7"><h2>🎬 Contenido de clientes ${btnNuevo("almacont", "+ Pieza", "mini")}</h2><ul class="lista">${col("almacont").filter(x => x.etapa !== "Publicado").sort((a, b) => (a.fecha || "9").localeCompare(b.fecha || "9")).slice(0, 8).map(x => `<li><span class="chip ${x.fecha && x.fecha < hoy() ? "vi" : ""}">${x.fecha ? fCorta(x.fecha) : "Sin fecha"}</span><button class="txt enlace-n" data-act="reg-abrir" data-c="almacont" data-id="${x.id}"><b>${esc(x.t)}</b><br><span class="sub">${[x.etapa || "Idea", x.formato, x.cliente].filter(Boolean).map(esc).join(" · ")}</span></button></li>`).join("") || `<li class="vacio">Sin piezas en marcha</li>`}</ul></section>
+      <section class="t s5 ro"><h2>💌 Propuestas</h2><ul class="lista">${(A.propuestas || []).filter(x => ["Enviada", "Borrador", ""].includes(x.estado || "")).slice(0, 6).map(x => `<li><span class="chip ${x.estado === "Enviada" ? "vi" : ""}">${esc(x.estado || "Borrador")}</span><span class="txt">${esc(x.cliente || "Sin cliente")}${x.vence ? `<br><span class="sub">Vence ${fCorta(x.vence)}</span>` : ""}</span></li>`).join("") || `<li class="vacio">Sin propuestas abiertas</li>`}</ul><p class="sub">Se preparan en la app de Alma Studio.</p></section>
       <section class="t s12"><h2>Ingresos de la agencia</h2><div class="fig" style="min-height:220px"><canvas id="ch-alma"></canvas></div></section>`;
   } else if (s === "Clientes") {
     c = `<section class="t s12"><h2>Clientes y prospectos ${btnNuevo("agencia", "+ Cliente o lead", "mini")}</h2><p class="sub">Arrastra las tarjetas entre etapas. Toca una para ver su ficha completa.</p>
@@ -3517,8 +3539,7 @@ function vAlma() {
     c = `<section class="t s12 cr"><h2>Identidad de Alma Studio</h2><p class="sub">Te dejé una propuesta basada en tu perfil (UGC, marketing digital, IA y tecnología). Edítala hasta que te represente.</p>
       <form class="f fg" data-form="alma-marca">${campos.map(([k, l, r]) => `<label class="campo ${r > 1 ? "full" : ""}">${l}${r > 1 ? `<textarea name="${k}" rows="${r}">${esc(M[k] || "")}</textarea>` : `<input name="${k}" value="${esc(M[k] || "")}">`}</label>`).join("")}
       <div class="fila-btn full"><button class="btn am">Guardar</button><button type="button" class="btn cl" data-act="alma-propuesta" data-id="">📄 Ver presentación de la agencia</button></div></form></section>`; }
-  else c = `<section class="t s12"><h2>Hoja de ruta para lanzar Alma Studio</h2><div class="lanz">${ALMA_LANZ.map(([f, ts]) => { const ok = ts.filter((_, i) => A.lanz[f + "|" + i]).length; return `<div class="lanz-f"><h3>${f} <span class="chip ${ok === ts.length ? "vi" : "am"}">${ok}/${ts.length}</span></h3><ul class="lista">${ts.map((t, i) => `<li class="${A.lanz[f + "|" + i] ? "hecha" : ""}">${check("alma-lanz", f + "|" + i, A.lanz[f + "|" + i])}<span class="txt">${esc(t)}</span></li>`).join("")}</ul></div>`; }).join("")}</div>
-      <p class="sub">Para temas legales y tributarios consulta con un contador: depende de si facturas desde Colombia o México.</p></section>`;
+  else c = vRuta();
   return hero + subtabs("agencia", S) + c;
 }
 const filaAlmaT = t => `<li class="${t.hecha ? "hecha" : ""}">${check("alma-t", t.id, t.hecha)}<span class="txt">${esc(t.t)}<br><span class="sub">${[t.cliente, t.tipo, t.fecha ? (t.fecha < hoy() && !t.hecha ? "⚠ " : "") + fCorta(t.fecha) + (t.hora ? " " + t.hora : "") : ""].filter(Boolean).map(esc).join(" · ")}</span></span><button class="x" data-act="reg-abrir" data-c="almatareas" data-id="${t.id}">✎</button></li>`;
@@ -3562,6 +3583,7 @@ function eventosAlma() {
   col("almatareas").forEach(t => { if (!t.fecha || t.hecha) return; const ini = t.hora ? new Date(`${t.fecha}T${t.hora}`) : fecha(t.fecha), fin = new Date(ini); if (t.hora) fin.setHours(fin.getHours() + 1); else fin.setDate(fin.getDate() + 1);
     ev.push({id: `x|almatareas|${t.id}|fecha`, title: `✨ ${t.t}${t.cliente ? " · " + t.cliente : ""}`, start: ini, end: fin, allDay: !t.hora, backgroundColor: PAL.vi, textColor: PAL.cr}); });
   col("agencia").forEach(c => { if (!c.seguimiento || c.estado === "Terminado") return; const f2 = fecha(c.seguimiento); f2.setDate(f2.getDate() + 1); ev.push({id: `x|agencia|${c.id}|seguimiento`, title: `📞 ${c.cliente}: ${c.siguiente || "seguimiento"}`, start: fecha(c.seguimiento), end: f2, allDay: true, backgroundColor: PAL.ro, textColor: PAL.ma}); });
+  col("almacont").forEach(x => { if (!x.fecha || x.etapa === "Publicado") return; const f2 = fecha(x.fecha); f2.setDate(f2.getDate() + 1); ev.push({id: `x|almacont|${x.id}|fecha`, title: `🎬 ${x.t}${x.cliente ? " · " + x.cliente : ""}`, start: fecha(x.fecha), end: f2, allDay: true, backgroundColor: PAL.am, textColor: PAL.ma}); });
   return ev;
 }
 function finanzasAlma(quiero) { col("almapagos").forEach(p => { if (p.estado === "Pagado" && +p.m > 0) quiero.set("alma:" + p.id, {tipo: "ingreso", c: `Alma Studio: ${p.concepto}${p.cliente ? " (" + p.cliente + ")" : ""}`, m: +p.m, mon: p.mon || monBase(), cat: "Agencia", d: p.fecha || hoy()}); }); }
@@ -3573,7 +3595,12 @@ Object.assign(ACT, {
   "alma-t": el => { const t = porId(col("almatareas"), el.dataset.id); if (t) t.hecha = !t.hecha; },
   "alma-tf": el => { ui.almaTF = el.dataset.id; },
   "alma-pagado": el => { const p = porId(col("almapagos"), el.dataset.id); if (p) { p.estado = p.estado === "Pagado" ? "Pendiente" : "Pagado"; if (p.estado === "Pagado") { p.fecha ||= hoy(); aviso("¡Cobrado! Pasó a Finanzas 💸"); } } },
-  "alma-lanz": el => { const A = almaC(); A.lanz[el.dataset.id] = !A.lanz[el.dataset.id]; if (A.lanz[el.dataset.id]) fiesta(30); },
+  "alma-lanz": el => { if (RUTA.marcar(almaC(), el.dataset.id)?.ok) fiesta(30); },
+  "ruta-ed": () => { ui.rutaEd = !ui.rutaEd; },
+  "ruta-px": el => { const des = RUTA.borrarPaso(almaC(), el.dataset.id); avisoDes("Paso borrado", des); },
+  "ruta-fx": el => { const f = st0().find(x => x.id === el.dataset.id); if (!f) return; if (f.total && !el.dataset.seg) { el.dataset.seg = 1; el.textContent = `¿Borrar con ${f.total} paso${f.total === 1 ? "" : "s"}?`; setTimeout(() => { if (el.isConnected) { delete el.dataset.seg; el.textContent = "Borrar fase"; } }, 3500); return false; } avisoDes("Fase borrada", RUTA.borrarFase(almaC(), f.id)); },
+  "ruta-fm": el => { const F = st0(), i = F.findIndex(x => x.id === el.dataset.id); RUTA.moverFase(almaC(), el.dataset.id, i + +el.dataset.d); },
+  "ruta-ini": () => { RUTA.reiniciar(almaC()); },
   "alma-plan-ed": el => { ui.almaPlanEd = el.dataset.id; setTimeout(() => document.querySelector("[data-form=alma-plan]")?.scrollIntoView({behavior: "smooth"}), 50); },
   "alma-plan-nuevo": () => { ui.almaPlanEd = "nuevo"; setTimeout(() => document.querySelector("[data-form=alma-plan]")?.scrollIntoView({behavior: "smooth"}), 50); },
   "alma-plan-cerrar": () => { ui.almaPlanEd = null; },
@@ -3584,7 +3611,28 @@ Object.assign(ACT, {
       col("almapagos").push({id: uid(), concepto: `Mensualidad ${fecha(hoy()).toLocaleDateString("es", {month: "long"})}`, cliente: c.cliente, m, mon: +c.fee ? c.mon || monBase() : almaC().planes.find(p => p.n === c.plan)?.mon, fecha: `${mes}-05`, estado: "Pendiente"}); n++; });
     aviso(n ? `${n} cobro${n > 1 ? "s" : ""} creado${n > 1 ? "s" : ""}` : "No hay clientes activos con fee o ya están creados"); }
 });
+const st0 = () => RUTA.fases(almaC());
+let desRuta = null; // para deshacer el último borrado de la hoja de ruta
+const avisoDes = (t, fn) => { desRuta = {t, fn}; clearTimeout(avisoDes.t); avisoDes.t = setTimeout(() => { if (!desRuta) return; desRuta = null; document.querySelector(".ruta-des")?.remove(); }, 12000); };
+ACT["ruta-des"] = () => { desRuta?.fn(); desRuta = null; aviso("Recuperado ✓"); };
+document.addEventListener("change", e => { const {rutaP, rutaF} = e.target.dataset || {}; if (!rutaP && !rutaF) return; const r = rutaP ? RUTA.texto(almaC(), rutaP, e.target.value) : RUTA.nombreFase(almaC(), rutaF, e.target.value); if (r) { e.target.value = rutaP ? r.t : r.n; guardar(); } });
+document.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && (e.target.dataset?.rutaP || e.target.dataset?.rutaF)) { e.preventDefault(); e.target.blur(); } });
+function vRuta() {
+  const F = st0(), ed = !!ui.rutaEd;
+  return `<section class="t s12 ruta-al ${ed ? "ed" : ""}"><h2>Hoja de ruta para lanzar Alma Studio <button class="btn mini ${ed ? "" : "am"}" data-act="ruta-ed">${ed ? "✓ Listo" : "✎ Editar"}</button></h2>
+    ${ed ? `<p class="sub">Toca un texto para cambiarlo. Arrastra ⠿ para reordenar o pasar un paso a otra fase. Se ve igual en la app de Alma Studio.</p>` : ""}
+    ${desRuta ? `<p class="ruta-des"><span>${desRuta.t}</span><button class="btn mini cl" data-act="ruta-des">Deshacer</button></p>` : ""}
+    <div class="lanz">${F.map((f, k) => `<div class="lanz-f">${ed ? `<div class="ruta-fn"><input value="${esc(f.n)}" data-ruta-f="${f.id}" aria-label="Nombre de la fase"><span class="chip am">${f.ok}/${f.total}</span></div><div class="ruta-fb"><button class="btn cl mini" data-act="ruta-fm" data-id="${f.id}" data-d="-1" ${k ? "" : "disabled"} aria-label="Mover la fase antes">←</button><button class="btn cl mini" data-act="ruta-fm" data-id="${f.id}" data-d="1" ${k < F.length - 1 ? "" : "disabled"} aria-label="Mover la fase después">→</button><button class="btn peligro mini" data-act="ruta-fx" data-id="${f.id}">Borrar fase</button></div>`
+      : `<h3>${esc(f.n)} <span class="chip ${f.total && f.ok === f.total ? "vi" : "am"}">${f.ok}/${f.total}</span></h3>`}
+      <ul class="lista" ${ed ? `data-ruta-l="${f.id}"` : ""}>${f.pasos.map(p => `<li class="${p.ok ? "hecha" : ""}" data-id="${p.id}">${ed ? `<span class="asa" aria-hidden="true">⠿</span>` : ""}${check("alma-lanz", p.id, p.ok)}${ed ? `<textarea rows="1" class="txt" data-ruta-p="${p.id}" aria-label="Paso">${esc(p.t)}</textarea><button class="x" data-act="ruta-px" data-id="${p.id}" aria-label="Borrar paso">✕</button>` : `<span class="txt">${esc(p.t)}</span>`}</li>`).join("")}</ul>
+      ${ed ? `<form class="f" data-form="ruta-p" data-id="${f.id}"><input name="t" placeholder="Nuevo paso" aria-label="Nuevo paso en ${esc(f.n)}" required><button class="btn mini">+</button></form>` : f.total ? "" : `<p class="vacio">Sin pasos todavía</p>`}</div>`).join("")}
+      ${ed ? `<form class="lanz-f nueva" data-form="ruta-f"><label class="campo">Nueva fase<input name="t" placeholder="Ej.: Día del lanzamiento" required></label><button class="btn mini">+ Añadir fase</button></form>` : ""}</div>
+    ${F.length ? "" : `<p class="vacio">Tu hoja de ruta está vacía.</p><button class="btn cl mini" data-act="ruta-ini">Volver a poner los pasos iniciales</button>`}
+    <p class="sub">Para temas legales y tributarios consulta con un contador: depende de si facturas desde Colombia o México.</p></section>`;
+}
 Object.assign(FORM, {
+  "ruta-p": (d, f) => { RUTA.nuevoPaso(almaC(), f.dataset.id, d.t); setTimeout(() => document.querySelector(`[data-form="ruta-p"][data-id="${CSS.escape(f.dataset.id)}"] input`)?.focus({preventScroll: true}), 0); },
+  "ruta-f": d => { RUTA.nuevaFase(almaC(), d.t); },
   "alma-marca": d => { Object.assign(almaC().marca, d); aviso("Identidad guardada ✨"); },
   "alma-meta": d => { almaC().meta = {mrr: +d.mrr || 0, mon: d.mon, clientes: +d.clientes || 0}; aviso("Metas guardadas"); },
   "alma-plan": (d, f) => { const A = almaC(), id = f.dataset.id, v = {n: d.n.trim(), lema: d.lema.trim(), precio: +d.precio || 0, mon: d.mon, tipo: d.tipo, incluye: d.incluye, ideal: d.ideal.trim()};
@@ -3592,6 +3640,9 @@ Object.assign(FORM, {
   "alma-t": d => { col("almatareas").push({id: uid(), creado: hoy(), t: d.t.trim(), cliente: d.cliente || "", fecha: d.fecha || "", hora: "", tipo: "", hecha: false}); }
 });
 MONTAR.agencia = () => {
+  document.querySelectorAll("textarea[data-ruta-p]").forEach(t => { const a = () => { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; }; a(); t.addEventListener("input", a); });
+  if (window.Sortable) document.querySelectorAll("[data-ruta-l]").forEach(l => Sortable.create(l, {group: "ruta", handle: ".asa", animation: 160, ghostClass: "fantasma",
+    onEnd: ev => { if (ev.from === ev.to && ev.oldIndex === ev.newIndex) return; RUTA.moverPaso(almaC(), ev.item.dataset.id, ev.to.dataset.rutaL, ev.newIndex); guardar(); setTimeout(pintar, 0); }}));
   if (window.Sortable) document.querySelectorAll("[data-alma-etapa]").forEach(l => Sortable.create(l, {group: "alma", animation: 160, ghostClass: "fantasma", delay: 120, delayOnTouchOnly: true,
     onEnd: ev => { const x = porId(col("agencia"), ev.item.dataset.id), e = ev.to.dataset.almaEtapa; if (x && x.estado !== e) { const antes = x.estado; x.estado = e; if (e === "Activo" && antes !== "Activo") { x.inicio ||= hoy(); fiesta(); } guardar(); pintar(); } }}));
   if (document.getElementById("ch-alma") && window.Chart) { const ms = Array.from({length: 6}, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 5 + i); return d.toISOString().slice(0, 7); });
@@ -4398,7 +4449,7 @@ Object.assign(ACT, {
     if (actual === "agenda") { guardar(); const l = document.getElementById("lado-agenda"); if (l) l.outerHTML = ladoAgenda(); try { ec?.setOption("events", [...evVis(masDias(ui.dia, -120), masDias(ui.dia, 400)).map(aEc), ...eventosExtra()]); } catch {} return false; } }
 });
 // --- Buscador global ---
-const COL_SEC = {contenido: "redes", metricas: "redes", productos: "redes", ventas: "redes", banco: "redes", colabs: "colabs", tarifas: "colabs", agencia: "agencia", servicios: "agencia", almatareas: "agencia", almapagos: "agencia", almaherr: "agencia",
+const COL_SEC = {contenido: "redes", metricas: "redes", productos: "redes", ventas: "redes", banco: "redes", colabs: "colabs", tarifas: "colabs", agencia: "agencia", servicios: "agencia", almatareas: "agencia", almacont: "agencia", almapagos: "agencia", almaherr: "agencia",
   capitulos: "libro", personajes: "libro", linea: "libro", mundo: "libro", libros: "lecturas", citas: "salud", medicamentos: "salud", registros: "salud", contactos: "salud", cursos: "cursos", viajes: "viajes", vlugares: "viajes", vreservas: "viajes", vgastos: "viajes", vfotos: "viajes", vtracks: "viajes",
   materias: "uni", evals: "uni", volorgs: "vol", volproy: "vol", voltareas: "vol", volhoras: "vol", recetas: "casa", notas: "ideas", entrenos: "gym", inversiones: "finanzas", metasahorro: "finanzas"};
 const SEC_N = Object.fromEntries(SECC.map(s => [s[0], s[2] + " " + s[1]]));
@@ -4931,7 +4982,7 @@ addEventListener("message", e => {
 const TIPOS_CAL = {Eventos: ["📅", "#14213D", "#FFFEF7"], Tareas: ["✅", "#FFE98A", "#14213D"], Contenido: ["🎬", "#FF8FB8", "#14213D"], Marca: ["🤝", "#7B1E3A", "#FFFEF7"],
   Metas: ["🎯", "#F4E4E9", "#7B1E3A"], Estudio: ["🎓", "#E7EAF1", "#14213D"], Salud: ["🩺", "#FFF6CC", "#14213D"], Ciclo: ["🌸", "#FFE3EE", "#7B1E3A"],
   Viajes: ["✈️", "#3B4C7A", "#FFFEF7"], Voluntariado: ["🌍", "#B5527A", "#FFFEF7"]};
-const C_TIPO = {contenido: "Contenido", planeador: "Contenido", colabs: "Marca", agencia: "Marca", almatareas: "Marca", citas: "Salud", viajes: "Viajes", vlugares: "Viajes", vreservas: "Viajes",
+const C_TIPO = {contenido: "Contenido", planeador: "Contenido", almacont: "Contenido", colabs: "Marca", agencia: "Marca", almatareas: "Marca", citas: "Salud", viajes: "Viajes", vlugares: "Viajes", vreservas: "Viajes",
   evals: "Estudio", materias: "Estudio", voltareas: "Voluntariado", volproy: "Voluntariado", tablero: "Tareas"};
 const calOff = () => db.calOff ||= [];
 const agVista = () => ui.agVista || (() => { try { return localStorage.getItem("hub:agVista2"); } catch {} })() || "cal";
@@ -6323,7 +6374,7 @@ document.addEventListener("change", e => { if (e.target.matches?.("[data-hab-dia
 const CAMPO_TXT = 'textarea, [contenteditable="true"], input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=range]):not([type=date]):not([type=time]):not([type=file]):not([type=color])';
 let ultTecla = 0, enviando = false;
 document.addEventListener("input", e => { if (e.target.matches?.(CAMPO_TXT)) ultTecla = Date.now(); }, true);
-document.addEventListener("submit", () => { enviando = true; setTimeout(() => enviando = false, 0); }, true);
+document.addEventListener("submit", () => { enviando = true; ultTecla = 0; /* ya terminó de escribir: se puede sincronizar */ setTimeout(() => enviando = false, 0); }, true);
 function escribiendo() { const a = document.activeElement; return !!(a && a !== document.body && a.matches?.(CAMPO_TXT) && Date.now() - ultTecla < 8000); }
 function firmaCampo(el) { const at = [...el.attributes].filter(a => a.name === "name" || a.name === "id" || a.name.startsWith("data-") || a.name === "placeholder").map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join("");
   const sel = el.tagName.toLowerCase() + at, form = el.closest("[data-form]"), fs = form ? `[data-form="${CSS.escape(form.dataset.form)}"]${form.dataset.id ? `[data-id="${CSS.escape(form.dataset.id)}"]` : ""} ` : "";
@@ -6340,7 +6391,7 @@ document.addEventListener("focusout", () => setTimeout(() => { if (repintarLuego
       const ev = window.event?.type; if (!g.env && !ev && "value" in n && n.value !== g.v) n.value = g.v; // solo en repintados automáticos (sincronización)
       n.focus({preventScroll: true}); if (g.s != null && n.setSelectionRange) { const L = n.value.length; n.setSelectionRange(Math.min(g.s, L), Math.min(g.e, L)); } } } catch {} }
     return r; }; }
-document.addEventListener("focusout", () => setTimeout(() => { if (!escribiendo() && sync.user && metaSync().sucio) { clearTimeout(sync.t); sync.t = setTimeout(() => sincronizar(), 1500); } }, 50));
+document.addEventListener("focusout", () => setTimeout(() => { if (!escribiendo() && sync.user && metaSync().sucio) { clearTimeout(sync.t); sync.t = setTimeout(() => sincronizar(), 700); } }, 50));
 /* ===================== v33: Mis rutinas, Retos, Glow (skincare) y Bucket list ===================== */
 const wd = d => (fecha(d).getDay() + 6) % 7; // 0 = lunes
 const DSEM = ["L", "M", "X", "J", "V", "S", "D"];
